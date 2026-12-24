@@ -37,19 +37,29 @@ pub(in crate::cli::acp) fn account_usage(event: &ServerEvent) -> Option<Value> {
 fn usage_account(provider: &str, a: &AccountUsageSnapshot) -> Value {
     let percent = |ratio: f32| (f64::from(ratio) * 1000.0).round() / 10.0;
     let mut windows = Vec::new();
-    // The legacy slots share one reset time, which belongs to the primary window.
+    // Older daemons send only `resets_at`, the first known reset time. The TUI assigns it the same way.
+    let primary_reset = a.five_hour_resets_at.as_ref().or(a
+        .resets_at
+        .as_ref()
+        .filter(|_| a.seven_day_resets_at.is_none()));
+    let secondary_reset = a
+        .seven_day_resets_at
+        .as_ref()
+        .or(a.resets_at.as_ref().filter(|_| a.five_hour_ratio.is_none()));
     if let Some(ratio) = a.five_hour_ratio {
         windows.push(
             json!({"id":"primary","kind":"session","windowDurationMins":300,
             "label":a.primary_label.as_deref().unwrap_or("5h"),"usedPercent":percent(ratio),
-            "resetsAt":a.resets_at}),
+            "resetsAt":primary_reset}),
         );
     }
     if let Some(ratio) = a.seven_day_ratio {
-        windows.push(
-            json!({"id":"secondary","kind":"weekly","windowDurationMins":10080,
-            "label":a.secondary_label.as_deref().unwrap_or("7d"),"usedPercent":percent(ratio)}),
-        );
+        let mut window = json!({"id":"secondary","kind":"weekly","windowDurationMins":10080,
+            "label":a.secondary_label.as_deref().unwrap_or("7d"),"usedPercent":percent(ratio)});
+        if let Some(reset) = secondary_reset {
+            window["resetsAt"] = json!(reset);
+        }
+        windows.push(window);
     }
     windows.extend(a.additional_windows.iter().map(|w| {
         let kind = if w.label.to_ascii_lowercase().contains("month") {

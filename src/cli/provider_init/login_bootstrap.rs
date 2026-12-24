@@ -85,8 +85,10 @@ pub async fn login_and_bootstrap_provider(
             disable_subscription_runtime_mode();
             let model = crate::provider::activation::apply_azure_openai_runtime()?;
             let multi = provider::MultiProvider::new();
-            if let Some(model) = model {
-                let _ = multi.set_model(&model);
+            if let Some(model) = model
+                && let Err(error) = multi.set_model(&model)
+            {
+                eprintln!("Warning: failed to set model '{model}': {error}");
             }
             Arc::new(multi)
         }
@@ -98,8 +100,10 @@ pub async fn login_and_bootstrap_provider(
             crate::provider::activation::apply_openai_compatible_runtime(
                 resolved.default_model.clone(),
             )?;
-            if let Some(model) = resolved.default_model.as_deref() {
-                let _ = multi.set_model(model);
+            if let Some(model) = resolved.default_model.as_deref()
+                && let Err(error) = multi.set_model(model)
+            {
+                eprintln!("Warning: failed to set model '{model}': {error}");
             }
             Arc::new(multi)
         }

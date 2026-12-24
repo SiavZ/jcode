@@ -8,10 +8,12 @@
 // ├── external: std [runtime]
 // ├── src/bin/memory_recall_bench.rs
 // ├── src/bin/memory_recall_bench/config_ranking.rs
+// ├── src/bin/memory_recall_bench/corpus.rs
 // ├── src/bin/memory_recall_bench/embedding_backends.rs
 // ├── src/bin/memory_recall_bench/llm_rerank.rs
 // ├── src/bin/memory_recall_bench/llm_scoring.rs
 // ├── src/bin/memory_recall_bench/metrics_run.rs
+// ├── src/bin/memory_recall_bench/query_replay.rs
 // ├── src/bin/memory_recall_bench/ranking_metrics.rs
 // ├── src/bin/memory_recall_bench/retrievers.rs
 // └── src/bin/memory_recall_bench/score_cost.rs
@@ -49,6 +51,10 @@ pub(super) fn cmd_metrics(args: &[String]) -> Result<()> {
             continue;
         };
         if rel.is_empty() {
+            continue;
+        }
+        // A failed rerank call leaves its query out of the map: nothing to score.
+        if !llm_rerank_map.is_empty() && !llm_rerank_map.contains_key(&q.qid) {
             continue;
         }
         judged += 1;
@@ -124,15 +130,15 @@ fn empty_gold_injections(
     let mut empty_injected = 0usize; // total wrongly-injected memories on empty-gold
     if empty_aware {
         for q in &run.queries {
-            let is_empty = run.gold.get(&q.qid).map(|r| r.is_empty()).unwrap_or(true);
-            if !is_empty {
+            // An unjudged query (no gold record) is not known to need nothing.
+            if run.gold.get(&q.qid).is_none_or(|rel| !rel.is_empty()) {
                 continue;
             }
             empty_q += 1;
-            let q_emb = embedding::embed(&q.query)?;
             let origin: HashSet<&String> = q.origin_memory_ids.iter().collect();
             let injected: Vec<String> = match config {
                 "hybrid_dyn" => {
+                    let q_emb = embedding::embed(&q.query)?;
                     let dense = dense_retrieve(&q_emb, &run.corpus, 0.0, 50, false);
                     let lex = run.bm25.search(&q.query, 50);
                     let pool = rrf(&[dense, lex], 60.0, 50);
@@ -146,7 +152,12 @@ fn empty_gold_injections(
                 }
                 "oracle_dyn" => Vec::new(), // gold is empty -> oracle injects nothing
                 "llm_scored" | "llm_scored_cached" | "llm_ensemble" => {
-                    let mut scored = llm_score_map.get(&q.qid).cloned().unwrap_or_default();
+                    // Only `llm_ensemble --all_queries=1` scores these queries; one
+                    // that was never scored is not a clean one.
+                    let Some(mut scored) = llm_score_map.get(&q.qid).cloned() else {
+                        empty_q -= 1;
+                        continue;
+                    };
                     scored.sort_by(|a, b| b.1.total_cmp(&a.1));
                     scored
                         .into_iter()
@@ -182,4 +193,67 @@ fn recall_at(ranked: &[String], rel: &HashSet<&String>, k: usize) -> f32 {
     }
     let hit = ranked.iter().take(k).filter(|id| rel.contains(id)).count();
     hit as f32 / rel.len() as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::corpus::Corpus;
+    use crate::query_replay::QueryRecord;
+    use crate::retrievers::Bm25;
+
+    /// A `llm_scored` run over q1 and q2; `empty_gold` names the judged ones.
+    fn scored_run(empty_gold: &[&str]) -> MetricsRun {
+        let corpus = Corpus {
+            memories: Vec::new(),
+            expand_edges: Default::default(),
+        };
+        MetricsRun {
+            opts: Default::default(),
+            graph_file: String::new(),
+            config: "llm_scored".into(),
+            bm25: Bm25::build(&corpus),
+            corpus,
+            queries: ["q1", "q2"]
+                .map(|qid| QueryRecord {
+                    qid: qid.into(),
+                    session: String::new(),
+                    turn: 0,
+                    query: String::new(),
+                    origin_memory_ids: Vec::new(),
+                })
+                .into(),
+            gold: empty_gold
+                .iter()
+                .map(|qid| (qid.to_string(), Vec::new()))
+                .collect(),
+            rerank_pool: 50,
+            gate_floor: 0.55,
+            gate_drop: 0.80,
+            gate_max: 5,
+            gate_abs: 0.0,
+            content_by_id: Default::default(),
+            score_threshold: 80.0,
+        }
+    }
+
+    #[test]
+    fn unjudged_queries_are_not_empty_gold() -> Result<()> {
+        let counts = empty_gold_injections(&scored_run(&[]), &ScoreMap::new())?;
+        assert_eq!(counts, (0, 0, 0));
+        Ok(())
+    }
+
+    #[test]
+    fn unscored_queries_do_not_count_as_clean() -> Result<()> {
+        let run = scored_run(&["q1", "q2"]);
+        assert_eq!(empty_gold_injections(&run, &ScoreMap::new())?, (0, 0, 0));
+
+        let below = ScoreMap::from([("q1".into(), vec![("m".into(), 10.0)])]);
+        assert_eq!(empty_gold_injections(&run, &below)?, (1, 1, 0));
+
+        let above = ScoreMap::from([("q1".into(), vec![("m".into(), 90.0)])]);
+        assert_eq!(empty_gold_injections(&run, &above)?, (1, 0, 1));
+        Ok(())
+    }
 }

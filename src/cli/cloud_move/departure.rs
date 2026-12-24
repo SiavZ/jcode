@@ -24,12 +24,12 @@ use std::path::{Path, PathBuf};
 
 use super::{
     CloudAccount, CloudAuthBaseline, ENV_ALLOWLIST, FORMAT_VERSION, MoveManifest, MoveReport,
-    ReceiveReport, SNAPSHOT_REF_PREFIX, Target, append_arrival, arrival_notice, baseline_path,
-    cloud_accounts, common_remote_commit, configured_mcp_servers, create_repo_bundle,
-    credential_fingerprint, dangling_tool_use_ids, describe_local_only_state, environment,
-    export_router_credentials, git, group, local_host_label, mark_memory_sent, memory_already_sent,
-    prepare_repo_snapshot, read_json, resolve_session_id, retry_ssh, session_credentials,
-    stage_todo_state, step, tar_dir, timed_move_stage, toolchain_hints,
+    ReceiveReport, RepoManifest, SNAPSHOT_REF_PREFIX, Target, append_arrival, arrival_notice,
+    baseline_path, cloud_accounts, common_remote_commit, configured_mcp_servers,
+    create_repo_bundle, credential_fingerprint, dangling_tool_use_ids, describe_local_only_state,
+    environment, export_router_credentials, git, group, local_host_label, mark_memory_sent,
+    memory_already_sent, prepare_repo_snapshot, read_json, resolve_session_id, retry_ssh,
+    session_credentials, stage_todo_state, step, tar_dir, timed_move_stage, toolchain_hints,
 };
 use crate::auth::transfer;
 use crate::{session, storage};
@@ -142,17 +142,6 @@ pub(crate) fn run_move(
                 stage.join("limits.json"),
                 crate::usage::export_limits_snapshot(),
             )?;
-            if let Some(repo) = &repo {
-                // Project memory can be megabytes and rarely changes between
-                // moves. The receiver never overwrites existing memory, so
-                // ship it only when it changed since the last move to here.
-                let memory = crate::memory::project_memory_file(Path::new(&repo.working_dir))?;
-                if let Ok(bytes) = std::fs::read(&memory)
-                    && !memory_already_sent(&host, &memory, &bytes)
-                {
-                    std::fs::write(stage.join("project_memory.json"), &bytes)?;
-                }
-            }
             Ok((
                 staging,
                 (sess.messages.len(), revision),
@@ -197,6 +186,7 @@ pub(crate) fn run_move(
         timed_move_stage("repository bundle", || {
             create_repo_bundle(repo, &session_id, staging.path(), base.as_deref())
         })?;
+        stage_project_memory(repo, &host, base.is_some(), staging.path())?;
     }
     let tarball = staging.path().join("move.tar");
     timed_move_stage("transfer archive", || {
@@ -386,6 +376,25 @@ pub(crate) fn run_move(
         mark_memory_sent(&host, &memory, &bytes);
     }
     Ok(report)
+}
+
+/// Project memory can be megabytes and rarely changes between moves. The
+/// receiver never overwrites existing memory, so ship it only when it changed
+/// since the last move to here. The marker knows only the host name: a rebuilt
+/// host shares no history with this checkout and needs the memory again.
+pub(super) fn stage_project_memory(
+    repo: &RepoManifest,
+    host: &str,
+    host_has_history: bool,
+    stage: &Path,
+) -> Result<()> {
+    let memory = crate::memory::project_memory_file(Path::new(&repo.working_dir))?;
+    if let Ok(bytes) = std::fs::read(&memory)
+        && !(host_has_history && memory_already_sent(host, &memory, &bytes))
+    {
+        std::fs::write(stage.join("project_memory.json"), &bytes)?;
+    }
+    Ok(())
 }
 
 fn finish_move(report: MoveReport, target: &Target, pending: &Path) -> Result<MoveReport> {

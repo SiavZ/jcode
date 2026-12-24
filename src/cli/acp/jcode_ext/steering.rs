@@ -211,32 +211,43 @@ impl AcpRuntime {
             {
                 state.cancel_id = None;
                 let undelivered: Vec<PendingSteer> = std::mem::take(&mut state.pending);
+                let mut failed = None;
                 for steer in undelivered {
-                    if !cancelled.contains(&steer.client_id) {
-                        continue;
+                    // The daemon refused a steer that it neither queued nor injected.
+                    let mut status = "cancelled";
+                    if failed.is_none()
+                        && cancelled.contains(&steer.client_id)
+                        && !session.cancel_requested.load(Ordering::SeqCst)
+                    {
+                        // The turn ended before a safe point: run it as a follow-up turn.
+                        let turn = session.next_id();
+                        let planning = session.ui_state.lock().await.planning_mode;
+                        let sent = session
+                            .send_turn(&Request::Message {
+                                id: turn,
+                                jarvis_voice: false,
+                                content: steer.content.clone(),
+                                images: steer.images.clone(),
+                                system_reminder: planning.then(|| PLAN_MODE_REMINDER.to_string()),
+                                active_skill: None,
+                                no_reply: false,
+                            })
+                            .await;
+                        match sent {
+                            Ok(()) => {
+                                state.turns.push(turn);
+                                status = "followup_turn";
+                            }
+                            // A user cancel stopped the send: the prompt ends as cancelled.
+                            Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {}
+                            Err(error) => failed = Some(error),
+                        }
                     }
-                    if session.cancel_requested.load(Ordering::SeqCst) {
-                        self.write_steer_update(session, &steer, "cancelled", None)
-                            .await?;
-                        continue;
-                    }
-                    // The turn ended before a safe point: run it as a follow-up turn.
-                    let turn = session.next_id();
-                    let planning = session.ui_state.lock().await.planning_mode;
-                    session
-                        .send_turn(&Request::Message {
-                            id: turn,
-                            jarvis_voice: false,
-                            content: steer.content.clone(),
-                            images: steer.images.clone(),
-                            system_reminder: planning.then(|| PLAN_MODE_REMINDER.to_string()),
-                            active_skill: None,
-                            no_reply: false,
-                        })
+                    self.write_steer_update(session, &steer, status, None)
                         .await?;
-                    state.turns.push(turn);
-                    self.write_steer_update(session, &steer, "followup_turn", None)
-                        .await?;
+                }
+                if let Some(error) = failed {
+                    return Err(error);
                 }
             }
             _ => return Ok(false),

@@ -11,6 +11,7 @@
 // ├── src/cli/ssh_transport/connection.rs
 // └── src/cli/ssh_transport/options.rs
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::net::UnixListener;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -28,13 +29,28 @@ pub(super) async fn accept_connections(
 ) {
     let mut connections = JoinSet::new();
     let backoff = Arc::new(Mutex::new(ReconnectBackoff::default()));
+    let mut accept_failures = 0u32;
     loop {
         tokio::select! {
             biased;
             _ = stopped.changed() => break,
             Some(_) = connections.join_next(), if !connections.is_empty() => {},
             accepted = listener.accept() => {
-                let Ok((stream, _)) = accepted else { break; };
+                let stream = match accepted {
+                    Ok((stream, _)) => {
+                        accept_failures = 0;
+                        stream
+                    }
+                    Err(error) => {
+                        // Usually a short lack of file handles. Ending the loop would stop every later reconnect.
+                        accept_failures = accept_failures.saturating_add(1);
+                        if accept_failures.is_power_of_two() {
+                            crate::logging::warn(&format!("Native SSH could not accept a local client (attempt {accept_failures}): {error}"));
+                        }
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        continue;
+                    }
+                };
                 if connections.len() >= MAX_CONNECTIONS { continue; }
                 let user_requested_retry = crate::tui::take_immediate_ssh_reconnect_request();
                 if backoff.lock().map(|b| b.should_defer(std::time::Instant::now(), user_requested_retry)).unwrap_or(false) {
@@ -50,7 +66,7 @@ pub(super) async fn accept_connections(
                     let established = initial.is_some();
                     // OpenSSH borrows a live master or connects directly. Preparing
                     // a replacement here can outlast the TUI's readiness timeout.
-                    let mut ssh = match initial.map(Ok).unwrap_or_else(|| SshConnection::spawn_process(options.command())) {
+                    let mut ssh = match initial.map(Ok).unwrap_or_else(|| options.command().and_then(SshConnection::spawn_process)) {
                         Ok(ssh) => ssh,
                         Err(error) => {
                             let (log, failures) = record_reconnect_failure(&backoff);

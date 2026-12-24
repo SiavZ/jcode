@@ -6,11 +6,13 @@
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-base/src/subscription_catalog.rs
 // ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
 // ├── external: clap [test]
 // ├── external: std [test]
 // ├── external: tempfile [test]
 // ├── src/cli/args.rs
 // ├── src/cli/cloud_managed.rs
+// ├── src/cli/cloud_managed/connect.rs
 // ├── src/cli/cloud_managed/control_api.rs
 // ├── src/cli/cloud_managed/host_prepare.rs
 // ├── src/cli/cloud_managed/proxy.rs
@@ -44,12 +46,40 @@ fn account_errors_name_the_next_step() {
 }
 
 #[test]
+fn an_api_address_without_https_is_refused_instead_of_replaced() {
+    use super::control_api::account;
+    let _lock = crate::storage::lock_test_env();
+    let _key = jcode_env::EnvVarGuard::set("JCODE_API_KEY", "offline-test-account");
+    let base = jcode_env::EnvVarGuard::set("JCODE_API_BASE", "http://127.0.0.1:9/v1");
+    let error = account().err().expect("http must be refused");
+    assert!(error.to_string().contains("JCODE_API_BASE"), "{error:#}");
+    drop(base);
+    let _base = jcode_env::EnvVarGuard::set("JCODE_API_BASE", "https://127.0.0.1:9/v1/");
+    assert_eq!(account().unwrap().base, "https://127.0.0.1:9/v1");
+}
+
+#[test]
 fn api_client_is_built_once_per_process() {
     // A client per poll re-read the system certificate store every
     // POLL_INTERVAL for as long as a proxy waited.
     let first = api_client().unwrap();
     let second = api_client().unwrap();
     assert!(std::ptr::eq(first, second));
+}
+
+#[test]
+fn only_a_lost_connection_after_the_first_reply_keeps_polling() {
+    use super::connect::keep_polling;
+    use anyhow::Context;
+    let unreachable = || {
+        Err::<Reply, _>(api_client().unwrap().get("not a url").build().unwrap_err())
+            .context("could not reach Jcode Cloud")
+    };
+    assert!(keep_polling(unreachable(), false).is_err());
+    let reply = keep_polling(unreachable(), true).unwrap();
+    assert!(!reply.ready);
+    assert!(reply.message.unwrap().contains("could not reach"));
+    assert!(keep_polling(Err(anyhow::anyhow!("not entitled")), true).is_err());
 }
 
 #[cfg(unix)]
@@ -151,6 +181,23 @@ fn prepare_ssh_cli_is_hidden_and_only_prepares_local_files() {
         listener.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
+}
+
+#[test]
+fn several_threads_can_write_the_same_private_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ssh_config");
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                for _ in 0..50 {
+                    super::write_private(&path, "config").unwrap();
+                }
+            });
+        }
+    });
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "config");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
 #[test]

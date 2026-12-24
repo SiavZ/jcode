@@ -62,8 +62,14 @@ pub(super) fn account() -> Result<Account> {
         .filter(|k| !k.trim().is_empty())
         .with_context(crate::subscription_catalog::cloud_account_required_message)?;
     let base = crate::subscription_catalog::configured_api_base()
-        .filter(|b| b.starts_with("https://"))
         .unwrap_or_else(|| DEFAULT_API_BASE.into());
+    // The account key goes with every request, so never pick another server for it.
+    if !base.starts_with("https://") {
+        bail!(
+            "{} must be an https:// address for Jcode Cloud. Correct it, or remove it to use {DEFAULT_API_BASE}",
+            crate::subscription_catalog::JCODE_API_BASE_ENV
+        );
+    }
     Ok(Account {
         key: key.trim().to_string(),
         base: base.trim_end_matches('/').to_string(),

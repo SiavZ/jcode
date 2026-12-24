@@ -62,8 +62,9 @@ pub(crate) enum CloudCommand {
     /// and keep working there. Only single sessions support `jcode cloud return`.
     /// Moving a swarm or using --include-session creates a group that cannot
     /// return. Use --dry-run to check membership or --session-only to move one.
-    /// Copies the session's Jcode-owned OpenAI/Claude OAuth login securely to
-    /// the chosen host. Other accounts and external credentials stay local.
+    /// Copies every provider login and API key saved in Jcode, and small ignored
+    /// .env files of the repository, to the chosen host over SSH. Logins of
+    /// other tools stay local.
     Move {
         /// Session ID or name. Defaults to the session this command runs in.
         #[arg(long)]

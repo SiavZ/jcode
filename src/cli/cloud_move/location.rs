@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 use std::path::Path;
 
-use super::{git, resolve_session_id};
+use super::{ACTIVATION_PENDING, git, resolve_session_id};
 use crate::storage;
 
 #[derive(Debug, Serialize)]
@@ -73,7 +73,11 @@ pub(crate) fn away_host(session_ref: Option<&str>) -> Result<(String, String)> {
         .filter(|h| {
             !matches!(
                 h.as_str(),
-                "returned" | "return-pending" | "returned-complete"
+                "returned"
+                    | "return-pending"
+                    | "returned-complete"
+                    | ACTIVATION_PENDING
+                    | "group-activation-pending"
             )
         })
         .context("session lives on this machine")?;

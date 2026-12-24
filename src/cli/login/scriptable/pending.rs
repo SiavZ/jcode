@@ -289,13 +289,28 @@ pub(super) fn cleanup_stale_pending_login_files() -> Result<()> {
     if !dir.exists() {
         return Ok(());
     }
-    for entry in std::fs::read_dir(&dir)? {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(_) => continue,
-        };
+    let mut entries: Vec<_> = std::fs::read_dir(&dir)?.flatten().collect();
+    // Scoped logins live in flows/<flow-id>/.
+    for flow in std::fs::read_dir(dir.join("flows"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        entries.extend(
+            std::fs::read_dir(flow.path())
+                .into_iter()
+                .flatten()
+                .flatten(),
+        );
+    }
+    for entry in entries {
         let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        // Skip a scoped login in use. Never wait here: the caller may hold a flow lock.
+        let lock = std::fs::File::open(path.with_extension("lock"));
+        if lock.as_ref().is_ok_and(|lock| lock.try_lock().is_err()) {
             continue;
         }
         let Ok(data) = std::fs::read_to_string(&path) else {

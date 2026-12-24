@@ -53,7 +53,7 @@ impl SshConnection {
         for _ in 0..attempts {
             // Sessions on the shared master skip authorization and key exchange.
             super::super::cloud_mux::ensure(&options.host, deadline).await;
-            match Self::spawn(options.command(), deadline).await {
+            match Self::spawn(options.command()?, deadline).await {
                 Ok(connection) => return Ok(connection),
                 Err(error) => last = error,
             }

@@ -55,19 +55,17 @@ impl SshOptions {
         })
     }
 
-    pub(super) fn command(&self) -> Command {
+    pub(super) fn command(&self) -> Result<Command> {
         let mut command = jcode_env::tokio_command("ssh");
         let mut managed_config = false;
         if let Some(id) = super::super::cloud_ephemeral::host_id(&self.host) {
             // The caller validates/prepares this private config before connecting.
             // Never fall through to the persistent host's SSH identity.
-            if let Ok(path) = super::super::cloud_ephemeral::ssh_config_path(id) {
-                command.arg("-F").arg(path);
-            }
-        } else if super::super::cloud_managed::is_managed(&self.host)
-            && let Ok(args) = super::super::cloud_managed::ssh_args()
-        {
-            command.args(args);
+            command
+                .arg("-F")
+                .arg(super::super::cloud_ephemeral::ssh_config_path(id)?);
+        } else if super::super::cloud_managed::is_managed(&self.host) {
+            command.args(super::super::cloud_managed::ssh_args()?);
             managed_config = true;
         }
         configure_transport(&mut command, managed_config);
@@ -86,7 +84,7 @@ impl SshOptions {
             "PATH=\"$HOME/.local/bin:$HOME/.cargo/bin:$PATH\"; export PATH; exec {binary} --no-update --no-selfdev{socket}{cwd} server stdio"
         );
         command.arg("--").arg(&self.host).arg(remote);
-        command
+        Ok(command)
     }
 }
 

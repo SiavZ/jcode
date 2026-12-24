@@ -79,6 +79,39 @@ fn return_merges_against_dirty_departure_and_preserves_local_conflicts() {
 }
 
 #[test]
+fn return_that_cannot_write_files_leaves_the_branch_in_place() {
+    let (dir, _stage, repo) = repository();
+    let root = dir.path();
+    let departure = tempfile::tempdir().unwrap();
+    let base = snapshot_repo(root, "moved", departure.path())
+        .unwrap()
+        .unwrap();
+    std::fs::write(root.join("file.txt"), "cloud\n").unwrap();
+    git(root, &["commit", "--quiet", "-am", "cloud work"]).unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    let remote = snapshot_repo(root, "moved", stage.path()).unwrap().unwrap();
+    assert_ne!(remote.head, repo.head);
+    git(root, &["reset", "--quiet", "--hard", &repo.head]).unwrap();
+    // A required filter that fails stops Git from writing the merged file.
+    std::fs::create_dir_all(root.join(".git/info")).unwrap();
+    std::fs::write(root.join(".git/info/attributes"), "*.txt filter=broken\n").unwrap();
+    for (key, value) in [("clean", "cat"), ("smudge", "false"), ("required", "true")] {
+        git(root, &["config", &format!("filter.broken.{key}"), value]).unwrap();
+    }
+    let error = merge_back(
+        root,
+        "moved",
+        &remote,
+        &stage.path().join("repo.bundle"),
+        Some(&base.snapshot),
+        false,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("read-tree"), "{error:#}");
+    assert_eq!(git(root, &["rev-parse", "HEAD"]).unwrap(), repo.head);
+}
+
+#[test]
 fn snapshot_index_copy_errors_are_reported_without_mutating_real_index() {
     let (root, _stage, _) = repository();
     let scratch = tempfile::tempdir().unwrap();
@@ -148,6 +181,39 @@ fn cloud_unreturned_work_is_rescued_and_move_proceeds() {
 }
 
 #[test]
+fn cloud_restore_keeps_a_folder_that_is_not_a_checkout() {
+    let (_root, stage, mut repo) = repository();
+    let parent = tempfile::tempdir().unwrap();
+    let dest = parent.path().join("project");
+    std::fs::create_dir(&dest).unwrap();
+    std::fs::write(dest.join("file.txt"), "only copy\n").unwrap();
+    repo.root = dest.to_string_lossy().into_owned();
+    for _ in 0..2 {
+        restore_repo(
+            &repo,
+            &stage.path().join("repo.bundle"),
+            &stage.path().join("missing.tar"),
+            "earlier-session",
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(dest.join("file.txt")).unwrap(),
+        "original\n"
+    );
+    let saved: Vec<_> = std::fs::read_dir(parent.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| *path != dest)
+        .collect();
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert_eq!(
+        std::fs::read_to_string(saved[0].join("file.txt")).unwrap(),
+        "only copy\n"
+    );
+}
+
+#[test]
 fn cloud_restore_accepts_unchanged_snapshot_on_retry() {
     let (root, stage, _) = repository();
     std::fs::write(root.path().join("file.txt"), "local uncommitted work\n").unwrap();
@@ -165,6 +231,39 @@ fn cloud_restore_accepts_unchanged_snapshot_on_retry() {
     assert_eq!(
         std::fs::read_to_string(root.path().join("file.txt")).unwrap(),
         "local uncommitted work\n"
+    );
+}
+
+#[test]
+fn cloud_restore_saves_a_different_ignored_env_file_once() {
+    let (root, _stage, _) = repository();
+    let env = root.path().join(".env");
+    std::fs::write(root.path().join(".gitignore"), ".env\n").unwrap();
+    std::fs::write(&env, "KEY=local\n").unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    let repo = snapshot_repo(root.path(), "env-session", stage.path())
+        .unwrap()
+        .unwrap();
+    assert_eq!(repo.ignored_files, [".env"]);
+    std::fs::write(&env, "KEY=host\n").unwrap();
+    for _ in 0..2 {
+        restore_repo(
+            &repo,
+            &stage.path().join("repo.bundle"),
+            &stage.path().join("ignored.tar"),
+            "env-session",
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&env).unwrap(), "KEY=local\n");
+    }
+    let saved: Vec<_> = std::fs::read_dir(root.path().join(".git/jcode-cloud-saved"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert_eq!(
+        std::fs::read_to_string(saved[0].join(".env")).unwrap(),
+        "KEY=host\n"
     );
 }
 
@@ -250,6 +349,24 @@ fn cloud_restore_rejects_missing_bundle_prerequisite_before_checkout_changes() {
         ""
     );
     assert!(!dest.path().join("file.txt").exists());
+}
+
+#[test]
+fn project_memory_is_sent_again_to_a_host_without_the_checkout() {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let (_root, _stage, repo) = repository();
+    let memory = crate::memory::project_memory_file(Path::new(&repo.working_dir)).unwrap();
+    std::fs::create_dir_all(memory.parent().unwrap()).unwrap();
+    std::fs::write(&memory, "{}").unwrap();
+    mark_memory_sent("host", &memory, b"{}");
+    for host_has_history in [true, false] {
+        let stage = tempfile::tempdir().unwrap();
+        departure::stage_project_memory(&repo, "host", host_has_history, stage.path()).unwrap();
+        assert_eq!(
+            stage.path().join("project_memory.json").exists(),
+            !host_has_history
+        );
+    }
 }
 
 #[test]

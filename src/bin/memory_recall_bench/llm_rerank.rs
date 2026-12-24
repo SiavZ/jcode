@@ -149,6 +149,7 @@ pub(super) fn rerank_judged_queries(
         let rt = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()?;
+        let queries = jobs.len();
         let raw: Vec<(String, Vec<String>, String, usize, usize)> = rt.block_on(async {
             use futures::stream::{self, StreamExt};
             stream::iter(jobs)
@@ -188,9 +189,13 @@ pub(super) fn rerank_judged_queries(
                         let prompt_chars = system.len() + prompt.len();
                         let mut ranked_ids: Vec<String> = Vec::new();
                         let mut note = String::new();
+                        let mut answered = false;
+                        let mut out_chars = 0usize;
                         for attempt in 0..2 {
                             match sidecar.complete(system, &prompt).await {
                                 Ok(resp) => {
+                                    answered = true;
+                                    out_chars = resp.len();
                                     if synth {
                                         let (used, n_text) = parse_synth_response(&resp, n);
                                         ranked_ids =
@@ -222,13 +227,19 @@ pub(super) fn rerank_judged_queries(
                                 }
                             }
                         }
-                        (qid, ranked_ids, note.clone(), prompt_chars, note.len())
+                        // A failed query is left out, not saved as "nothing kept".
+                        answered.then_some((qid, ranked_ids, note, prompt_chars, out_chars))
                     }
                 })
                 .buffer_unordered(concurrency)
+                .filter_map(futures::future::ready)
                 .collect::<Vec<_>>()
                 .await
         });
+        anyhow::ensure!(
+            queries == 0 || !raw.is_empty(),
+            "every {config} model call failed"
+        );
 
         // For synth: save the notes + cost proxy for human review, and report
         // average prompt/output sizes (the real lever is cost/latency, not the
@@ -238,16 +249,16 @@ pub(super) fn rerank_judged_queries(
             let mut out = String::new();
             let mut total_prompt = 0usize;
             let mut total_note = 0usize;
-            for (qid, used, note, pchars, nchars) in &raw {
+            for (qid, used, note, pchars, _) in &raw {
                 total_prompt += *pchars;
-                total_note += *nchars;
+                total_note += note.len();
                 out.push_str(
                     &serde_json::to_string(&serde_json::json!({
                         "qid": qid,
                         "used": used,
                         "note": note,
                         "prompt_chars": pchars,
-                        "note_chars": nchars,
+                        "note_chars": note.len(),
                     }))
                     .unwrap_or_default(),
                 );
@@ -269,7 +280,7 @@ pub(super) fn rerank_judged_queries(
         // Cost accounting (1 LLM call per judged query). Char proxy / 4 ~= tokens.
         {
             let total_prompt: usize = raw.iter().map(|(_, _, _, p, _)| *p).sum();
-            let total_out: usize = raw.iter().map(|(_, _, n, _, _)| n.len()).sum();
+            let total_out: usize = raw.iter().map(|(_, _, _, _, o)| *o).sum();
             llm_cost = llm_cost_per_turn(raw.len(), 1, total_prompt, total_out);
             eprintln!(
                 "{config}: {} LLM calls | avg prompt ~{} tok, avg output ~{} tok (1 call/turn)",

@@ -5,6 +5,7 @@
 // ├── crates/jcode-base/src/subscription_catalog.rs
 // ├── external: anyhow [runtime]
 // ├── external: std [runtime]
+// ├── external: tempfile [runtime]
 // ├── src/cli/cloud_managed/connect.rs
 // ├── src/cli/cloud_managed/control_api.rs
 // ├── src/cli/cloud_managed/host_prepare.rs
@@ -91,18 +92,11 @@ pub(super) fn create_private_dir(path: &std::path::Path) -> Result<()> {
 }
 
 pub(super) fn write_private(path: &std::path::Path, contents: &str) -> Result<()> {
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-    {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&tmp)?;
-        file.write_all(contents.as_bytes())?;
-    }
-    std::fs::rename(&tmp, path)?;
+    let parent = path.parent().context("private file has no parent")?;
+    // Several threads write the same file, so each needs its own temporary
+    // name. tempfile creates it for the owner only.
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(contents.as_bytes())?;
+    file.persist(path).map_err(|error| error.error)?;
     Ok(())
 }

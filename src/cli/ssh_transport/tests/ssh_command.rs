@@ -2,7 +2,11 @@
 // Invariants: Commands are inspected and not run.
 // Outbound module/file tree:
 // src/cli/ssh_transport/tests/ssh_command.rs
+// ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── src/cli/cloud_managed.rs
 // └── src/cli/ssh_transport/tests.rs
 use super::*;
 
@@ -55,7 +59,7 @@ fn rejects_option_and_shell_injection() {
 fn ephemeral_command_uses_its_own_config_and_pinned_binary() {
     let host = "jcode-ephemeral-cm_0123456789abcdef0123456789abcdef";
     let options = SshOptions::new(host, "/home/ec2-user/bench/jcode").unwrap();
-    let command = options.command();
+    let command = options.command().unwrap();
     let args: Vec<_> = command
         .as_std()
         .get_args()
@@ -69,11 +73,22 @@ fn ephemeral_command_uses_its_own_config_and_pinned_binary() {
 }
 
 #[test]
+fn managed_command_fails_when_its_private_config_cannot_be_prepared() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    // A file where the private folder belongs.
+    std::fs::write(home.path().join("cloud"), "").unwrap();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let options = SshOptions::new(crate::cli::cloud_managed::HOST, "jcode").unwrap();
+    assert!(options.command().is_err());
+}
+
+#[test]
 fn command_is_owned_noninteractive_and_quotes_literal_paths() {
     let mut options = SshOptions::new("user@jcode-dev", "/a path/jcode'quoted").unwrap();
     options.daemon_socket = Some("/socket path/native'quoted".into());
     options.working_dir = Some("/workspace with 'quotes'".into());
-    let command = options.command();
+    let command = options.command().unwrap();
     let args: Vec<_> = command
         .as_std()
         .get_args()

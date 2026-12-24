@@ -54,7 +54,7 @@ pub(super) async fn login_google_flow(
         Some(creds) if !force_setup || client_json.is_some() => {
             eprintln!(
                 "✓ Google OAuth client selected ({}...)\n",
-                &creds.client_id[..20.min(creds.client_id.len())]
+                creds.client_id.chars().take(20).collect::<String>()
             );
             creds
         }

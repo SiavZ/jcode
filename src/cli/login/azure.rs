@@ -3,12 +3,10 @@
 // Outbound module/file tree:
 // src/cli/login/azure.rs
 // ├── crates/jcode-base/src/auth/azure.rs
-// ├── crates/jcode-base/src/platform.rs
 // ├── crates/jcode-base/src/provider_catalog.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-telemetry-core/src/lib.rs
 // ├── external: anyhow [runtime]
-// ├── external: std [runtime]
 // └── src/cli/login.rs
 use super::*;
 
@@ -123,20 +121,13 @@ fn save_named_env_vars(env_file: &str, vars: &[(&str, String)]) -> Result<()> {
         }
     }
 
-    let config_dir = crate::storage::app_config_dir()?;
-    std::fs::create_dir_all(&config_dir)?;
-    crate::platform::set_directory_permissions_owner_only(&config_dir)?;
-
-    let file_path = config_dir.join(env_file);
+    let file_path = crate::storage::app_config_dir()?.join(env_file);
     let mut content = String::new();
     for (key, value) in vars {
         content.push_str(&format!("{}={}\n", key, value));
     }
-    std::fs::write(&file_path, &content)?;
-    crate::platform::set_permissions_owner_only(&file_path)?;
-
     // File only: these assignments can include secrets (the Azure API key),
     // and a process env copy would shadow later file edits and leak into
     // child processes (#1386). Readers fall back to the env file.
-    Ok(())
+    crate::storage::write_text_secret(&file_path, &content)
 }

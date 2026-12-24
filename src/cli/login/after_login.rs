@@ -1,16 +1,13 @@
-// Purpose: Validate a direct key login, save the default provider and tell the running server.
+// Purpose: Save the default provider after a login and tell the running server.
 // Invariants: A server that cannot be told never fails the login. An existing default provider choice is respected.
 // Outbound module/file tree:
 // src/cli/login/after_login.rs
 // ├── crates/jcode-app-core/src/server.rs
-// ├── crates/jcode-base/src/auth/mod.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider_catalog.rs
 // ├── external: std [runtime]
-// ├── src/cli/auth_test.rs
-// ├── src/cli/commands.rs
 // └── src/cli/login.rs
 use super::*;
 
@@ -28,26 +25,6 @@ pub(super) fn target_accepts_api_key(target: LoginProviderTarget) -> bool {
         }
         _ => false,
     }
-}
-
-/// Validate and announce a key login that bypassed the provider-target match.
-pub(super) async fn finish_direct_key_login(
-    provider: LoginProviderDescriptor,
-    options: &LoginOptions,
-    result: Result<()>,
-) -> Result<()> {
-    result?;
-    auth::AuthStatus::invalidate_cache();
-    if !options.no_validate {
-        if options.json {
-            crate::cli::auth_test::run_post_login_validation_quiet(provider).await?;
-        } else {
-            crate::cli::commands::run_post_login_validation(provider).await?;
-        }
-    }
-    maybe_persist_default_provider_after_login(provider, options);
-    notify_running_server_auth_changed_best_effort(Some(provider.id)).await;
-    Ok(())
 }
 
 pub(super) fn maybe_persist_default_provider_after_login(

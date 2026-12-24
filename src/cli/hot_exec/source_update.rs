@@ -29,7 +29,7 @@ pub fn get_repo_dir() -> Option<std::path::PathBuf> {
 /// file's mtime coordinates it (same pattern as the session-backup pruner).
 const UPDATE_FETCH_INTERVAL_SECS: u64 = 15 * 60;
 
-fn claim_update_fetch_slot() -> bool {
+pub(in crate::cli) fn claim_update_fetch_slot() -> bool {
     let Ok(base) = crate::storage::jcode_dir() else {
         // Cannot coordinate without a home dir; fall back to probing.
         return true;
@@ -43,7 +43,11 @@ fn claim_update_fetch_slot() -> bool {
         return false;
     }
     // Touch before fetching so a spawn burst collapses to ~one fetch.
-    std::fs::write(&marker, b"1").is_ok()
+    if let Err(error) = std::fs::write(&marker, b"1") {
+        // Fetch anyway: skipping would report "up to date" from old refs forever.
+        crate::logging::warn(&format!("Could not write {}: {error}", marker.display()));
+    }
+    true
 }
 
 /// `None` means the source checkout is unavailable or has no tracking branch.
@@ -184,7 +188,8 @@ pub fn run_auto_update() -> Result<()> {
         .filter(|arg| arg != "--serverless" && arg != "--no-serverless")
         .collect();
 
-    let err = crate::platform::replace_process(reexec_command(&exe).args(&args).arg("--no-update"));
+    // Before the user's arguments: after a `--` it would be read as one of them.
+    let err = crate::platform::replace_process(reexec_command(&exe).arg("--no-update").args(&args));
 
     Err(anyhow::anyhow!(
         "Failed to exec new binary {:?}: {}",

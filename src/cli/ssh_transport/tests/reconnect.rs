@@ -76,6 +76,33 @@ async fn unused_probe_is_reaped_when_manager_stops() {
     assert!(jcode_sys::kill(pid as i32, 0).is_err());
 }
 
+#[tokio::test]
+async fn accept_errors_do_not_end_the_reconnect_loop() {
+    // accept() always fails on a socket that is not listening.
+    let (socket, peer) = std::os::unix::net::UnixStream::pair().unwrap();
+    drop(peer);
+    socket.set_nonblocking(true).unwrap();
+    let listener = UnixListener::from_std(std::os::fd::OwnedFd::from(socket).into()).unwrap();
+    let (stop, stopped) = watch::channel(false);
+    let mut manager = tokio::spawn(accept_connections(
+        listener,
+        SshOptions::new("unused.invalid", "jcode").unwrap(),
+        stopped,
+        None,
+    ));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut manager)
+            .await
+            .is_err(),
+        "one failed accept must not end the loop"
+    );
+    stop.send(true).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), manager)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
 #[test]
 fn reconnect_backoff_grows_caps_and_throttles_logs() {
     let now = std::time::Instant::now();

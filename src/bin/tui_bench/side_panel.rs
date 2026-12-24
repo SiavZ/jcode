@@ -6,8 +6,13 @@ use jcode::side_panel::{
 use std::fs;
 use std::path::PathBuf;
 
+/// Temp directory of this process, so concurrent runs do not share files.
+pub(super) fn bench_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("jcode_tui_bench_{}", std::process::id()))
+}
+
 pub(super) fn make_bench_file(idx: usize, approx_len: usize) -> Result<PathBuf> {
-    let base_dir = std::env::temp_dir().join("jcode_tui_bench");
+    let base_dir = bench_dir();
     fs::create_dir_all(&base_dir).with_context(|| {
         format!(
             "failed to create TUI bench directory {}",
@@ -47,12 +52,8 @@ pub(super) fn make_bench_side_panel(
     };
 
     let file_path = match source {
-        SidePanelSource::Managed => std::env::temp_dir()
-            .join("jcode_tui_bench")
-            .join("side_panel_managed.md"),
-        SidePanelSource::LinkedFile => std::env::temp_dir()
-            .join("jcode_tui_bench")
-            .join("side_panel_linked.md"),
+        SidePanelSource::Managed => bench_dir().join("side_panel_managed.md"),
+        SidePanelSource::LinkedFile => bench_dir().join("side_panel_linked.md"),
     };
     fs::create_dir_all(
         file_path

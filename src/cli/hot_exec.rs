@@ -33,11 +33,11 @@ mod source_update;
 pub use install_update::{hot_update, run_update};
 pub(super) use restart::take_local_resume;
 use restart::{RestartMode, hot_restart};
-#[cfg(test)]
-pub(super) use source_update::check_for_updates_in;
 pub use source_update::{
     check_for_updates, get_repo_dir, local_commits_ahead_of_upstream, run_auto_update,
 };
+#[cfg(test)]
+pub(super) use source_update::{check_for_updates_in, claim_update_fetch_slot};
 
 /// Re-exec must carry both the overlay (including cleared inherited runtime
 /// credentials) and an explicit mode so startup defaults cannot change it.

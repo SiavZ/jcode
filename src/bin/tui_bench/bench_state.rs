@@ -23,7 +23,7 @@ use super::session_import::{
     reconstruct_side_panel_snapshot_from_session, session_to_display_messages,
 };
 use super::tui_bench_side_panel::{
-    make_bench_file, make_bench_side_panel, make_side_panel_refresh_content,
+    bench_dir, make_bench_file, make_bench_side_panel, make_side_panel_refresh_content,
 };
 use anyhow::{Context, Result};
 use jcode::message::ToolCall;
@@ -156,11 +156,7 @@ impl BenchState {
             bench_file_paths,
             linked_refresh_path: matches!(mode, BenchMode::SidePanel)
                 .then(|| match side_panel_source {
-                    SidePanelSource::LinkedFile => Some(
-                        std::env::temp_dir()
-                            .join("jcode_tui_bench")
-                            .join("side_panel_linked.md"),
-                    ),
+                    SidePanelSource::LinkedFile => Some(bench_dir().join("side_panel_linked.md")),
                     SidePanelSource::Managed => None,
                 })
                 .flatten(),
@@ -289,5 +285,6 @@ impl Drop for BenchState {
         for path in &self.bench_file_paths {
             let _ = fs::remove_file(path);
         }
+        let _ = fs::remove_dir(bench_dir());
     }
 }

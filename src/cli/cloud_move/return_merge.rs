@@ -139,10 +139,20 @@ pub(super) fn merge_back(
         });
     }
 
-    // Apply: move branch (if fast-forwarded), then check out merged tree as
-    // uncommitted changes relative to the new HEAD. `read-tree -m -u` with two
-    // trees refuses to overwrite files that differ from the old tree, so we
-    // go from the "ours" tree we just captured (== current worktree).
+    // Apply: check out the merged tree, then move the branch (if
+    // fast-forwarded), so the rest shows as uncommitted changes. `read-tree
+    // -m -u` with two trees refuses to overwrite files that differ from the old
+    // tree, so we go from the "ours" tree we just captured (== current worktree).
+    let index = staging.path().join("apply.index");
+    let env = [("GIT_INDEX_FILE", index.as_os_str())];
+    git_env(root, &["read-tree", &ours], &env)?;
+    // A fresh index has no stat data, so every file looks modified. Refresh
+    // it against the worktree (which equals `ours`) so two-way read-tree can
+    // update files safely.
+    let _ = git_env(root, &["update-index", "-q", "--refresh"], &env);
+    git_env(root, &["read-tree", "-m", "-u", &ours, tree], &env)?;
+    // Only after the files: a branch ahead of them would make the next commit
+    // undo the cloud work.
     if new_head != local_head
         && let Some(branch) = &local_branch
     {
@@ -156,14 +166,6 @@ pub(super) fn merge_back(
             ],
         )?;
     }
-    let index = staging.path().join("apply.index");
-    let env = [("GIT_INDEX_FILE", index.as_os_str())];
-    git_env(root, &["read-tree", &ours], &env)?;
-    // A fresh index has no stat data, so every file looks modified. Refresh
-    // it against the worktree (which equals `ours`) so two-way read-tree can
-    // update files safely.
-    let _ = git_env(root, &["update-index", "-q", "--refresh"], &env);
-    git_env(root, &["read-tree", "-m", "-u", &ours, tree], &env)?;
     // Real index: reflect new HEAD, keep changes unstaged like before.
     git(root, &["reset", "--quiet", "--mixed", &new_head])?;
     // Files deleted by the merge that were untracked locally are handled by

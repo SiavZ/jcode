@@ -8,7 +8,9 @@
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
 // ├── external: anyhow [runtime]
 // ├── external: std [runtime]
 // ├── external: tempfile [test]
@@ -65,9 +67,11 @@ pub(super) fn spawn_background_update_check(args: &Args) {
                         .map(|(p, _)| p)
                         .unwrap_or(path);
                     let err = crate::platform::replace_process(
+                        // Before the user's arguments: after a `--` it would
+                        // be read as one of them.
                         ProcessCommand::new(&exec_path)
-                            .args(&args)
-                            .arg("--no-update"),
+                            .arg("--no-update")
+                            .args(&args),
                     );
                     eprintln!("Failed to exec new binary: {}", err);
                 }
@@ -357,6 +361,24 @@ mod tests {
             panic!("failed fetch must report an error");
         };
         assert!(message.contains("git fetch -q:"));
+    }
+
+    #[test]
+    fn source_update_check_fetches_when_the_stamp_cannot_be_written() {
+        let _lock = crate::storage::lock_test_env();
+        let temp = tempfile::tempdir().unwrap();
+        // The home directory does not exist, so the stamp write fails.
+        let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", temp.path().join("missing"));
+        assert!(hot_exec::claim_update_fetch_slot());
+    }
+
+    #[test]
+    fn source_update_check_throttles_after_a_written_stamp() {
+        let _lock = crate::storage::lock_test_env();
+        let temp = tempfile::tempdir().unwrap();
+        let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", temp.path());
+        assert!(hot_exec::claim_update_fetch_slot());
+        assert!(!hot_exec::claim_update_fetch_slot());
     }
 
     #[test]

@@ -122,6 +122,7 @@ pub(super) fn cmd_judge(args: &[String]) -> Result<()> {
         .enable_all()
         .build()?;
 
+    let queries = inputs.len();
     let results = rt.block_on(async {
         use futures::stream::{self, StreamExt};
         stream::iter(inputs)
@@ -142,16 +143,19 @@ pub(super) fn cmd_judge(args: &[String]) -> Result<()> {
                     };
                     let prompt = build_judge_prompt(&input);
                     let n = input.candidates.len();
-                    let mut relevant_ids = Vec::new();
+                    // Stays None when both calls fail: the query is then unjudged,
+                    // which is not the same as "nothing relevant".
+                    let mut relevant_ids: Option<Vec<String>> = None;
                     // Retry once on transient failure.
                     for attempt in 0..2 {
                         match sidecar.complete(JUDGE_SYSTEM, &prompt).await {
                             Ok(resp) => {
                                 let idxs = parse_judge_response(&resp, n);
-                                relevant_ids = idxs
-                                    .into_iter()
-                                    .map(|i| input.candidates[i].id.clone())
-                                    .collect();
+                                relevant_ids = Some(
+                                    idxs.into_iter()
+                                        .map(|i| input.candidates[i].id.clone())
+                                        .collect(),
+                                );
                                 break;
                             }
                             Err(e) => {
@@ -163,18 +167,24 @@ pub(super) fn cmd_judge(args: &[String]) -> Result<()> {
                             }
                         }
                     }
-                    GoldRecord {
+                    relevant_ids.map(|relevant_ids| GoldRecord {
                         qid: input.qid,
                         relevant_ids,
-                    }
+                    })
                 }
             })
             .buffer_unordered(concurrency)
+            .filter_map(futures::future::ready)
             .collect::<Vec<_>>()
             .await
     });
 
     let out_path = bench_root().join("labels/gold.jsonl");
+    anyhow::ensure!(
+        !results.is_empty(),
+        "no query was judged; {} was not changed",
+        out_path.display()
+    );
     if let Some(parent) = out_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -191,8 +201,9 @@ pub(super) fn cmd_judge(args: &[String]) -> Result<()> {
     }
     std::fs::write(&out_path, out)?;
     println!(
-        "Judged {} queries -> {} ({} with >=1 relevant, {} total labels)",
+        "Judged {} of {} queries -> {} ({} with >=1 relevant, {} total labels)",
         results.len(),
+        queries,
         out_path.display(),
         with_rel,
         total

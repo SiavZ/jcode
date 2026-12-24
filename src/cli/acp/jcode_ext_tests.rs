@@ -295,6 +295,28 @@ fn swarm(members: Value) -> ServerEvent {
 }
 
 #[test]
+fn usage_windows_carry_their_own_reset_time() {
+    let resets = |primary: Option<&str>, five_hour_ratio: Option<f32>| {
+        let snapshot = json!({"label":"work","exhausted":false,"five_hour_ratio":five_hour_ratio,
+            "five_hour_resets_at":primary,"seven_day_ratio":0.5,"seven_day_resets_at":"weekly",
+            "resets_at":primary.unwrap_or("weekly")});
+        let usage = account_usage(&ServerEvent::AccountUsage {
+            id: 1,
+            anthropic: vec![serde_json::from_value(snapshot).unwrap()],
+            openai: Vec::new(),
+            recoveries: Vec::new(),
+            cli_accounts: Vec::new(),
+        })
+        .unwrap();
+        let windows = usage["accounts"][0]["windows"].as_array().unwrap();
+        json!(windows.iter().map(|w| &w["resetsAt"]).collect::<Vec<_>>())
+    };
+    assert_eq!(resets(Some("5h"), Some(0.5)), json!(["5h", "weekly"]));
+    assert_eq!(resets(None, Some(0.5)), json!([null, "weekly"]));
+    assert_eq!(resets(None, None), json!(["weekly"]));
+}
+
+#[test]
 fn account_usage_maps_to_usage_windows() {
     let snapshot = AccountUsageSnapshot {
         additional_windows: vec![crate::protocol::AccountUsageWindow {

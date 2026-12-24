@@ -16,7 +16,6 @@
 // └── src/cli/cloud_replace.rs
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use std::io::Read;
 use std::path::Path;
 
 use super::{
@@ -44,9 +43,8 @@ pub(crate) fn run_receive(dry_run: bool) -> Result<()> {
         .tempdir_in(&inbox)?;
     let stage = staging.path();
     let tarball = stage.join("move.tar");
-    let mut data = Vec::new();
-    std::io::stdin().read_to_end(&mut data)?;
-    std::fs::write(&tarball, &data)?;
+    let mut file = std::fs::File::create(&tarball)?;
+    std::io::copy(&mut std::io::stdin(), &mut file)?;
     untar(&tarball, stage)?;
     if stage.join("group.json").exists() {
         if dry_run {

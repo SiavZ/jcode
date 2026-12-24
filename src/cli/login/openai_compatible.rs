@@ -15,6 +15,7 @@ pub(super) fn login_openai_compatible_flow(
 ) -> Result<()> {
     let is_custom_profile = profile.id == crate::provider_catalog::OPENAI_COMPAT_PROFILE.id;
     let mut resolved = resolve_openai_compatible_profile(*profile);
+    let mut settings = Vec::new();
 
     eprintln!("Setting up {}...", resolved.display_name);
     let setup_url_depends_on_key = profile.id == crate::provider_catalog::MINIMAX_PROFILE.id;
@@ -25,10 +26,10 @@ pub(super) fn login_openai_compatible_flow(
     if is_custom_profile {
         if !io::stdin().is_terminal()
             && options.openai_compatible_api_base.is_none()
-            && options.openai_compatible_api_key.is_none()
+            && !options.supplies_api_key()
         {
             anyhow::bail!(
-                "Non-interactive OpenAI-compatible login requires --api-base and --api-key. \
+                "Non-interactive OpenAI-compatible login requires --api-base and --api-key or --api-key-env. \
                  This avoids accidentally saving a piped model name or other answer as the API key."
             );
         }
@@ -46,12 +47,10 @@ pub(super) fn login_openai_compatible_flow(
                         "Invalid OpenAI-compatible API base. Use https://... or http://localhost..."
                     )
                 })?;
-            crate::provider_catalog::save_env_value_to_env_file(
-                "JCODE_OPENAI_COMPAT_API_BASE",
-                crate::provider_catalog::OPENAI_COMPAT_PROFILE.env_file,
-                Some(&normalized),
-            )?;
-            resolved = resolve_openai_compatible_profile(*profile);
+            resolved.requires_api_key = profile.requires_api_key
+                && !crate::provider_catalog::api_base_uses_localhost(&normalized);
+            resolved.api_base = normalized.clone();
+            settings.push(("JCODE_OPENAI_COMPAT_API_BASE", normalized));
         }
 
         if let Some(api_key_env) = options
@@ -63,12 +62,8 @@ pub(super) fn login_openai_compatible_flow(
             if !crate::provider_catalog::is_safe_env_key_name(api_key_env) {
                 anyhow::bail!("Invalid API key environment variable name: {}", api_key_env);
             }
-            crate::provider_catalog::save_env_value_to_env_file(
-                "JCODE_OPENAI_COMPAT_API_KEY_NAME",
-                crate::provider_catalog::OPENAI_COMPAT_PROFILE.env_file,
-                Some(api_key_env),
-            )?;
-            resolved = resolve_openai_compatible_profile(*profile);
+            resolved.api_key_env = api_key_env.to_string();
+            settings.push(("JCODE_OPENAI_COMPAT_API_KEY_NAME", api_key_env.to_string()));
         }
 
         let default_model_input = match options.openai_compatible_default_model.as_deref() {
@@ -77,12 +72,8 @@ pub(super) fn login_openai_compatible_flow(
             None => read_line_trimmed("Default model name (optional, press Enter to skip): ")?,
         };
         if !default_model_input.is_empty() {
-            crate::provider_catalog::save_env_value_to_env_file(
-                "JCODE_OPENAI_COMPAT_DEFAULT_MODEL",
-                crate::provider_catalog::OPENAI_COMPAT_PROFILE.env_file,
-                Some(&default_model_input),
-            )?;
-            resolved = resolve_openai_compatible_profile(*profile);
+            resolved.default_model = Some(default_model_input.clone());
+            settings.push(("JCODE_OPENAI_COMPAT_DEFAULT_MODEL", default_model_input));
         }
         eprintln!();
     } else if let Some(model) = options
@@ -94,22 +85,24 @@ pub(super) fn login_openai_compatible_flow(
         resolved.default_model = Some(model.to_string());
     }
 
+    // Called once the key is known: a failed login must not move the endpoint of the stored key.
+    let save_settings = || {
+        settings.iter().try_for_each(|(name, value)| {
+            crate::provider_catalog::save_env_value_to_env_file(
+                name,
+                crate::provider_catalog::OPENAI_COMPAT_PROFILE.env_file,
+                Some(value),
+            )
+        })
+    };
+
     let auth_method = if resolved.requires_api_key {
         eprintln!("API key env variable: {}\n", resolved.api_key_env);
-        if options.openai_compatible_api_key.is_none() {
+        if !options.supplies_api_key() {
             existing_key_notice::announce_existing_api_key(&resolved);
         }
-        let key = match options.openai_compatible_api_key.as_deref() {
-            Some(value) => resolve_auth_input(value.trim())?.trim().to_string(),
-            None => {
-                eprint!("Paste your {} API key: ", resolved.display_name);
-                io::stdout().flush()?;
-                read_secret_line()?
-            }
-        };
-        if key.is_empty() {
-            anyhow::bail!("No API key provided.");
-        }
+        let key = obtain_api_key(options, &resolved.display_name)?;
+        save_settings()?;
         resolved = crate::provider_catalog::resolve_openai_compatible_profile_with_api_key_hint(
             *profile,
             Some(&key),
@@ -138,12 +131,14 @@ pub(super) fn login_openai_compatible_flow(
         );
         let key = match options.openai_compatible_api_key.as_deref() {
             Some(value) => resolve_auth_input(value.trim())?.trim().to_string(),
+            None if options.supplies_api_key() => obtain_api_key(options, &resolved.display_name)?,
             None => {
                 eprint!("Optional {} API key: ", resolved.display_name);
                 io::stdout().flush()?;
                 read_secret_line()?
             }
         };
+        save_settings()?;
         crate::provider_catalog::save_env_value_to_env_file(
             OPENAI_COMPAT_LOCAL_ENABLED_ENV,
             &resolved.env_file,
@@ -185,5 +180,5 @@ pub(super) fn login_openai_compatible_flow(
         eprintln!("Default model hint: {}", default_model);
     }
     crate::telemetry::record_auth_success(&resolved.id, auth_method);
-    Ok(())
+    emit_key_login_success(options, &resolved.id, &resolved.env_file)
 }

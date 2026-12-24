@@ -2,6 +2,7 @@
 // Invariants: A write failure is logged and never fails the test run.
 // Outbound module/file tree:
 // src/cli/auth_test/live_verification.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
 // ├── crates/jcode-base/src/auth/validation.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/live_tests.rs
@@ -17,6 +18,8 @@ pub(super) fn persist_auth_test_report(report: &AuthTestProviderReport, model: O
     let step_map = report
         .steps
         .iter()
+        // A skipped step proves nothing: save it as not run.
+        .filter(|step| !auth_test_step_is_skipped(step))
         .map(|step| (step.name.as_str(), step.ok))
         .collect::<HashMap<_, _>>();
     let summary = report
@@ -73,8 +76,10 @@ fn persist_auth_test_live_verification_event(
                 ));
             }
             "provider_smoke" => {
-                capabilities.push("provider_smoke");
-                capabilities.push("non_streaming_chat_completion");
+                if !auth_test_step_is_skipped(step) {
+                    capabilities.push("provider_smoke");
+                    capabilities.push("non_streaming_chat_completion");
+                }
                 expected.push(crate::live_tests::checkpoints::NON_STREAMING_CHAT_COMPLETION);
                 stages.push(auth_test_step_stage(
                     crate::live_tests::checkpoints::NON_STREAMING_CHAT_COMPLETION,
@@ -187,7 +192,8 @@ fn auth_test_step_stage(
 }
 
 fn auth_test_step_is_skipped(step: &AuthTestStepReport) -> bool {
-    step.detail.trim_start().starts_with("Skipped:")
+    // "Skipped: <reason>" or "Skipped by --no-smoke.", see `AuthTestSmokeKind`.
+    step.detail.trim_start().starts_with("Skipped")
 }
 
 fn auth_test_tool_derived_stage(
@@ -198,4 +204,27 @@ fn auth_test_tool_derived_stage(
         "derived_from",
         serde_json::json!(crate::live_tests::checkpoints::REAL_JCODE_TOOL_SMOKE),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flag_skipped_smoke_is_not_saved_as_passed() {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let mut report = AuthTestProviderReport::new_generic("openrouter".into(), Vec::new());
+        report.push_step("credential_probe", true, "Loaded.");
+        for kind in [AuthTestSmokeKind::Provider, AuthTestSmokeKind::Tool] {
+            report.push_step(kind.step_name(), true, kind.skipped_by_flag_detail());
+            assert_eq!(
+                auth_test_step_stage("smoke", report.steps.last().unwrap()).status,
+                crate::live_tests::LiveVerificationStageStatus::Skipped
+            );
+        }
+        persist_auth_test_report(&report, None);
+        let saved = crate::auth::validation::get("openrouter").unwrap();
+        assert!(saved.success);
+        assert_eq!((saved.provider_smoke_ok, saved.tool_smoke_ok), (None, None));
+    }
 }

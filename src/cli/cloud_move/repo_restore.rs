@@ -60,9 +60,41 @@ pub(super) fn restore_repo_contents(
         git(&root, &["config", "user.email", email])?;
     }
     if ignored_tar.is_file() {
+        save_replaced_ignored_files(repo, &root, ignored_tar, session_id)?;
         let mut command = jcode_env::command("tar");
         command.arg("-xf").arg(ignored_tar).arg("-C").arg(&root);
         run_ok(command, "restore ignored files")?;
     }
     git(&root, &["rev-parse", &snap_ref])
+}
+
+/// No rescue ref holds an ignored file. Keep a differing copy inside the Git
+/// directory, where a secret cannot be committed by accident.
+fn save_replaced_ignored_files(
+    repo: &RepoManifest,
+    root: &Path,
+    ignored_tar: &Path,
+    session_id: &str,
+) -> Result<()> {
+    let incoming = tempfile::tempdir()?;
+    untar(ignored_tar, incoming.path())?;
+    for name in &repo.ignored_files {
+        let current = root.join(name);
+        if !current.is_file()
+            || std::fs::read(&current)? == std::fs::read(incoming.path().join(name))?
+        {
+            continue;
+        }
+        let saved = PathBuf::from(git(root, &["rev-parse", "--absolute-git-dir"])?)
+            .join("jcode-cloud-saved")
+            .join(format!("{}-{session_id}", now_secs()));
+        std::fs::create_dir_all(&saved)?;
+        std::fs::copy(&current, saved.join(name))
+            .with_context(|| format!("save {} before replacing it", current.display()))?;
+        eprintln!(
+            "[cloud receive] kept the previous {name} in {}",
+            saved.display()
+        );
+    }
+    Ok(())
 }

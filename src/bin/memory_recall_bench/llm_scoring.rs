@@ -51,19 +51,19 @@ pub(super) fn score_judged_queries(
             })
             .collect())
     };
+    let model = run
+        .opts
+        .get("model")
+        .cloned()
+        .unwrap_or_else(|| "claude-sonnet-4-6".to_string());
+    let backend = run.opts.get("backend").cloned().unwrap_or_else(|| {
+        if model.starts_with("gpt") || model.starts_with("o1") || model.starts_with("o3") {
+            "openai".into()
+        } else {
+            "claude".into()
+        }
+    });
     let score_run = if config == "llm_scored" {
-        let model = run
-            .opts
-            .get("model")
-            .cloned()
-            .unwrap_or_else(|| "claude-sonnet-4-6".to_string());
-        let backend = run.opts.get("backend").cloned().unwrap_or_else(|| {
-            if model.starts_with("gpt") || model.starts_with("o1") || model.starts_with("o3") {
-                "openai".into()
-            } else {
-                "claude".into()
-            }
-        });
         let concurrency: usize = run
             .opts
             .get("concurrency")
@@ -143,11 +143,6 @@ pub(super) fn score_judged_queries(
             .get("ensemble")
             .and_then(|s| s.parse().ok())
             .unwrap_or(3);
-        let model = run
-            .opts
-            .get("model")
-            .cloned()
-            .unwrap_or_else(|| "claude-sonnet-4-6".to_string());
         let concurrency: usize = run
             .opts
             .get("concurrency")
@@ -196,6 +191,7 @@ pub(super) fn score_judged_queries(
             stream::iter(jobs)
                 .map(|(qid, query, cands)| {
                     let model = model.clone();
+                    let backend = backend.clone();
                     async move {
                         let n = cands.len();
                         let prompt = build_rerank_prompt(&query, &cands);
@@ -203,7 +199,11 @@ pub(super) fn score_judged_queries(
                         let mut votes: HashMap<usize, usize> = HashMap::new();
                         let mut out_chars = 0usize;
                         for _ in 0..n_ens {
-                            let sidecar = jcode::sidecar::Sidecar::with_claude_model(&model);
+                            let sidecar = if backend == "openai" {
+                                jcode::sidecar::Sidecar::with_openai_model(&model, None)
+                            } else {
+                                jcode::sidecar::Sidecar::with_claude_model(&model)
+                            };
                             for attempt in 0..2 {
                                 match sidecar.complete(JUDGE_SYSTEM, &prompt).await {
                                     Ok(resp) => {

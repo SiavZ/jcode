@@ -91,9 +91,7 @@ pub(crate) fn run_return(
     // ---- export (cloud stops owning at `epoch`) --------------------------
     step("export", &format!("collecting the session from `{host}`"));
     let epoch_arg = epoch.to_string();
-    let completion_supported = target
-        .run_remote(&host, &["cloud", "complete-return", "--help"], None)
-        .is_ok();
+    let completion_supported = completion_supported(target, &host)?;
     let bytes = retry_ssh(&host, "export", || {
         let mut args = vec![
             "cloud",
@@ -206,7 +204,7 @@ pub(crate) fn run_return(
     }
     let merge_note = match &merge {
         MergeOutcome::Conflicts { files, .. } => format!(
-            " Git merge of the cloud work into the local checkout left conflicts in: {}. Resolve them (the cloud side is `{SNAPSHOT_REF_PREFIX}/{session_id}/cloud`) before continuing.",
+            " The cloud work was NOT merged: it conflicts with the local checkout in: {}. The local files are unchanged and contain no conflict markers. The cloud side is `{SNAPSHOT_REF_PREFIX}/{session_id}/cloud`. Merge it before continuing.",
             files.join(", ")
         ),
         MergeOutcome::RefsOnly { cloud_snapshot } => format!(
@@ -260,6 +258,18 @@ pub(crate) fn run_return(
     }
     step("done", "session is local again");
     Ok(report)
+}
+
+/// Whether the host can confirm a finished return. Only an unknown command
+/// means an older host: guessing "no" would drop the checkout protection.
+pub(super) fn completion_supported(target: &Target, host: &str) -> Result<bool> {
+    match retry_ssh(host, "completion probe", || {
+        target.run_remote(host, &["cloud", "complete-return", "--help"], None)
+    }) {
+        Ok(_) => Ok(true),
+        Err(error) if error.to_string().contains("unrecognized") => Ok(false),
+        Err(error) => Err(error.context("could not check how the cloud host completes a return")),
+    }
 }
 
 fn cancel_remote_return(

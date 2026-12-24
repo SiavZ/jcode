@@ -86,11 +86,10 @@ pub(crate) fn run_cli(command: super::super::args::CloudCommand) -> Result<()> {
             json,
         } => {
             let result = ops::wait(&session, timeout, messages, json);
-            if result
-                .as_ref()
-                .err()
-                .is_some_and(|error| error.downcast_ref::<ops::WaitTimeout>().is_some())
+            if let Err(error) = &result
+                && error.is::<ops::WaitTimeout>()
             {
+                eprintln!("Error: {error:#}");
                 std::process::exit(2);
             }
             result

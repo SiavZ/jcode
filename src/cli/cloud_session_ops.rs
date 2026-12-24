@@ -213,7 +213,9 @@ pub(super) fn wait(reference: &str, timeout: u64, messages: usize, json: bool) -
     // Zero allows one bounded inspection, with no time left for another poll.
     let inspect_deadline = deadline.max(start + poll_interval);
     loop {
-        let report = remote_report(&id, &host, messages, 40, Some(inspect_deadline))?;
+        let report = super::retry_ssh(&host, "status check", || {
+            remote_report(&id, &host, messages, 40, Some(inspect_deadline))
+        })?;
         if Instant::now() >= inspect_deadline {
             return Err(WaitTimeout.into());
         }

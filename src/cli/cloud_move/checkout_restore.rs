@@ -129,6 +129,23 @@ pub(super) fn restore_repo(
             }
         }
     } else {
+        // Without Git no rescue ref can hold these files, so keep the whole folder.
+        let occupied = match std::fs::read_dir(&root) {
+            Ok(mut entries) => entries.next().is_some(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => {
+                return Err(error)
+                    .with_context(|| format!("inspect {} on the cloud host", repo.root));
+            }
+        };
+        if occupied {
+            let saved = replace::set_aside(&root)?;
+            eprintln!(
+                "[cloud receive] {} was not a Git checkout; kept it as {}",
+                repo.root,
+                saved.display()
+            );
+        }
         std::fs::create_dir_all(&root)
             .with_context(|| format!("create {} on the cloud host", repo.root))?;
         git(&root, &["init", "--quiet"])?;

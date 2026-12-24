@@ -66,8 +66,8 @@ mod options;
 mod scriptable;
 mod vendor_flows;
 use after_login::{
-    finish_direct_key_login, maybe_persist_default_provider_after_login,
-    notify_running_server_auth_changed_best_effort, target_accepts_api_key,
+    maybe_persist_default_provider_after_login, notify_running_server_auth_changed_best_effort,
+    target_accepts_api_key,
 };
 use azure::login_azure_flow;
 use claude_code_instance::login_claude_code_instance_flow;
@@ -158,20 +158,15 @@ pub async fn run_login_provider(
     }
     crate::telemetry::record_provider_selected(provider.id);
     crate::telemetry::record_auth_started(provider.id, provider.auth_kind.label());
-    if options.supplies_api_key() {
-        match provider.target {
-            LoginProviderTarget::Gemini => {
-                let result = login_gemini_api_key_flow(&options);
-                return finish_direct_key_login(provider, &options, result).await;
-            }
-            target if !target_accepts_api_key(target) => anyhow::bail!(
-                "{} uses OAuth/device login and does not accept --api-key. Use --print-auth-url --json for agent-driven login.",
-                provider.display_name
-            ),
-            _ => {}
-        }
+    if options.supplies_api_key() && !target_accepts_api_key(provider.target) {
+        anyhow::bail!(
+            "{} uses OAuth/device login and does not accept --api-key. Use --print-auth-url --json for agent-driven login.",
+            provider.display_name
+        );
     }
-    let explicit_scriptable_flow = options.uses_scriptable_flow()?;
+    // Gemini takes a key or OAuth. A supplied key never starts an auth URL flow.
+    let gemini_key = provider.target == LoginProviderTarget::Gemini && options.supplies_api_key();
+    let explicit_scriptable_flow = !gemini_key && options.uses_scriptable_flow()?;
     // Google setup is an interactive wizard. On a terminal it must run even
     // with --no-browser (it prints each URL), otherwise a first-time user
     // with no OAuth client is sent to a flow that can only fail.
@@ -180,7 +175,7 @@ pub async fn run_login_provider(
         && io::stdin().is_terminal()
         && options.google_client_json.is_none()
         && (options.google_setup || auth::google::load_credentials().is_err());
-    let auto_scriptable_reason = if explicit_scriptable_flow || google_wizard {
+    let auto_scriptable_reason = if explicit_scriptable_flow || google_wizard || gemini_key {
         None
     } else {
         auto_scriptable_flow_reason(provider, &options, io::stdin().is_terminal())
@@ -318,6 +313,9 @@ pub async fn run_login_provider(
                 login_cursor_flow(&options).map(|_| LoginFlowOutcome::Completed)
             }
             LoginProviderTarget::Copilot => device_login::login_copilot_flow(&options),
+            LoginProviderTarget::Gemini if gemini_key => {
+                login_gemini_api_key_flow(&options).map(|_| LoginFlowOutcome::Completed)
+            }
             LoginProviderTarget::Gemini => login_gemini_flow(options.no_browser)
                 .await
                 .map(|_| LoginFlowOutcome::Completed),

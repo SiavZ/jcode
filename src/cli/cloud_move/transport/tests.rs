@@ -238,6 +238,20 @@ fn ssh_drop_is_distinct_from_remote_command_failure() -> Result<()> {
 }
 
 #[test]
+fn completion_probe_retries_a_drop_and_trusts_only_an_unknown_command() -> Result<()> {
+    use super::super::return_session::completion_supported;
+    let (_dropped, target) =
+        scripted_target("[ -f \"$0.seen\" ] || { : > \"$0.seen\"; exit 255; }\n")?;
+    assert!(completion_supported(&target, "unused")?);
+    let (_old, target) =
+        scripted_target("echo \"error: unrecognized subcommand 'complete-return'\" >&2\nexit 2\n")?;
+    assert!(!completion_supported(&target, "unused")?);
+    let (_broken, target) = scripted_target("echo 'cannot start' >&2\nexit 1\n")?;
+    assert!(completion_supported(&target, "unused").is_err());
+    Ok(())
+}
+
+#[test]
 fn credential_import_rejects_unexpected_output_without_disclosing_it() -> Result<()> {
     let (_dir, target) = scripted_target("cat >/dev/null\nprintf 'private response'\n")?;
     let error = target
@@ -249,6 +263,22 @@ fn credential_import_rejects_unexpected_output_without_disclosing_it() -> Result
             .contains("unexpected cloud credential import response")
     );
     assert!(!format!("{error:#}").contains("private response"));
+    Ok(())
+}
+
+#[test]
+fn a_drop_during_the_credential_write_is_a_dropped_connection() -> Result<()> {
+    let (_dir, target) = scripted_target("exit 255\n")?;
+    // Larger than a pipe buffer, so the write itself fails.
+    let payload = vec![b'x'; 1 << 20];
+    let account_error = target
+        .exchange_credentials("unused", &account(), Some(&payload))
+        .expect_err("dropped credential write must fail");
+    let router_error = target
+        .send_router_credentials("unused", &payload)
+        .expect_err("dropped router write must fail");
+    assert!(account_error.downcast_ref::<SshDropped>().is_some());
+    assert!(router_error.downcast_ref::<SshDropped>().is_some());
     Ok(())
 }
 

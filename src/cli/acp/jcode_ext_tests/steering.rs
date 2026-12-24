@@ -2,6 +2,7 @@
 // Invariants: Every steer gets one update.
 // Outbound module/file tree:
 // src/cli/acp/jcode_ext_tests/steering.rs
+// ├── crates/jcode-base/src/transport/mod.rs
 // ├── external: tokio [test]
 // └── src/cli/acp/jcode_ext_tests.rs
 use super::*;
@@ -112,6 +113,51 @@ async fn steer_that_started_an_idle_turn_keeps_the_prompt_open_until_that_turn_e
     );
     fx.event(json!({"type":"done","id":steer_request})).await;
     assert_eq!(fx.out().await["result"]["stopReason"], "end_turn");
+}
+
+#[tokio::test]
+async fn steer_the_daemon_never_queued_is_reported_cancelled() {
+    let mut fx = Fixture::new(&["steer"]).await;
+    fx.prompt_and_steer().await;
+    fx.event(json!({"type":"done","id":1})).await;
+    let Request::CancelSoftInterrupts { id, .. } = fx.request().await else {
+        panic!("expected cancel probe");
+    };
+    fx.event(
+        json!({"type":"soft_interrupts_cancelled","id":id,"cancelled":[],"not_queued":["s1"]}),
+    )
+    .await;
+    assert_eq!(steer_update(&fx.out().await), ("cancelled", None));
+    assert_eq!(fx.out().await["result"]["stopReason"], "end_turn");
+}
+
+#[tokio::test]
+async fn every_steer_is_reported_when_the_followup_cannot_be_sent() {
+    let mut fx = Fixture::new(&["steer"]).await;
+    fx.prompt_and_steer().await;
+    fx.rpc(json!({"jsonrpc":"2.0","id":12,"method":"_jcode/steer",
+        "params":{"sessionId":"parent","clientId":"s2","prompt":[{"type":"text","text":"and Y"}]}}))
+        .await;
+    assert!(matches!(fx.request().await, Request::SoftInterrupt { .. }));
+    assert_eq!(fx.out().await["id"], 12);
+    fx.event(json!({"type":"done","id":1})).await;
+    let Request::CancelSoftInterrupts { id, .. } = fx.request().await else {
+        panic!("expected cancel probe");
+    };
+    fx.event(json!({"type":"soft_interrupts_cancelled","id":id,
+        "cancelled":["s1","s2"],"not_queued":[]}))
+        .await;
+    // The daemon goes away before the follow-up turn is written.
+    let (_, gone) = crate::transport::stream_pair().unwrap();
+    let (requests, events) = gone.into_split();
+    fx.requests = BufReader::new(requests);
+    fx.events = events;
+    for client in ["s1", "s2"] {
+        let frame = fx.out().await;
+        assert_eq!(frame["params"]["clientId"], client, "{frame}");
+        assert_eq!(frame["params"]["status"], "cancelled", "{frame}");
+    }
+    assert_eq!(fx.out().await["error"]["code"], JSONRPC_INTERNAL_ERROR);
 }
 
 #[tokio::test]
