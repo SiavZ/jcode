@@ -191,17 +191,16 @@ async fn startup_recovery_honors_pending_intent_for_stopped_worker() -> Result<(
             crate::tool::selfdev::ReloadRecoveryDirective {
                 reconnect_notice: None,
                 continuation_message: "Continue interrupted work".to_string(),
+                ..Default::default()
             },
             "work in flight before shutdown",
         )?;
     }
-    assert!(
-        super::super::reload_recovery::mark_delivered_if_matching_continuation(
-            &idle.id,
-            "Continue interrupted work",
-            "test-completed-recovery",
-        )?
-    );
+    assert!(super::super::reload_recovery::recovery_turns::retire(
+        &idle.id,
+        "test-completed-recovery",
+        |_| true,
+    )?);
     let swarm_id = "swarm-stopped-recovery";
     let mut headed_member = persisted_headless_member(&headed.id, swarm_id, "ready", "attached");
     headed_member.is_headless = false;

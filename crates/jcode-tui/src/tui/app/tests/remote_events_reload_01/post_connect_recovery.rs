@@ -369,6 +369,7 @@ fn test_reload_recovery_turn_runs_before_user_queued_followups() {
     let directive = crate::tool::selfdev::ReloadRecoveryDirective {
         reconnect_notice: None,
         continuation_message: "continue interrupted turn".to_string(),
+        ..Default::default()
     };
     assert!(remote::queue_reload_continuation_once(
         &mut app,

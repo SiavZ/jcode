@@ -325,7 +325,14 @@ impl AcpRuntime {
             // it would refuse the next prompt's requests.
             let id = session.next_id();
             let turn = Some(turn);
-            if let Err(error) = session.send(&Request::Cancel { id, turn }).await {
+            if let Err(error) = session
+                .send(&Request::Cancel {
+                    id,
+                    turn,
+                    retry: false,
+                })
+                .await
+            {
                 crate::logging::warn(&format!(
                     "ACP cancel of a running turn was not delivered to the daemon: {error:#}"
                 ));
@@ -338,7 +345,14 @@ impl AcpRuntime {
             // A queued prompt has not reached the daemon; its own turn runs on.
             if !session.prompt_queued.load(Ordering::SeqCst) {
                 let id = session.next_id();
-                if let Err(error) = session.send(&Request::Cancel { id, turn: None }).await {
+                if let Err(error) = session
+                    .send(&Request::Cancel {
+                        id,
+                        turn: None,
+                        retry: false,
+                    })
+                    .await
+                {
                     crate::logging::debug(&format!(
                         "ACP cancel was not delivered to the daemon: {error:#}"
                     ));
@@ -369,7 +383,14 @@ impl AcpRuntime {
             session.cancel_requested.store(true, Ordering::SeqCst);
             session.cancel_notify.notify_waiters();
             let id = session.next_id();
-            if let Err(error) = session.send(&Request::Cancel { id, turn: None }).await {
+            if let Err(error) = session
+                .send(&Request::Cancel {
+                    id,
+                    turn: None,
+                    retry: false,
+                })
+                .await
+            {
                 crate::logging::debug(&format!(
                     "ACP close cancellation was not delivered to the daemon: {error:#}"
                 ));

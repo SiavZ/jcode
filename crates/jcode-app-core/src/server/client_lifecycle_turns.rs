@@ -16,8 +16,7 @@
 //! ├── external: std [runtime]
 //! └── external: tokio [runtime]
 use super::*;
-use crate::server::reload_recovery::is_delivered_continuation;
-use crate::server::{reload_recovery::shutdown, usage_limit_resume::has_pending_resume};
+use crate::server::usage_limit_resume::has_pending_resume;
 
 impl Connection<'_> {
     pub(super) async fn dispatch_turns(&mut self, request: Request) -> Result<Dispatch> {
@@ -83,23 +82,30 @@ impl Connection<'_> {
                 // turn cannot take the agent before this message does.
                 let mut claimed = None;
                 // Nor does a continuation that already ran.
-                let text = system_reminder.as_deref().unwrap_or("");
-                let ran = is_delivered_continuation(&self.client_session_id, text).unwrap_or(false);
-                let bare = content.trim().is_empty() && images.is_empty();
-                let replay = ran && bare;
+                let replay = (content.trim().is_empty() && images.is_empty())
+                    .then(|| {
+                        client_processing::replay_of(
+                            &self.client_session_id,
+                            system_reminder.as_deref()?,
+                        )
+                    })
+                    .flatten()
+                    .filter(|replay| replay.rest.is_none());
                 // Neither answer needs the lease, which a parked turn holds until its reset.
-                let superseded = bare && shutdown::is_superseded(&self.client_session_id, text);
-                if superseded || replay && has_pending_resume(&self.client_session_id) {
-                    self.send_event(shutdown::replay_end(&self.client_session_id, id));
+                if let Some(replay) = &replay
+                    && (replay.superseded || has_pending_resume(&self.client_session_id))
+                {
+                    self.send_event(shutdown::replay_end(replay.superseded, id));
                     return Ok(Dispatch::Next);
                 }
-                let replacement = if replay || jcode_message_types::is_provider_wake(&content) {
-                    None
-                } else {
-                    crate::server::usage_limit_resume::cancel_pending_resume_for_replacement(
-                        &self.client_session_id,
-                    )
-                };
+                let replacement =
+                    if replay.is_some() || jcode_message_types::is_provider_wake(&content) {
+                        None
+                    } else {
+                        crate::server::usage_limit_resume::cancel_pending_resume_for_replacement(
+                            &self.client_session_id,
+                        )
+                    };
                 if replacement.is_some() {
                     let release = self.agent.lock().await.turn_release_signal();
                     match tokio::time::timeout(std::time::Duration::from_secs(5), release.claim())

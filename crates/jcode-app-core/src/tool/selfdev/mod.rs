@@ -47,11 +47,14 @@
 // ├── crates/jcode-app-core/src/server/client_state.rs
 // ├── crates/jcode-app-core/src/server/client_state_tests/recovery.rs
 // ├── crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery_tests/daemon_stop.rs
 // ├── crates/jcode-app-core/src/server/headless_recovery_tests/reconnect.rs
 // ├── crates/jcode-app-core/src/server/reload.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_turns.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_turns_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_snapshots.rs
 // ├── crates/jcode-app-core/src/server/session_lifecycle.rs
@@ -136,7 +139,10 @@ mod tests;
 mod ui_diff;
 
 pub use launch::{SelfDevLaunchResult, enter_selfdev_session, schedule_selfdev_prompt_delivery};
-pub use reload::{ReloadRecoveryDirective, persisted_background_tasks_note};
+pub use reload::{
+    EXECUTION_RETRY_PREFIX, INTERRUPTED_TURN_TAG, ReloadRecoveryDirective, interrupted_turn_id,
+    persisted_background_tasks_note, same_interrupted_turn,
+};
 pub use status::selfdev_status_output;
 
 /// Public GitHub source used when cloning the jcode repository for self-dev.

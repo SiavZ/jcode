@@ -130,3 +130,30 @@ Code: `src/cli/acp/`.
   scheduled, not when the reminder is saved. If the daemon stops a second time
   in between, the continuation is lost. This ordering is older than this work
   and is not fixed yet.
+
+## One continuation per interrupted turn
+
+Code: `crates/jcode-app-core/src/server/reload_recovery_turns.rs`. This replaces
+the last item of "Known limits": a second daemon stop no longer loses a headless
+worker's continuation.
+
+- A continuation stays owed until its reminder is saved, for a headless worker
+  and for an attached client alike. A daemon stop before that offers it again; a
+  stop between the save and the mark can repeat the reminder, but no model was
+  asked yet.
+- Each interrupted turn has its own continuation text, ending in
+  `(Interrupted turn <cut>.<stop>)`. `<cut>` stays the same when the continuation
+  is itself interrupted. Text for an older cut runs nothing. A turn that was
+  interrupted without a clean stop, such as a killed daemon, has no such ending.
+- Once a continuation ran to its end or the user stopped it, no client can run it
+  again, also not with the terminal's retry text in front. After a failure the
+  same client text without the retry text is refused and the retry runs. The next
+  daemon keeps that knowledge for one more start.
+- Other hidden text that a client joined to a refused continuation still runs.
+- A client that attaches while another one runs the continuation, or after it
+  ran, is told so (`accepted`). The ACP bridge then reports the end of that turn;
+  the terminal and the harness API do nothing.
+- A turn the daemon started itself is marked (`automatic`), so the ACP bridge
+  does not report its end as the end of the user's prompt.
+- The terminal's stall watchdog says that it will send the turn again
+  (`retry` on `cancel`). Every other stop ends the work.

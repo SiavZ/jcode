@@ -34,7 +34,10 @@
 // ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
 // └── crates/jcode-app-core/src/tool/selfdev/working_dir_resolver_tests.rs
 use super::*;
-pub use jcode_selfdev_types::ReloadRecoveryDirective;
+pub use jcode_selfdev_types::{
+    EXECUTION_RETRY_PREFIX, INTERRUPTED_TURN_TAG, ReloadRecoveryDirective, interrupted_turn_id,
+    same_interrupted_turn,
+};
 
 impl ReloadContext {
     fn sanitize_session_id(session_id: &str) -> String {
@@ -177,6 +180,7 @@ impl ReloadContext {
                 reconnect_notice: Some(ctx.reconnect_notice_line()),
                 continuation_message: ctx
                     .continuation_message(background_task_note, restored_turns),
+                ..Default::default()
             });
         }
 
@@ -184,6 +188,7 @@ impl ReloadContext {
             return Some(ReloadRecoveryDirective {
                 reconnect_notice: None,
                 continuation_message: Self::interrupted_session_continuation_message(),
+                ..Default::default()
             });
         }
 

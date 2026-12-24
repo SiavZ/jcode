@@ -230,6 +230,7 @@ fn history_reload_recovery_snapshot_with(
     let recovery_start = Instant::now();
     let pending = super::reload_recovery::pending_directive_for_session(session_id);
     let pending_ms = recovery_start.elapsed().as_millis();
+    let mut inherited = false;
     match pending {
         Ok(Some(directive)) => {
             crate::logging::info(&format!(
@@ -241,14 +242,11 @@ fn history_reload_recovery_snapshot_with(
         Ok(None) => {
             // A consumed durable intent is authoritative over leftover reload
             // context and interruption markers. A new intent replaces it.
-            if super::reload_recovery::peek_for_session(session_id)
-                .ok()
-                .flatten()
-                .is_some_and(|record| {
-                    record.status == super::reload_recovery::ReloadRecoveryStatus::Delivered
-                })
-            {
-                return None;
+            if let Ok(Some(record)) = super::reload_recovery::peek_for_session(session_id) {
+                if !record.from_previous_daemon {
+                    return record.accepted_answer();
+                }
+                inherited = true;
             }
         }
         Err(err) => crate::logging::warn(&format!(
@@ -285,6 +283,9 @@ fn history_reload_recovery_snapshot_with(
         reload_ctx.is_some(),
         directive.is_some()
     ));
+    if inherited && directive.is_some() {
+        super::reload_recovery::forget_inherited(session_id);
+    }
     directive
 }
 

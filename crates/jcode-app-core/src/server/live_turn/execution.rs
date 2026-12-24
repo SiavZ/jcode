@@ -7,6 +7,7 @@
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/live_turn/eligibility.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_turns.rs
 // ├── crates/jcode-app-core/src/server/state.rs
 // ├── crates/jcode-app-core/src/server/swarm.rs
 // ├── crates/jcode-app-core/src/server/swarm_persistence_member.rs
@@ -39,6 +40,7 @@ use super::eligibility::member_accepts_explicit_turn;
 use super::*;
 use tokio::sync::{OwnedMutexGuard, mpsc};
 
+use crate::server::reload_recovery::recovery_turns;
 use crate::server::turn_failover::process_reserved_locked_context_with_server_failover;
 use crate::server::usage_limit_resume::ResumeOutcome;
 
@@ -175,6 +177,13 @@ async fn spawn_reserved_live_turn(
     if !accepted {
         return false;
     }
+    recovery_turns::accepted(
+        session_id,
+        turn_lease.identity(),
+        true,
+        system_reminder.as_deref(),
+        "server_turn_accepted",
+    );
 
     let (fallback, _) = mpsc::unbounded_channel();
     let events = crate::server::state::TurnEventChannel::new(
@@ -301,6 +310,7 @@ async fn spawn_reserved_live_turn(
                 })
                 .await;
         }
+        recovery_turns::ended(&session_id, turn_lease.identity(), result.is_ok());
         finish_live_turn(
             &session_id,
             &publication,

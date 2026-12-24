@@ -1,10 +1,11 @@
-// Purpose: Record attached turns cut by a daemon exit and settle their intents when a client message is accepted.
+// Purpose: Record attached turns cut by a daemon exit and answer continuations that must not run.
 // Invariants: Only a registered, uncancelled turn of an attached client whose prompt is saved gets an intent, and an intent never outlives the turn it stands for.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_turns.rs
 // ├── crates/jcode-app-core/src/server/state/swarm.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 // ├── crates/jcode-app-core/src/turn_cancel_registry.rs
@@ -23,7 +24,7 @@
 // ├── crates/jcode-app-core/src/server/client_processing.rs
 // ├── crates/jcode-app-core/src/server/lifecycle.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
-// ├── crates/jcode-app-core/src/server/reload_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_turns_tests.rs
 // └── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
 use super::*;
 
@@ -64,8 +65,8 @@ pub(in crate::server) fn record_cut_turns<'a>(
     let reload_id = format!("shutdown-{}", std::process::id());
     let directive = ReloadRecoveryDirective {
         reconnect_notice: None,
-        continuation_message:
-            crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message(),
+        continuation_message: interrupted_text(),
+        ..Default::default()
     };
     let written: Vec<_> = members
         .into_iter()
@@ -105,49 +106,10 @@ pub(in crate::server) fn record_cut_turns<'a>(
         .count()
 }
 
-/// Accepting a client message settles the session's intent. The matching
-/// continuation delivers it. Any other message shows the client moved on, and
-/// a shutdown intent must not continue the older turn after that.
-pub(in crate::server) fn settle_on_accepted_message(
-    session_id: &str,
-    reminder: Option<&str>,
-    accepted_by: &str,
-) -> Result<()> {
-    if let Some(reminder) = reminder
-        && mark_delivered_if_matching_continuation(session_id, reminder, accepted_by)?
-    {
-        return Ok(());
-    }
-    retire_shutdown_intent(session_id, "superseded_by_message")
-}
-
-/// The conversation moved past the cut turn. Keep the record as delivered, not
-/// deleted: a client may still send the continuation from an older History,
-/// and without the record History could infer the same continuation again.
-fn retire_shutdown_intent(session_id: &str, retired_by: &str) -> Result<()> {
-    if let Some(record) =
-        peek_for_session(session_id)?.filter(|record| record.reason == SHUTDOWN_REASON)
-    {
-        mark_delivered_if_matching_continuation(
-            session_id,
-            &record.directive.continuation_message,
-            retired_by,
-        )?;
-    }
-    Ok(())
-}
-
-/// A terminal repeats a failed continuation behind its own retry text. That may
-/// run again after a turn that ran, not after a message that took its place.
-pub(in crate::server) fn is_superseded(session_id: &str, reminder: &str) -> bool {
-    matches!(peek_for_session(session_id), Ok(Some(r)) if r.reason == "superseded_by_message"
-        && r.is_continued_by(reminder))
-}
-
 /// The answer to a continuation that must not run any more. It really ran, or
 /// another message took its place and nothing continued the cut turn.
-pub(in crate::server) fn replay_end(session_id: &str, id: u64) -> crate::protocol::ServerEvent {
-    if !matches!(peek_for_session(session_id), Ok(Some(r)) if r.reason == "superseded_by_message") {
+pub(in crate::server) fn replay_end(superseded: bool, id: u64) -> crate::protocol::ServerEvent {
+    if !superseded {
         return crate::protocol::ServerEvent::Done { id };
     }
     crate::protocol::ServerEvent::Error {
@@ -158,9 +120,15 @@ pub(in crate::server) fn replay_end(session_id: &str, id: u64) -> crate::protoco
     }
 }
 
-/// A rewind or undo replaced the transcript the cut turn belonged to.
+/// A rewind or undo replaced the transcript the cut turn belonged to. Keep the
+/// record: a client may still send the continuation from an older History, and
+/// without it History could infer the same continuation again.
 pub(in crate::server) fn retire_on_replaced_transcript(session_id: &str) {
-    if let Err(error) = retire_shutdown_intent(session_id, "transcript_replaced") {
+    if let Err(error) =
+        recovery_turns::retire(session_id, recovery_turns::TRANSCRIPT_REPLACED, |record| {
+            !record.is_pending_reload()
+        })
+    {
         crate::logging::warn(&format!(
             "Failed to retire shutdown recovery intent session={session_id}: {error}"
         ));

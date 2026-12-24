@@ -56,10 +56,40 @@ pub fn client_selfdev_requested() -> bool {
     jcode_env::var(CLIENT_SELFDEV_ENV).is_ok()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Opens the tag that ends an interrupted-turn continuation. The text before it
+/// is the same for every cut, so the tag tells one interrupted turn from another.
+pub const INTERRUPTED_TURN_TAG: &str = " (Interrupted turn ";
+
+/// Which interrupted turn a continuation belongs to. It stays the same when the
+/// continuation is itself cut. `None` for text of a peer that sends no tag.
+pub fn interrupted_turn_id(continuation: &str) -> Option<&str> {
+    let (_, tag) = continuation.rsplit_once(INTERRUPTED_TURN_TAG)?;
+    Some(tag.strip_suffix(')')?.split_once('.')?.0)
+}
+
+/// Whether two continuations can belong to the same interrupted turn.
+pub fn same_interrupted_turn(one: &str, other: &str) -> bool {
+    match (interrupted_turn_id(one), interrupted_turn_id(other)) {
+        (Some(one), Some(other)) => one == other,
+        _ => true,
+    }
+}
+
+/// What a terminal puts in front of a continuation that failed, so the daemon
+/// can tell a retry from a second copy of the same offer.
+pub const EXECUTION_RETRY_PREFIX: &str = "<system-reminder>Retry the interrupted execution of the previous turn. Continue from the current conversation and completed tool results without repeating completed work.</system-reminder>\n\n";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReloadRecoveryDirective {
     pub reconnect_notice: Option<String>,
     pub continuation_message: String,
+    /// The continuation already runs or ran. Nobody needs to start it: a
+    /// client whose own prompt was cut may send it to learn how it ended.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accepted: bool,
+    /// The daemon started the cut turn itself: it is no client's prompt.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automatic: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -154,7 +154,8 @@
 // ├── ./crates/jcode-app-core/src/server/{startup_recovery_tests.rs, startup_tests.rs, tests.rs, usage_limit_resume_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{worker_reaper.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{continuations.rs, reattach.rs, sdk_callbacks.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{shutdown_recovery.rs, socket_turns.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{shutdown_recovery.rs, shutdown_recovery_replays.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{socket_turns.rs, system_prompt.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, restore.rs, resume.rs, subscribe.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{concurrency.rs}
 // ├── ./crates/jcode-app-core/src/server/client_state/{history.rs, live_history.rs}
@@ -169,7 +170,7 @@
 // ├── ./crates/jcode-app-core/src/server/debug_tests/{transcript_routing_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/group_transfer_tests/{admission.rs}
 // ├── ./crates/jcode-app-core/src/server/headless_durable_recovery_tests/{resume_and_cancel.rs}
-// ├── ./crates/jcode-app-core/src/server/headless_recovery_tests/{reconnect.rs}
+// ├── ./crates/jcode-app-core/src/server/headless_recovery_tests/{daemon_stop.rs, reconnect.rs}
 // ├── ./crates/jcode-app-core/src/server/lifecycle/{shutdown.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control/{deferred_operations.rs}
 // ├── ./crates/jcode-app-core/src/server/swarm/{departure.rs, progress.rs, restart_notice.rs}
@@ -257,6 +258,7 @@ mod mobile_local;
 mod provider_control;
 mod reload;
 mod reload_recovery;
+pub(crate) use reload_recovery::recovery_turns::input_saved as recovery_input_saved;
 mod reload_state;
 mod reload_trace;
 mod runtime;

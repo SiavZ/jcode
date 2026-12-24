@@ -107,8 +107,8 @@ pub(in crate::server) async fn handle_resume_all_sessions(
             skipped += 1;
             continue;
         }
-        // Keep the recovery intent pending until the turn actually starts, so a
-        // rejected launch leaves it for the next recovery attempt.
+        // The turn settles the recovery intent once its reminder is saved, so a
+        // rejected or cut launch leaves it for the next recovery attempt.
         if !crate::server::live_turn::spawn_tracked_live_turn_with_publication(
             &session_id,
             agent_guard,
@@ -116,7 +116,7 @@ pub(in crate::server) async fn handle_resume_all_sessions(
                 message: String::new(),
                 images: Vec::new(),
                 inline_html: false,
-                system_reminder: Some(reminder.clone()),
+                system_reminder: Some(reminder),
                 display_role: Some(crate::session::StoredDisplayRole::System),
                 status_detail: Some("resuming interrupted session".to_string()),
             },
@@ -128,18 +128,6 @@ pub(in crate::server) async fn handle_resume_all_sessions(
             skipped += 1;
             continue;
         }
-        // Best-effort: record that the durable recovery intent was delivered.
-        if let Err(error) = crate::server::reload_recovery::mark_delivered_if_matching_continuation(
-            &session_id,
-            &reminder,
-            "resume_all_sessions",
-        ) {
-            crate::logging::warn(&format!(
-                "resume_all_sessions: failed to mark recovery intent delivered for {}: {}",
-                session_id, error
-            ));
-        }
-
         resumed_sessions.push(display_name);
     }
 

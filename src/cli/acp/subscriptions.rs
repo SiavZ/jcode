@@ -142,8 +142,12 @@ impl AcpRuntime {
                 } => {
                     id = session_id.clone();
                     // The same rule the TUI and the harness bridge apply to a reattach History.
+                    // A running continuation of another client is followed to its end.
                     reload_recovery = (!messages.is_empty()
-                        && !activity.is_some_and(|activity| activity.is_processing))
+                        && (directive
+                            .as_ref()
+                            .is_some_and(|directive| directive.accepted)
+                            || !activity.is_some_and(|activity| activity.is_processing)))
                     .then(|| {
                         directive.or_else(|| {
                             crate::tool::selfdev::ReloadContext::recovery_directive(
@@ -155,8 +159,7 @@ impl AcpRuntime {
                         })
                     })
                     .flatten()
-                    .map(|directive| directive.continuation_message)
-                    .filter(|message| !message.trim().is_empty());
+                    .filter(|directive| !directive.continuation_message.trim().is_empty());
                     state = SessionUiState::from_history_fields(
                         provider_name,
                         provider_model,

@@ -900,6 +900,12 @@
           "evidence": "peek_for_session"
         },
         {
+          "target": "crates/jcode-app-core/src/server/reload_recovery_turns.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "recovery_turns::retire"
+        },
+        {
           "target": "crates/jcode-app-core/src/server/reload_trace.rs",
           "kind": "static",
           "usage": "runtime",
@@ -1093,6 +1099,13 @@
           "evidence": "dispatch_background_task_completion"
         },
         {
+          "target": "crates/jcode-app-core/src/server/headless_recovery_tests/daemon_stop.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod daemon_stop",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/server/headless_recovery_tests/reconnect.rs",
           "kind": "declaration",
           "usage": "test",
@@ -1212,6 +1225,84 @@
           "kind": "static",
           "usage": "test",
           "evidence": "tokio_stream::iter"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/server/headless_recovery_tests/daemon_stop.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "daemon stop regression",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that a daemon stop before a headless turn saved its reminder keeps the continuation.",
+      "invariants": "The continuation asks the model once over all daemons.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/server/headless_recovery_tests/daemon_stop.rs"
+      ],
+      "registrations": [
+        "headless_recovery_tests.rs mod daemon_stop"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/server.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Server"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/headless_recovery_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "seed_worker, wait_terminal, RecordingProvider"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/reload_recovery.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "persist_intent, has_pending_for_session"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crate::tool::selfdev::ReloadRecoveryDirective"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Session"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crate::storage::lock_test_env"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Result"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Arc"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::TempDir::new"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "runtime::Builder"
         }
       ]
     },
@@ -2844,6 +2935,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "has_pending_for_session"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/reload_recovery_turns.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "recovery_turns::accepted, recovery_turns::ended"
         },
         {
           "target": "crates/jcode-app-core/src/server/state.rs",

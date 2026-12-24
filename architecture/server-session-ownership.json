@@ -564,6 +564,32 @@
         {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "test, time::timeout"}
       ]
     },
+    "crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery_replays.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "continuation replay socket tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check over the daemon socket which copy of a continuation runs when two clients or a stopped turn send it again.",
+      "invariants": "A continuation that ran to its end or was stopped by the user asks no model again.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery_replays.rs"],
+      "registrations": ["client_lifecycle_tests/shutdown_recovery.rs mod replays"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/server.rs", "kind": "static", "usage": "test", "evidence": "SessionAgents"},
+        {"target": "crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs", "kind": "static", "usage": "test", "evidence": "ContinuationProvider, daemon_connections"},
+        {"target": "crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs", "kind": "static", "usage": "test", "evidence": "IsolatedReloadRecoveryEnv"},
+        {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs", "kind": "static", "usage": "test", "evidence": "use super::*, owe_continuation, retry_text, ending"},
+        {"target": "crates/jcode-app-core/src/server/reload_recovery.rs", "kind": "static", "usage": "test", "evidence": "has_pending_for_session"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "session::Session::load"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "storage::lock_test_env"},
+        {"target": "crates/jcode-base/src/transport/mod.rs", "kind": "static", "usage": "test", "evidence": "transport::ReadHalf, transport::WriteHalf"},
+        {"target": "crates/jcode-protocol/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent, ReloadRecoverySnapshot"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Ordering, Any"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "test"}
+      ]
+    },
     "crates/jcode-app-core/src/server/client_lifecycle_tests/soft_interrupt_dispatch.rs": {
       "owner": "phase00-crate-jcode-app-core",
       "kind": "first-party",
@@ -2066,6 +2092,7 @@
         {"target": "crates/jcode-app-core/src/server.rs", "kind": "static", "usage": "test", "evidence": "SessionAgents, SUPERSEDED_CONTINUATION"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs", "kind": "static", "usage": "test", "evidence": "ContinuationProvider, daemon_connections and ordered history barriers"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs", "kind": "static", "usage": "test", "evidence": "IsolatedReloadRecoveryEnv"},
+        {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery_replays.rs", "kind": "declaration", "usage": "test", "evidence": "mod replays via shutdown_recovery_replays.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/reload_recovery.rs", "kind": "static", "usage": "test", "evidence": "persist_intent, ReloadRecoveryRole, has_pending_for_session"},
         {"target": "crates/jcode-app-core/src/server/reload_recovery_shutdown.rs", "kind": "static", "usage": "test", "evidence": "reload_recovery::shutdown::persist_shutdown_intents, SHUTDOWN_REASON"},
         {"target": "crates/jcode-app-core/src/server/usage_limit_resume.rs", "kind": "static", "usage": "test", "evidence": "usage_limit_resume::register_pending_resume, has_pending_resume"},

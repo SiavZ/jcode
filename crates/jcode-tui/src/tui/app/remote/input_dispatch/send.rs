@@ -73,7 +73,7 @@ pub(in crate::tui::app) async fn begin_remote_send_with_origin(
     // than replay the original delivery token. Keep the instructions, but mark
     // this as an execution retry. Do this at the shared send boundary so both
     // fallback resends and same-route retries behave identically.
-    const EXECUTION_RETRY_PREFIX: &str = "<system-reminder>Retry the interrupted execution of the previous turn. Continue from the current conversation and completed tool results without repeating completed work.</system-reminder>\n\n";
+    use crate::tool::selfdev::EXECUTION_RETRY_PREFIX;
     let recovery = app.cloud_recovery_reminder();
     let system_reminder = match (system_reminder, recovery.as_ref()) {
         (Some(reminder), Some(recovery)) => Some(format!("{reminder}\n\n{recovery}")),

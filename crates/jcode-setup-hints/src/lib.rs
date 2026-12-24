@@ -42,6 +42,7 @@
 // ├── crates/jcode-setup-hints/src/notices.rs
 // ├── crates/jcode-setup-hints/src/setup_hints_tests.rs
 // ├── crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs
+// ├── crates/jcode-setup-hints/src/setup_hints_tests/launch_agent.rs
 // ├── crates/jcode-setup-hints/src/startup.rs
 // ├── crates/jcode-setup-hints/src/windows_bindings.rs
 // ├── crates/jcode-setup-hints/src/windows_listener.rs

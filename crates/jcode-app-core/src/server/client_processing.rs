@@ -15,6 +15,7 @@
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_turns.rs
 // ├── crates/jcode-app-core/src/server/request_watchdog.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
@@ -171,6 +172,16 @@ pub(super) async fn start_processing_message_with_lease(
     accepted
 }
 
+/// The reminder's continuation, when it must not run (again).
+pub(super) fn replay_of(session_id: &str, reminder: &str) -> Option<recovery_turns::Replay> {
+    recovery_turns::replay(session_id, reminder).unwrap_or_else(|error| {
+        crate::logging::warn(&format!(
+            "Failed to inspect reload recovery replay session={session_id}: {error}"
+        ));
+        None
+    })
+}
+
 /// Returns the accepted turn, or `None` when the message was refused.
 #[allow(clippy::too_many_arguments)]
 async fn start_processing_turn(
@@ -291,38 +302,23 @@ async fn start_processing_turn(
         },
         None => None,
     };
-    let reminder_already_delivered = match message.system_reminder.as_deref() {
-        Some(reminder) => {
-            match super::super::reload_recovery::is_delivered_continuation(
-                client_session_id,
-                reminder,
-            ) {
-                Ok(delivered) => delivered,
-                Err(error) => {
-                    crate::logging::warn(&format!(
-                        "Failed to inspect reload recovery replay session={}: {}",
-                        client_session_id, error
-                    ));
-                    false
-                }
-            }
-        }
-        None => false,
-    };
-    if reminder_already_delivered {
-        if delivered_replay_is_reminder_only(&message.content, message.images.len()) {
+    if let Some(reminder) = message.system_reminder.as_deref()
+        && let Some(replay) = replay_of(client_session_id, reminder)
+    {
+        if replay.rest.is_none()
+            && delivered_replay_is_reminder_only(&message.content, message.images.len())
+        {
             crate::logging::info(&format!(
                 "Suppressing delivered reload recovery replay session={} id={}",
                 client_session_id, id
             ));
-            let end = super::super::reload_recovery::shutdown::replay_end(client_session_id, id);
-            let _ = client_event_tx.send(end);
+            let _ = client_event_tx.send(shutdown::replay_end(replay.superseded, id));
             return None;
         }
-        // After a reload the client combines a queued user follow-up with the
-        // reload continuation reminder into one send. Only the reminder is a
-        // replay. Suppressing the whole message silently dropped the user's
-        // queued prompt, so strip the reminder and run the real content.
+        // After a reload the client combines a queued user follow-up, or other
+        // hidden text, with the reload continuation into one send. Only the
+        // continuation is a replay. Suppressing the whole message silently
+        // dropped the user's queued prompt, so take it out and run the rest.
         crate::logging::info(&format!(
             "Stripping delivered reload recovery reminder but keeping queued content session={} id={} content_chars={} images={}",
             client_session_id,
@@ -330,7 +326,7 @@ async fn start_processing_turn(
             message.content.chars().count(),
             message.images.len()
         ));
-        message.system_reminder = None;
+        message.system_reminder = replay.rest;
     }
     if !agent_guard.set_remote_active_skill(message.active_skill.clone()) {
         let skill_name = message.active_skill.as_deref().unwrap_or("");
@@ -344,18 +340,13 @@ async fn start_processing_turn(
     }
 
     // A wake is the provider's own follow-up: the client still owes the cut turn.
-    if !wake
-        && let Err(error) = super::super::reload_recovery::shutdown::settle_on_accepted_message(
-            client_session_id,
-            message.system_reminder.as_deref(),
-            "client_message_accepted",
-        )
-    {
-        crate::logging::warn(&format!(
-            "Failed to settle reload recovery intent for accepted message session={} id={}: {}",
-            client_session_id, id, error
-        ));
-    }
+    recovery_turns::accepted(
+        client_session_id,
+        turn_lease.identity(),
+        wake,
+        message.system_reminder.as_deref(),
+        "client_message_accepted",
+    );
     // A rejected request or a suppressed replay does not supersede the error.
     if agent_guard.session_id() == client_session_id {
         sessions.forget_turn_failure(client_session_id, None);

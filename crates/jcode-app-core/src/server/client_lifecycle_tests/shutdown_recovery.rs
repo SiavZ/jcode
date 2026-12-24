@@ -5,6 +5,7 @@
 // ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery_replays.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
@@ -29,7 +30,8 @@ fn continuation() -> String {
 /// The continuation as a terminal sends it again.
 fn retry_text() -> String {
     format!(
-        "<system-reminder>Retry it.</system-reminder>\n\n{}",
+        "{}{}",
+        crate::tool::selfdev::EXECUTION_RETRY_PREFIX,
         continuation()
     )
 }
@@ -47,6 +49,7 @@ fn owe(session_id: &str, reason: &str) {
         crate::tool::selfdev::ReloadRecoveryDirective {
             reconnect_notice: None,
             continuation_message: continuation(),
+            ..Default::default()
         },
         reason,
     )
@@ -222,8 +225,8 @@ async fn prefixed_retry_of_a_superseded_continuation_runs_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn prefixed_retry_of_a_continuation_that_ran_still_runs() {
-    assert_eq!(prefixed_retry(false).await, (None, 1));
+async fn prefixed_retry_of_a_continuation_that_ran_runs_nothing() {
+    assert_eq!(prefixed_retry(false).await, (None, 0));
 }
 
 /// No other message exists. The first send was refused as busy, so the first
@@ -351,6 +354,9 @@ async fn replayed_continuation_ends_while_a_parked_turn_holds_the_lease() {
     parked.await.unwrap();
     assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
 }
+
+#[path = "shutdown_recovery_replays.rs"]
+mod replays;
 
 /// A provider wake that a client forwards before it continues the cut turn is
 /// not the client moving on. A stale one never becomes a turn at all.

@@ -255,9 +255,13 @@ pub(super) fn finish_reload(
         None
     };
 
-    let reload_recovery = reload_recovery.or_else(|| {
-        ReloadContext::recovery_directive(None, was_interrupted == Some(true), "", None)
-    });
+    let reload_recovery = match reload_recovery {
+        // Another client or the daemon already runs or ran it.
+        Some(directive) if directive.accepted => None,
+        directive => directive.or_else(|| {
+            ReloadContext::recovery_directive(None, was_interrupted == Some(true), "", None)
+        }),
+    };
     if let Some(reload_recovery) = reload_recovery
         && !app.display_messages.is_empty()
     {

@@ -212,9 +212,16 @@ impl AcpRuntime {
                             "the Jcode daemon went away during the turn and did not come back",
                         ));
                     };
-                    let ours = relay.is_some()
-                        || continuation.is_some()
-                        || (outcome.started && !session.in_peer_turn());
+                    // The turn that ran may be another client's or the daemon's own.
+                    let started = outcome.started && !session.in_peer_turn();
+                    let ours = |offer: &crate::protocol::ReloadRecoverySnapshot| match &continuation
+                    {
+                        Some(sent) => crate::tool::selfdev::same_interrupted_turn(
+                            sent,
+                            &offer.continuation_message,
+                        ),
+                        None => relay.is_some() || (started && !offer.automatic),
+                    };
                     // After the swap above, a cancel reaches `next`; before it, the old session.
                     let cancelled = session.cancel_requested.load(Ordering::SeqCst);
                     *guard = control::PromptGuard(Arc::clone(&next));
@@ -238,8 +245,8 @@ impl AcpRuntime {
                         continue;
                     }
                     queue.retry_at = None;
-                    if let Some(reminder) = session.reload_recovery.clone().filter(|_| ours) {
-                        continuation = Some(reminder);
+                    if let Some(offer) = session.reload_recovery.clone().filter(ours) {
+                        continuation = Some(offer.continuation_message);
                         // Sent verbatim: the daemon matches its recovery intent and runs it once.
                         let next = session.next_id();
                         prompt_id = next;

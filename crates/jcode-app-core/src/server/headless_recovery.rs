@@ -10,6 +10,7 @@
 // ├── crates/jcode-app-core/src/server/live_turn/execution.rs
 // ├── crates/jcode-app-core/src/server/recovered_assignment.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_turns.rs
 // ├── crates/jcode-app-core/src/server/reload_trace.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/state.rs
@@ -45,6 +46,7 @@
 //! Reconstruct headless runtimes, then hand their unfinished turns to the same
 //! publication, retry, and completion machinery used by ordinary server wakes.
 use super::live_turn::{LiveTurnSwarmContext, finish_live_turn};
+use super::reload_recovery::recovery_turns;
 use super::usage_limit_resume::{ResumeOutcome, ResumeState};
 use super::*;
 
@@ -262,6 +264,7 @@ pub(super) async fn recover(server: &Server) {
                 }),
             );
         }
+        let restores_wait = pending_wait.is_some();
         let launched = if let Some(state) = pending_wait {
             // The wait owns its original transcript and absolute deadline. A
             // reload reminder here would create a different user turn.
@@ -308,12 +311,10 @@ pub(super) async fn recover(server: &Server) {
                 }),
             );
         }
-        if let Some(directive) = stored_directive
-            && let Err(error) = reload_recovery::mark_delivered_if_matching_continuation(
-                &session_id,
-                &directive.continuation_message,
-                "server_startup_headless",
-            )
+        // A continuation settles its own intent. A saved wait replaces it.
+        if restores_wait
+            && let Err(error) =
+                recovery_turns::retire(&session_id, "server_startup_headless", |_| true)
         {
             crate::logging::warn(&format!(
                 "Could not acknowledge recovery for {session_id}: {error}"

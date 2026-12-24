@@ -114,7 +114,8 @@
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{control_requests.rs, profile_validation.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{provisional_session.rs, reattach.rs, sdk_callbacks.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{session_metadata.rs, session_services.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{shutdown_recovery.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{shutdown_recovery.rs, shutdown_recovery_replays.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{system_prompt.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, restore.rs, resume.rs, subscribe.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, concurrency.rs, reload.rs, reload_signals.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{attach_without_local_history.rs}
@@ -126,7 +127,7 @@
 // ├── ./crates/jcode-app-core/src/server/client_state_tests/{account_pins.rs, discovery.rs, history_delta.rs}
 // ├── ./crates/jcode-app-core/src/server/client_state_tests/{history_snapshot.rs, model_catalog.rs, recovery.rs}
 // ├── ./crates/jcode-app-core/src/server/headless_durable_recovery_tests/{resume_and_cancel.rs}
-// ├── ./crates/jcode-app-core/src/server/headless_recovery_tests/{reconnect.rs}
+// ├── ./crates/jcode-app-core/src/server/headless_recovery_tests/{daemon_stop.rs, reconnect.rs}
 // ├── ./crates/jcode-app-core/src/server/live_turn/{durable_error_tests.rs, execution.rs, wake.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control_busy_tests/{failover.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_switch.rs, auth_selection.rs}

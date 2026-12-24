@@ -45,6 +45,7 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
         crate::tool::selfdev::ReloadRecoveryDirective {
             reconnect_notice: Some("stored notice".to_string()),
             continuation_message: continuation.to_string(),
+            ..Default::default()
         },
         "synthetic accepted continuation test",
     )?;
@@ -113,11 +114,6 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
         assert_eq!(processing_message_id, Some(77));
         assert_eq!(processing_session_id.as_deref(), Some(session_id));
         assert!(processing_task.is_some());
-        assert!(
-            !super::super::reload_recovery::has_pending_for_session(session_id),
-            "server acceptance of the exact hidden continuation should consume the durable intent"
-        );
-
         let (done_id, result, _report, _, _, _) =
             tokio::time::timeout(std::time::Duration::from_secs(5), processing_done_rx.recv())
                 .await
@@ -125,6 +121,10 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
                 .expect("processing task should report completion");
         assert_eq!(done_id, 77);
         result?;
+        assert!(
+            !super::super::reload_recovery::has_pending_for_session(session_id),
+            "the exact hidden continuation should consume the durable intent"
+        );
         if let Some(handle) = processing_task.take() {
             handle.await.expect("processing task join");
         }
@@ -204,6 +204,7 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
                     crate::tool::selfdev::ReloadRecoveryDirective {
                         reconnect_notice: None,
                         continuation_message: continuation.to_string(),
+                        ..Default::default()
                     },
                     "next reload",
                 )?;

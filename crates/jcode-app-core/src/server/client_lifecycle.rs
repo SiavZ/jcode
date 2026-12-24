@@ -187,6 +187,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{Mutex, RwLock, broadcast, mpsc};
 
 use super::SessionAgents;
+use super::reload_recovery::{recovery_turns, shutdown};
 #[path = "session_metadata.rs"]
 pub(super) mod session_metadata;
 type ChannelSubscriptions = Arc<RwLock<HashMap<String, HashMap<String, HashSet<String>>>>>;

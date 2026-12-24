@@ -231,6 +231,31 @@ async fn target_subscribe_busy_live_agent_uses_member_root_without_waiting() {
     );
 }
 
+/// F-B6-9: another client restores the session. It holds the agent, and the
+/// member has no directory yet. The saved session does.
+#[tokio::test]
+async fn target_subscribe_during_a_restore_uses_the_saved_root() {
+    let _lock = crate::storage::lock_test_env();
+    let _home = Home::new();
+    let mut session = crate::session::Session::create(None, Some("restoring".into()));
+    session.working_dir = Some("/workspace/saved".into());
+    session.save().unwrap();
+    let agent = live_agent(&session.id, "/workspace/saved").await;
+    let sessions = Arc::new(crate::server::session_manager::SessionManager::from_agents(
+        HashMap::from([(session.id.clone(), agent.clone())]),
+    ));
+    let _restoring = agent.lock().await;
+    let mut request = subscribe(&session.id);
+    let members = Arc::new(RwLock::new(HashMap::new()));
+    resolve_target_subscribe_working_dir(&mut request, &sessions, &members)
+        .await
+        .expect("the attach is refused");
+    assert_eq!(
+        initial_subscribe_working_dir(&request).unwrap(),
+        "/workspace/saved"
+    );
+}
+
 #[tokio::test]
 async fn target_subscribe_unknown_target_never_uses_process_working_dir() {
     let _lock = crate::storage::lock_test_env();

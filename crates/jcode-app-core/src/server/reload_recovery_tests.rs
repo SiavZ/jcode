@@ -1,9 +1,8 @@
-// Purpose: Check safe record paths, intent replacement, matching delivery and stale record removal.
+// Purpose: Check safe record paths, intent replacement and stale record removal.
 // Invariants: Isolate runtime storage and distinguish expired or malformed files from valid pending work.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/reload_recovery_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
-// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 // ├── crates/jcode-base/src/env.rs
 // ├── crates/jcode-base/src/storage.rs
@@ -14,13 +13,13 @@
 // └── external: tempfile [test]
 use super::*;
 
-struct IsolatedHome {
+pub(super) struct IsolatedHome {
     prev_home: Option<std::ffi::OsString>,
     _temp: tempfile::TempDir,
 }
 
 impl IsolatedHome {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let temp = tempfile::TempDir::new().expect("jcode home");
         let prev_home = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", temp.path());
@@ -45,6 +44,7 @@ fn directive(message: &str) -> ReloadRecoveryDirective {
     ReloadRecoveryDirective {
         reconnect_notice: Some("reconnected".to_string()),
         continuation_message: message.to_string(),
+        ..Default::default()
     }
 }
 
@@ -142,57 +142,6 @@ fn pending_directive_does_not_consume_intent() -> Result<()> {
 }
 
 #[test]
-fn mark_delivered_is_idempotent_and_matches_exact_continuation() -> Result<()> {
-    let _lock = crate::storage::lock_test_env();
-    let _home = IsolatedHome::new();
-
-    let session_id = "session-deliver";
-    let continuation = "exact continuation body";
-    persist_intent(
-        "reload-deliver",
-        session_id,
-        ReloadRecoveryRole::Initiator,
-        directive(continuation),
-        "delivery test",
-    )?;
-
-    // A non-matching continuation must not consume the intent.
-    assert!(!mark_delivered_if_matching_continuation(
-        session_id,
-        "some other message",
-        "server-a",
-    )?);
-    assert!(
-        has_pending_for_session(session_id),
-        "mismatched continuation must leave intent pending"
-    );
-
-    // The exact continuation consumes it exactly once.
-    assert!(mark_delivered_if_matching_continuation(
-        session_id,
-        continuation,
-        "server-a",
-    )?);
-    assert!(!has_pending_for_session(session_id));
-
-    // Re-delivery is a no-op (idempotent) even with the right body.
-    assert!(!mark_delivered_if_matching_continuation(
-        session_id,
-        continuation,
-        "server-b",
-    )?);
-
-    // Keep a tombstone so stale History continuations can be rejected.
-    assert_eq!(
-        peek_for_session(session_id)?.unwrap().status,
-        ReloadRecoveryStatus::Delivered
-    );
-    assert!(is_delivered_continuation(session_id, continuation)?);
-    assert!(!is_delivered_continuation(session_id, "ordinary reminder")?);
-    Ok(())
-}
-
-#[test]
 fn garbage_collection_removes_delivered_and_stale_records() -> Result<()> {
     let _lock = crate::storage::lock_test_env();
     let _home = IsolatedHome::new();
@@ -209,6 +158,8 @@ fn garbage_collection_removes_delivered_and_stale_records() -> Result<()> {
             reason: "delivered".to_string(),
             created_at: chrono::Utc::now().to_rfc3339(),
             delivered_at: Some(chrono::Utc::now().to_rfc3339()),
+            finished: false,
+            from_previous_daemon: false,
         },
         ReloadRecoveryRecord {
             reload_id: "reload-stale".to_string(),
@@ -219,6 +170,8 @@ fn garbage_collection_removes_delivered_and_stale_records() -> Result<()> {
             reason: "stale".to_string(),
             created_at: old.to_rfc3339(),
             delivered_at: None,
+            finished: false,
+            from_previous_daemon: false,
         },
         ReloadRecoveryRecord {
             reload_id: "reload-fresh".to_string(),
@@ -229,6 +182,8 @@ fn garbage_collection_removes_delivered_and_stale_records() -> Result<()> {
             reason: "fresh".to_string(),
             created_at: chrono::Utc::now().to_rfc3339(),
             delivered_at: None,
+            finished: false,
+            from_previous_daemon: false,
         },
     ];
     for record in &records {
@@ -268,6 +223,8 @@ fn garbage_collection_uses_file_age_for_malformed_and_orphaned_records() -> Resu
         reason: "invalid timestamp".to_string(),
         created_at: "not-an-rfc3339-timestamp".to_string(),
         delivered_at: None,
+        finished: false,
+        from_previous_daemon: false,
     };
     crate::storage::write_json(&path_for_session(&malformed.session_id)?, &malformed)?;
 
@@ -284,18 +241,6 @@ fn garbage_collection_uses_file_age_for_malformed_and_orphaned_records() -> Resu
     assert!(peek_for_session(&malformed.session_id)?.is_none());
     assert!(!orphan_backup.exists());
     assert!(!corrupt_record.exists());
-    Ok(())
-}
-
-#[test]
-fn mark_delivered_for_missing_session_is_false() -> Result<()> {
-    let _lock = crate::storage::lock_test_env();
-    let _home = IsolatedHome::new();
-    assert!(!mark_delivered_if_matching_continuation(
-        "missing-session",
-        "anything",
-        "server",
-    )?);
     Ok(())
 }
 
@@ -325,57 +270,5 @@ fn persist_intent_overwrites_prior_record_for_same_session() -> Result<()> {
     assert_eq!(record.role, ReloadRecoveryRole::Headless);
     assert_eq!(record.directive.continuation_message, "new continuation");
     assert_eq!(record.status, ReloadRecoveryStatus::Pending);
-    Ok(())
-}
-
-#[test]
-fn accepted_message_settles_a_shutdown_intent_once() -> Result<()> {
-    let _lock = crate::storage::lock_test_env();
-    let _home = IsolatedHome::new();
-    let continuation = "continue the cut turn";
-    let cut = |session_id: &str| {
-        persist_intent(
-            "shutdown-1",
-            session_id,
-            ReloadRecoveryRole::InterruptedPeer,
-            directive(continuation),
-            shutdown::SHUTDOWN_REASON,
-        )
-    };
-
-    // The continuation delivers it, and a replay is then recognised.
-    cut("continued")?;
-    shutdown::settle_on_accepted_message("continued", Some(continuation), "test")?;
-    assert_eq!(
-        peek_for_session("continued")?.unwrap().status,
-        ReloadRecoveryStatus::Delivered
-    );
-    assert!(is_delivered_continuation("continued", continuation)?);
-    shutdown::settle_on_accepted_message("continued", None, "test")?;
-    assert!(
-        is_delivered_continuation("continued", continuation)?,
-        "a later prompt must not reopen the delivered continuation"
-    );
-
-    // Any other accepted message retires it: the client moved on. The
-    // continuation of a History already in flight then counts as a replay.
-    for reminder in [None, Some("another reminder")] {
-        cut("moved-on")?;
-        shutdown::settle_on_accepted_message("moved-on", reminder, "test")?;
-        assert!(!has_pending_for_session("moved-on"), "{reminder:?}");
-        assert!(is_delivered_continuation("moved-on", continuation)?);
-    }
-
-    // A reload intent keeps its own delivery rules.
-    persist_intent(
-        "reload-1",
-        "reloaded",
-        ReloadRecoveryRole::InterruptedPeer,
-        directive(continuation),
-        "reload",
-    )?;
-    shutdown::settle_on_accepted_message("reloaded", None, "test")?;
-    shutdown::retire_on_replaced_transcript("reloaded");
-    assert!(has_pending_for_session("reloaded"));
     Ok(())
 }

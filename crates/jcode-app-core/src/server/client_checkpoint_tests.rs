@@ -101,6 +101,7 @@ fn persist_shutdown_intent(session_id: &str) {
     let directive = crate::protocol::ReloadRecoverySnapshot {
         reconnect_notice: None,
         continuation_message: "continue the cut turn".into(),
+        ..Default::default()
     };
     persist_intent(
         "shutdown-1",
@@ -395,11 +396,12 @@ async fn checkpoint_socket_restores_files_and_conversation_and_rejects_conflicts
         "removed turns must never auto-resume"
     );
     assert!(
-        crate::server::reload_recovery::is_delivered_continuation(
+        crate::server::reload_recovery::recovery_turns::replay(
             &session_id,
             "continue the cut turn"
         )
-        .unwrap(),
+        .unwrap()
+        .is_some(),
         "a continuation from an older History is a replay"
     );
     assert!(result.removed_messages >= 2);

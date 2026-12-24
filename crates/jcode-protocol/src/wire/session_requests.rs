@@ -64,6 +64,10 @@ macro_rules! session_requests {
                 /// daemons ignore it and cancel whatever runs.
                 #[serde(default, skip_serializing_if = "Option::is_none")]
                 turn: Option<TurnIdentity>,
+                /// The client sends the same turn again, e.g. after a stalled
+                /// stream. Otherwise the user is done with it.
+                #[serde(default, skip_serializing_if = "is_false")]
+                retry: bool,
             },
 
             /// Move the currently executing tool to background

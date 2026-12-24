@@ -46,14 +46,14 @@
 // ├── ./crates/jcode-app-core/src/server/{newest_reload_candidate_integration_tests.rs, provider_control_busy_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{provider_control_tests.rs, queue_tests.rs, recovered_assignment.rs, reload.rs}
 // ├── ./crates/jcode-app-core/src/server/{reload_marker_scope_tests.rs, reload_recovery_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{reload_shutdown_intent_tests.rs, reload_state_tests.rs, reload_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{reload_trace.rs, runtime_ssh_loops_tests.rs, runtime_upgrade.rs}
-// ├── ./crates/jcode-app-core/src/server/{runtime_upgrade_tests.rs, server_name_config.rs, session_manager_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{session_transfer_snapshot_clone_tests.rs, socket.rs, socket_endpoint.rs}
-// ├── ./crates/jcode-app-core/src/server/{socket_handoff_tests.rs, socket_tests.rs, startup_tests.rs, swarm_agent_defs.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_agent_policy_tests.rs, swarm_cascade_tests.rs, swarm_hooks.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_mutation_state_tests.rs, swarm_owner_tests.rs, swarm_persistence.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_persistence_status_tests.rs, swarm_persistence_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_recovery_turns_tests.rs, reload_shutdown_intent_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_state_tests.rs, reload_tests.rs, reload_trace.rs, runtime_ssh_loops_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_upgrade.rs, runtime_upgrade_tests.rs, server_name_config.rs}
+// ├── ./crates/jcode-app-core/src/server/{session_manager_tests.rs, session_transfer_snapshot_clone_tests.rs, socket.rs}
+// ├── ./crates/jcode-app-core/src/server/{socket_endpoint.rs, socket_handoff_tests.rs, socket_tests.rs, startup_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_agent_defs.rs, swarm_agent_policy_tests.rs, swarm_cascade_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_hooks.rs, swarm_mutation_state_tests.rs, swarm_owner_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_persistence.rs, swarm_persistence_status_tests.rs, swarm_persistence_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{swarm_spawn_profile_tests.rs, swarm_tests.rs, t3_delivery_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{t3_thread_post.rs, tests.rs, usage_limit_resume_restore_tests.rs, util.rs}
 // ├── ./crates/jcode-app-core/src/server/{window_closure_tests.rs}
@@ -262,7 +262,8 @@
 // ├── ./crates/jcode-setup-hints/src/cli_launch_hints/{tests.rs} ./crates/jcode-setup-hints/src/keymap/{external.rs}
 // ├── ./crates/jcode-setup-hints/src/keymap/{macos_hotkeys.rs, mod.rs, terminal.rs}
 // ├── ./crates/jcode-setup-hints/src/linux/{compositor.rs, desktop.rs} ./crates/jcode-setup-hints/src/linux_niri/{tests.rs}
-// ├── ./crates/jcode-storage/src/{env_file_tests.rs, lib.rs, permissions.rs, runtime_dir.rs}
+// ├── ./crates/jcode-setup-hints/src/setup_hints_tests/{launch_agent.rs} ./crates/jcode-storage/src/{env_file_tests.rs}
+// ├── ./crates/jcode-storage/src/{lib.rs, permissions.rs, runtime_dir.rs}
 // ├── ./crates/jcode-telemetry-core/examples/{concurrency_probe.rs} ./crates/jcode-telemetry-core/src/concurrency/{tests.rs}
 // ├── ./crates/jcode-telemetry-core/src/{consent.rs, lib_project_profile.rs, provenance.rs, state_support.rs}
 // ├── ./crates/jcode-telemetry-core/src/tests/{fixtures.rs} ./crates/jcode-telemetry-core/tests/{session_creation_latency.rs}

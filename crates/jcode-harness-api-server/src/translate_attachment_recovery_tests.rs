@@ -111,7 +111,7 @@ fn attachment_recovery_ignores_wrong_session_and_request_without_consuming_inten
 
 #[test]
 fn attachment_recovery_suppresses_empty_active_completed_and_blank_directives_once() {
-    for case in ["empty", "active", "completed", "blank"] {
+    for case in ["empty", "active", "completed", "blank", "accepted"] {
         let mut state = BridgeState::default();
         let (mut history, _) = recovery_attach(&mut state, Some("recover"));
         let recoverable = history.clone();
@@ -123,6 +123,8 @@ fn attachment_recovery_suppresses_empty_active_completed_and_blank_directives_on
                 history["reload_recovery"] = Value::Null;
             }
             "blank" => history["reload_recovery"]["continuation_message"] = json!("  "),
+            // Another client or the daemon already continued the turn.
+            "accepted" => history["reload_recovery"]["accepted"] = json!(true),
             _ => unreachable!(),
         }
         assert!(

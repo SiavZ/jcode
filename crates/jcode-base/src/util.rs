@@ -15,8 +15,8 @@
 // ├── ./crates/jcode-app-core/src/server/{client_actions.rs, client_completion.rs, client_lifecycle_session.rs}
 // ├── ./crates/jcode-app-core/src/server/{client_settings.rs, client_transfer.rs, client_turn_controls.rs}
 // ├── ./crates/jcode-app-core/src/server/{client_turn_runner.rs, comm_control_assigned.rs, input_shell_output.rs}
-// ├── ./crates/jcode-app-core/src/server/{live_turn.rs, reload_handoff.rs, socket_endpoint.rs}
-// ├── ./crates/jcode-app-core/src/server/client_session/{restore.rs}
+// ├── ./crates/jcode-app-core/src/server/{live_turn.rs, reload_handoff.rs, reload_recovery.rs, reload_recovery_turns.rs}
+// ├── ./crates/jcode-app-core/src/server/{socket_endpoint.rs} ./crates/jcode-app-core/src/server/client_session/{restore.rs}
 // ├── ./crates/jcode-app-core/src/server/jade_relay/{delivery.rs} ./crates/jcode-app-core/src/server/live_turn/{execution.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control/{settings.rs}
 // ├── ./crates/jcode-app-core/src/server/runtime_ssh_loops/{followups.rs}

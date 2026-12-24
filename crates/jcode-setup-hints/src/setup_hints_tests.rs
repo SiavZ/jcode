@@ -10,6 +10,7 @@
 // ├── crates/jcode-setup-hints/src/macos_terminal.rs
 // ├── crates/jcode-setup-hints/src/notices.rs
 // ├── crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs
+// ├── crates/jcode-setup-hints/src/setup_hints_tests/launch_agent.rs
 // ├── crates/jcode-setup-hints/src/startup.rs
 // ├── external: serde_json [test]
 // └── external: tempfile [test]
@@ -22,6 +23,9 @@ use startup::{startup_hints_for_launch, windows_optional_setup_notice};
 #[path = "setup_hints_tests/fixtures.rs"]
 mod fixtures;
 use fixtures::*;
+#[cfg(target_os = "macos")]
+#[path = "setup_hints_tests/launch_agent.rs"]
+mod launch_agent;
 
 #[test]
 fn first_three_launches_do_not_show_alignment_tips() {

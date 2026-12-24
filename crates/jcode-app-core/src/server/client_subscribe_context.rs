@@ -90,18 +90,32 @@ pub(super) async fn resolve_target_subscribe_working_dir(
             Ok(agent) => agent.working_dir().map(str::to_string),
             Err(_) => None,
         };
-        if idle_cwd.is_some() {
-            idle_cwd
-        } else {
-            // A generating Agent owns its mutex. The member records the same
-            // session root, so attaching must not wait for the model turn.
-            members
+        // A generating Agent owns its mutex. The member records the same
+        // session root, so attaching must not wait for the model turn.
+        let recorded_cwd = match idle_cwd {
+            Some(cwd) => Some(cwd),
+            None => members
                 .read()
                 .await
                 .get(target)
                 .and_then(|member| member.working_dir.as_ref())
-                .map(|path| path.to_string_lossy().into_owned())
-        }
+                .map(|path| path.to_string_lossy().into_owned()),
+        };
+        // Another client may still be restoring the session: its agent is held
+        // and the member has no directory yet, but the saved session does.
+        recorded_cwd.or_else(|| {
+            match crate::server::run_blocking_io(|| {
+                crate::session::Session::load_startup_stub(target)
+            }) {
+                Ok(session) => session.working_dir,
+                Err(error) => {
+                    crate::logging::warn(&format!(
+                        "No saved directory for session {target}: {error}"
+                    ));
+                    None
+                }
+            }
+        })
     } else if *require_live {
         return Err(super::super::client_session::not_live_message(target));
     } else {
