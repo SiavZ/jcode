@@ -215,7 +215,7 @@ impl Connection<'_> {
                 )
                 .await;
                 if self.client_session_id == target_session_id {
-                    session::deliver_reload_completions(&target_session_id, queued);
+                    self.deliver_reload_completions(queued);
                     self.finish_subscribe(id, subscribe_working_dir, selfdev, false)
                         .await;
                     if let Some(snapshot) = try_available_models_snapshot(&self.agent).await {

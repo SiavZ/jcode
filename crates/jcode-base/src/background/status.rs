@@ -1,5 +1,5 @@
 // Purpose: Reconcile persisted tasks on startup and reads, drain resumed completions and await progress or settlement.
-// Invariants: Skip known terminal files during sweeps, bound waits and retain other sessions when draining completions.
+// Invariants: Skip known terminal files during sweeps, bound waits and keep each reload completion until its receiver has stored it.
 // Outbound module/file tree:
 // crates/jcode-base/src/background/status.rs
 // ├── crates/jcode-base/src/background.rs
@@ -409,12 +409,13 @@ impl BackgroundTaskManager {
         }
     }
 
-    /// Drain any reload-interrupted background task completions persisted for
-    /// `session_id` before `exec` replaced the previous server process, or
-    /// found orphaned by this process's startup sweep.
-    pub async fn take_reload_pending_completions(
+    /// Hand over the completions that a reload interrupted, or that this
+    /// process's startup sweep found orphaned, for `session_id`. One leaves the
+    /// file only once `accept` said that it is kept elsewhere.
+    pub async fn hand_over_reload_completions(
         &self,
         session_id: &str,
+        accept: impl Fn(&BackgroundTaskCompleted) -> futures::future::BoxFuture<'static, bool>,
     ) -> Vec<BackgroundTaskCompleted> {
         self.reconcile_orphaned_tasks_once().await;
         let _status_guard = self.progress_updates.lock().await;
@@ -427,9 +428,14 @@ impl BackgroundTaskManager {
                 return Vec::new();
             }
         };
-        let (matched, remaining): (Vec<_>, Vec<_>) = entries
-            .into_iter()
-            .partition(|entry| entry.session_id == session_id);
+        let (mut matched, mut remaining) = (Vec::new(), Vec::new());
+        for entry in entries {
+            if entry.session_id == session_id && accept(&entry).await {
+                matched.push(entry);
+            } else {
+                remaining.push(entry);
+            }
+        }
         if matched.is_empty() {
             return Vec::new();
         }
@@ -445,5 +451,14 @@ impl BackgroundTaskManager {
             return Vec::new();
         }
         matched
+    }
+
+    #[cfg(test)]
+    pub async fn take_reload_pending_completions(
+        &self,
+        session_id: &str,
+    ) -> Vec<BackgroundTaskCompleted> {
+        self.hand_over_reload_completions(session_id, |_| Box::pin(async { true }))
+            .await
     }
 }

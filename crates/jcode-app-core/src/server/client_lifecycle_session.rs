@@ -15,7 +15,12 @@
 //! ├── crates/jcode-base/src/util.rs
 //! └── external: tokio [runtime]
 use super::*;
-use jcode_agent_runtime::SoftInterruptMessage;
+use crate::bus::BackgroundTaskCompleted;
+use crate::server::background_tasks::emit_external_wake;
+use crate::server::live_turn::{
+    LiveTurnSwarmContext, spawn_stranded_background_completions_after_release,
+};
+use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
 
 impl Connection<'_> {
     pub(super) async fn dispatch_session(&mut self, request: Request) -> Result<Dispatch> {
@@ -152,7 +157,7 @@ impl Connection<'_> {
                 if let Some(snapshot) = try_available_models_snapshot(&self.agent).await {
                     self.last_available_models_snapshot = Some(snapshot);
                 }
-                deliver_reload_completions(&self.client_session_id, queued);
+                self.deliver_reload_completions(queued);
             }
             Request::ResumeAllSessions { id } => {
                 crate::server::client_actions::handle_resume_all_sessions(
@@ -349,6 +354,71 @@ impl Connection<'_> {
         }
         Ok(Dispatch::Handled)
     }
+
+    /// Show what finished while the daemon reloaded, and wake the session for it.
+    /// Each completion moves to the session's queue on disk before it leaves the
+    /// pending file, so a kill loses none. One that also waited in the queue
+    /// already wakes there, once.
+    pub(super) fn deliver_reload_completions(&self, queued: Vec<SoftInterruptMessage>) {
+        let (session_id, agent) = (self.client_session_id.clone(), Arc::clone(&self.agent));
+        let swarm = LiveTurnSwarmContext::new(
+            self.control.swarm_members,
+            self.control.swarms_by_id,
+            self.control.event_history,
+            self.control.event_counter,
+            self.control.swarm_event_tx,
+        );
+        tokio::spawn(async move {
+            let accept = |completed: &BackgroundTaskCompleted| {
+                let wakes = completed.wake
+                    && !crate::soft_interrupt_store::holds_completion(&queued, &completed.task_id);
+                let notification =
+                    crate::message::format_background_task_notification_markdown(completed);
+                // A second hand-over of the same completion has the same id.
+                let delivery = format!("delivery_done_{}", completed.task_id);
+                let (session_id, members) = (session_id.clone(), Arc::clone(&swarm.members));
+                async move {
+                    let reason = "background_task_completed";
+                    if !wakes
+                        || emit_external_wake(&session_id, reason, &notification, &members).await
+                    {
+                        return true;
+                    }
+                    let message = SoftInterruptMessage {
+                        content: notification,
+                        images: Vec::new(),
+                        urgent: false,
+                        source: SoftInterruptSource::BackgroundTask,
+                        client_id: Some(delivery),
+                    };
+                    crate::soft_interrupt_store::append(&session_id, message)
+                        .inspect_err(|error| {
+                            crate::logging::warn(&format!("Completion stays pending: {error:#}"));
+                        })
+                        .is_ok()
+                }
+                .boxed()
+            };
+            let handed_over = crate::background::global()
+                .hand_over_reload_completions(&session_id, accept)
+                .await;
+            if handed_over.is_empty() {
+                return;
+            }
+            for mut completed in handed_over {
+                completed.wake = false;
+                crate::bus::Bus::global()
+                    .publish(crate::bus::BusEvent::BackgroundTaskCompleted(completed));
+            }
+            agent.lock().await.adopt_late_soft_interrupts();
+            spawn_stranded_background_completions_after_release(
+                std::future::ready(()),
+                session_id,
+                agent,
+                swarm,
+            );
+        });
+    }
 }
 
 /// Read this before the attach: its queue delivers, and drops its copies, at once.
@@ -357,21 +427,4 @@ pub(super) fn queued_before_attach(session_id: &str) -> Vec<SoftInterruptMessage
         crate::logging::warn(&format!("Queued messages of {session_id}: {error:#}"));
         Vec::new()
     })
-}
-
-/// Publish what finished while the daemon reloaded. A completion that also
-/// waited in the queue is shown here and wakes there, once.
-pub(super) fn deliver_reload_completions(session_id: &str, queued: Vec<SoftInterruptMessage>) {
-    let session_id = session_id.to_string();
-    tokio::spawn(async move {
-        let pending = crate::background::global()
-            .take_reload_pending_completions(&session_id)
-            .await;
-        for mut completed in pending {
-            completed.wake &=
-                !crate::soft_interrupt_store::holds_completion(&queued, &completed.task_id);
-            crate::bus::Bus::global()
-                .publish(crate::bus::BusEvent::BackgroundTaskCompleted(completed));
-        }
-    });
 }
