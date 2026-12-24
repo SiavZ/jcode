@@ -126,16 +126,11 @@ Code: `src/cli/acp/`.
 - A queued wake is kept only in memory. A hard kill of the daemon loses it.
 - A wake can start 25 seconds late when the client that approves tools has just
   left, because the daemon still waits for its answer.
-- A headless worker's reload continuation is acknowledged when its turn is
-  scheduled, not when the reminder is saved. If the daemon stops a second time
-  in between, the continuation is lost. This ordering is older than this work
-  and is not fixed yet.
 
 ## One continuation per interrupted turn
 
-Code: `crates/jcode-app-core/src/server/reload_recovery_turns.rs`. This replaces
-the last item of "Known limits": a second daemon stop no longer loses a headless
-worker's continuation.
+Code: `crates/jcode-app-core/src/server/reload_recovery_turns.rs`. A second daemon
+stop no longer loses a headless worker's continuation.
 
 - A continuation stays owed until its reminder is saved, for a headless worker
   and for an attached client alike. A daemon stop before that offers it again; a
