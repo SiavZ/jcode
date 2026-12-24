@@ -15,7 +15,8 @@
 // Inbound consuming file tree:
 // crates/jcode-setup-hints/src/startup.rs
 // ├── crates/jcode-setup-hints/src/lib.rs
-// └── crates/jcode-setup-hints/src/setup_hints_tests.rs
+// ├── crates/jcode-setup-hints/src/setup_hints_tests.rs
+// └── crates/jcode-setup-hints/src/setup_hints_tests/launch_agent.rs
 use super::*;
 #[cfg(target_os = "linux")]
 use linux::{
@@ -67,6 +68,44 @@ pub(super) fn startup_hints_for_launch(_state: &SetupHintsState) -> Option<Start
     spawn_notice.map(StartupHints::with_spawn_notice)
 }
 
+/// The hotkey LaunchAgent is one per OS user. A test session, or a jcode with
+/// a private home, must not replace or remove the agent of the user's own jcode.
+#[cfg(target_os = "macos")]
+pub(super) fn refresh_macos_hotkey_listener(state: &mut SetupHintsState) {
+    if jcode_storage::running_with_sandboxed_home()
+        || jcode_env::var_os("JCODE_TEST_SESSION").is_some()
+    {
+        return;
+    }
+    match mac_hotkey_action_for_state(state, load_launch_hotkeys_config().enabled) {
+        MacHotkeyAction::Install => {
+            if let Err(err) = auto_install_macos_hotkey_listener(state) {
+                jcode_logging::warn(&format!(
+                    "failed to auto-install macOS Cmd+; hotkey listener: {err}"
+                ));
+            }
+        }
+        MacHotkeyAction::Migrate => {
+            // Already-configured user on an older listener: reinstall so the
+            // updated listener (and current binary path) takes effect on
+            // update without requiring them to re-run setup.
+            if let Err(err) = migrate_macos_hotkey_listener(state) {
+                jcode_logging::warn(&format!(
+                    "failed to migrate macOS Cmd+; hotkey listener: {err}"
+                ));
+            }
+        }
+        MacHotkeyAction::Disable => {
+            if let Err(err) = uninstall_macos_hotkey_listener() {
+                jcode_logging::warn(&format!(
+                    "failed to remove disabled macOS hotkey listener: {err}"
+                ));
+            }
+        }
+        MacHotkeyAction::None => {}
+    }
+}
+
 /// Main entry point: check if we should show setup hints.
 ///
 /// Called early in startup, before the TUI is initialized.
@@ -92,35 +131,7 @@ pub fn maybe_show_setup_hints() -> Option<StartupHints> {
     }
 
     #[cfg(target_os = "macos")]
-    {
-        match mac_hotkey_action_for_state(&state, load_launch_hotkeys_config().enabled) {
-            MacHotkeyAction::Install => {
-                if let Err(err) = auto_install_macos_hotkey_listener(&mut state) {
-                    jcode_logging::warn(&format!(
-                        "failed to auto-install macOS Cmd+; hotkey listener: {err}"
-                    ));
-                }
-            }
-            MacHotkeyAction::Migrate => {
-                // Already-configured user on an older listener: reinstall so the
-                // updated listener (and current binary path) takes effect on
-                // update without requiring them to re-run setup.
-                if let Err(err) = migrate_macos_hotkey_listener(&mut state) {
-                    jcode_logging::warn(&format!(
-                        "failed to migrate macOS Cmd+; hotkey listener: {err}"
-                    ));
-                }
-            }
-            MacHotkeyAction::Disable => {
-                if let Err(err) = uninstall_macos_hotkey_listener() {
-                    jcode_logging::warn(&format!(
-                        "failed to remove disabled macOS hotkey listener: {err}"
-                    ));
-                }
-            }
-            MacHotkeyAction::None => {}
-        }
-    }
+    refresh_macos_hotkey_listener(&mut state);
 
     #[cfg(target_os = "linux")]
     {
