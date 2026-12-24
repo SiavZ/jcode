@@ -17,6 +17,8 @@ static SHORT_RUNTIME_DIRS: Mutex<Vec<std::path::PathBuf>> = Mutex::new(Vec::new(
 
 /// Call it only while a `TestEnvGuard` is held.
 pub(crate) fn short_runtime_dir(name: String) -> std::path::PathBuf {
+    // Two test processes can read the same clock value.
+    let name = format!("{name}-{}", std::process::id());
     #[cfg(unix)]
     let dir = std::path::PathBuf::from("/tmp").join(name);
     #[cfg(not(unix))]
