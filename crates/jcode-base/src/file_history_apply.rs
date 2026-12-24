@@ -111,6 +111,7 @@ pub(super) fn apply(dir: &Path, change: &Change, reverse: bool) -> Result<()> {
             let path = std::ffi::CString::new(temporary.as_os_str().as_bytes())?;
             let acl = c"system.posix_acl_access";
             let result = if let Some(value) = metadata.xattrs.get("system.posix_acl_access") {
+                // SAFETY: the path and the name are valid C strings and `value` is readable for `value.len()` bytes.
                 unsafe {
                     libc::lsetxattr(
                         path.as_ptr(),
@@ -121,6 +122,7 @@ pub(super) fn apply(dir: &Path, change: &Change, reverse: bool) -> Result<()> {
                     )
                 }
             } else if read_xattrs(&temporary)?.contains_key("system.posix_acl_access") {
+                // SAFETY: the path and the name are valid C strings.
                 unsafe { libc::lremovexattr(path.as_ptr(), acl.as_ptr()) }
             } else {
                 0

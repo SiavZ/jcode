@@ -356,9 +356,5 @@ pub(super) async fn handle(
         return Ok(true);
     }
 
-    if crate::tui::app::auth::handle_account_command_remote(app, trimmed, remote).await? {
-        return Ok(true);
-    }
-
-    Ok(false)
+    crate::tui::app::auth::handle_account_command_remote(app, trimmed, remote).await
 }

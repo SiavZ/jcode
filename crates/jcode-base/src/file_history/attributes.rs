@@ -20,6 +20,7 @@ use super::*;
 pub(super) fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
     use std::os::unix::ffi::OsStrExt;
     let c_path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    // SAFETY: the path is a valid C string; a null buffer of size 0 only asks for the length.
     let size = unsafe { libc::llistxattr(c_path.as_ptr(), std::ptr::null_mut(), 0) };
     if size < 0 {
         let error = std::io::Error::last_os_error();
@@ -29,6 +30,7 @@ pub(super) fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
         return Err(error).context("Could not list file extended attributes");
     }
     let mut names = vec![0u8; size as usize];
+    // SAFETY: the path is a valid C string and the buffer is writable for `names.len()` bytes.
     let got = unsafe { libc::llistxattr(c_path.as_ptr(), names.as_mut_ptr().cast(), names.len()) };
     if got < 0 {
         let error = std::io::Error::last_os_error();
@@ -49,9 +51,11 @@ pub(super) fn read_xattrs(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
     {
         let name_c = std::ffi::CString::new(name)?;
         let size =
+            // SAFETY: both names are valid C strings; a null buffer of size 0 only asks for the length.
             unsafe { libc::lgetxattr(c_path.as_ptr(), name_c.as_ptr(), std::ptr::null_mut(), 0) };
         ensure!(size >= 0, "Could not read extended attribute size");
         let mut value = vec![0u8; size as usize];
+        // SAFETY: both names are valid C strings and the buffer is writable for `value.len()` bytes.
         let got = unsafe {
             libc::lgetxattr(
                 c_path.as_ptr(),
@@ -180,6 +184,7 @@ pub(super) fn write_xattrs(path: &Path, attrs: &BTreeMap<String, Vec<u8>>) -> Re
         .filter(|name| !attrs.contains_key(*name))
     {
         let name = std::ffi::CString::new(name.as_bytes())?;
+        // SAFETY: the path and the name are valid C strings.
         if unsafe { libc::lremovexattr(c_path.as_ptr(), name.as_ptr()) } != 0 {
             return Err(std::io::Error::last_os_error())
                 .context("Could not remove inherited extended attribute");
@@ -187,6 +192,7 @@ pub(super) fn write_xattrs(path: &Path, attrs: &BTreeMap<String, Vec<u8>>) -> Re
     }
     for (name, value) in attrs {
         let name = std::ffi::CString::new(name.as_bytes())?;
+        // SAFETY: the path and the name are valid C strings and `value` is readable for `value.len()` bytes.
         let result = unsafe {
             libc::lsetxattr(
                 c_path.as_ptr(),

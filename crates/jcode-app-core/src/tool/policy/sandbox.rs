@@ -186,6 +186,7 @@ pub(crate) fn shell_command(plan: Option<&SandboxPlan>, shell: &str) -> Command 
         use std::os::unix::process::CommandExt;
         let mut cmd = jcode_env::command(shell);
         let ruleset = std::sync::Arc::clone(&plan.ruleset);
+        // SAFETY: the closure runs in the forked child and only makes raw syscalls.
         unsafe {
             cmd.pre_exec(move || landlock::restrict_self(ruleset.as_raw_fd()));
         }
@@ -356,6 +357,7 @@ mod landlock {
     const WRITE_ACCESS: u64 = (1 << 1) | (1 << 4) | (1 << 5) | (0x7f << 6) | (1 << 13) | (1 << 14);
 
     pub(super) fn abi() -> Option<i64> {
+        // SAFETY: a null attribute with size 0 and the version flag only queries the ABI.
         let abi = unsafe {
             libc::syscall(
                 libc::SYS_landlock_create_ruleset,
@@ -371,6 +373,7 @@ mod landlock {
         let attr = RulesetAttr {
             handled_access_fs: WRITE_ACCESS,
         };
+        // SAFETY: `attr` is a live `RulesetAttr` and the size passed is its own.
         let fd = unsafe {
             libc::syscall(
                 libc::SYS_landlock_create_ruleset,
@@ -382,6 +385,7 @@ mod landlock {
         if fd < 0 {
             return Err(Error::last_os_error());
         }
+        // SAFETY: the kernel just returned this descriptor and nothing else owns it.
         let ruleset = unsafe { OwnedFd::from_raw_fd(fd as i32) };
         for dir in writable {
             let parent = std::fs::OpenOptions::new()
@@ -392,6 +396,7 @@ mod landlock {
                 allowed_access: WRITE_ACCESS,
                 parent_fd: parent.as_raw_fd(),
             };
+            // SAFETY: both descriptors are open and `rule` is a live `PathBeneathAttr`.
             let rc = unsafe {
                 libc::syscall(
                     libc::SYS_landlock_add_rule,
@@ -410,12 +415,13 @@ mod landlock {
 
     /// Runs in the forked child before exec: raw syscalls only.
     pub(super) fn restrict_self(ruleset: i32) -> Result<()> {
-        unsafe {
-            if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
-                || libc::syscall(libc::SYS_landlock_restrict_self, ruleset, 0u32) != 0
-            {
-                return Err(Error::last_os_error());
-            }
+        // SAFETY: prctl with integer arguments touches no memory.
+        if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
+            return Err(Error::last_os_error());
+        }
+        // SAFETY: the caller passes an open ruleset descriptor.
+        if unsafe { libc::syscall(libc::SYS_landlock_restrict_self, ruleset, 0u32) } != 0 {
+            return Err(Error::last_os_error());
         }
         Ok(())
     }

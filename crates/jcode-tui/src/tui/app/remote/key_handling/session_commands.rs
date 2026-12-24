@@ -311,9 +311,5 @@ pub(super) async fn handle(
         return Ok(true);
     }
 
-    if handle_workspace_command(app, remote, trimmed).await? {
-        return Ok(true);
-    }
-
-    Ok(false)
+    handle_workspace_command(app, remote, trimmed).await
 }

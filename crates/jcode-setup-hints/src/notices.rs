@@ -21,7 +21,9 @@
 // └── crates/jcode-setup-hints/src/windows_setup.rs
 use super::*;
 #[cfg(any(test, target_os = "macos"))]
-use macos_terminal::{MacTerminalKind, effective_macos_terminal};
+use macos_terminal::MacTerminalKind;
+#[cfg(target_os = "macos")]
+use macos_terminal::effective_macos_terminal;
 use std::io::{self, IsTerminal};
 /// Pure decision for the macOS terminal notice, given the detected terminal.
 ///
