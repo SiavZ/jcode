@@ -396,10 +396,11 @@ fn run_stranded_locked(
                 return false;
             };
             let Some(index) = pending.iter().position(|message| {
-                matches!(
-                    message.source,
-                    SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
-                )
+                is_restored_prompt(message)
+                    || matches!(
+                        message.source,
+                        SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
+                    )
             }) else {
                 return false;
             };
@@ -407,70 +408,32 @@ fn run_stranded_locked(
             // each peer's envelope and display entry separate.
             pending.remove(index)
         };
-        let message = stranded.content.clone();
-        let detail = Some(truncate_detail(&message, 120)).filter(|detail| !detail.is_empty());
-        let started = spawn_tracked_live_turn(
-            &session_id,
-            agent,
-            message,
-            Some(
-                "Queued context arrived as the previous turn finished. Review the message and continue if useful."
-                    .to_string(),
-            ),
-            None,
-            detail,
-            swarm,
-        )
-        .await;
-        if !started && let Ok(mut pending) = queue.lock() {
+        let started = if is_restored_prompt(&stranded) {
+            let input = LiveTurnInput::prompt(&stranded.content, stranded.images.clone(), false);
+            start_prompt(&session_id, agent, input, &swarm).await
+        } else {
+            let message = stranded.content.clone();
+            let detail = Some(truncate_detail(&message, 120)).filter(|detail| !detail.is_empty());
+            spawn_tracked_live_turn(
+                &session_id,
+                agent,
+                message,
+                Some(
+                    "Queued context arrived as the previous turn finished. Review the message and continue if useful."
+                        .to_string(),
+                ),
+                None,
+                detail,
+                swarm,
+            )
+            .await
+        };
+        if !started {
             // Not runnable now: keep them queued, ahead of anything newer.
-            pending.insert(0, stranded);
+            crate::server::state::put_back(&session_id, &queue, stranded);
         }
         !started
     })
-}
-
-/// Lock `agent` once no turn owns it.
-pub(in crate::server) async fn lock_between_turns(
-    agent: &Arc<tokio::sync::Mutex<Agent>>,
-) -> OwnedMutexGuard<Agent> {
-    loop {
-        let guard = Arc::clone(agent).lock_owned().await;
-        let Some(released) = guard.server_turn_observer().active_released() else {
-            return guard;
-        };
-        drop(guard);
-        released.await;
-    }
-}
-
-/// A user's prompt joined the running turn's queue. Once that turn ended, take
-/// the prompt back if nothing read it, so that it can start its own turn.
-pub(in crate::server) async fn take_back_unread_prompt(
-    session_id: &str,
-    agent: &Arc<tokio::sync::Mutex<Agent>>,
-    content: &str,
-) -> Option<(
-    OwnedMutexGuard<Agent>,
-    jcode_agent_runtime::SoftInterruptMessage,
-)> {
-    let guard = lock_between_turns(agent).await;
-    // A turn that waits for its usage limit reads the queue when it goes on.
-    if crate::server::usage_limit_resume::has_pending_resume(session_id) {
-        return None;
-    }
-    let queue = guard.soft_interrupt_queue();
-    let message = {
-        let mut queue = queue
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let index = queue.iter().position(|message| {
-            message.source == jcode_agent_runtime::SoftInterruptSource::User
-                && message.content == content
-        })?;
-        queue.remove(index)
-    };
-    Some((guard, message))
 }
 
 /// [`run_stranded_background_completions`] for a client turn. Its completion

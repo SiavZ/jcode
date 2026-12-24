@@ -109,13 +109,15 @@ pub(super) use eligibility::{
     idle_live_agent, live_session_owes_continuation, member_accepts_automatic_turn,
 };
 mod execution;
+mod prompts;
 mod wake;
 pub(super) use execution::{
-    lock_between_turns, run_stranded_background_completions,
-    spawn_stranded_background_completions_after_release, spawn_tracked_live_turn,
-    spawn_tracked_live_turn_with_images, spawn_tracked_live_turn_with_publication,
-    take_back_unread_prompt,
+    run_stranded_background_completions, spawn_stranded_background_completions_after_release,
+    spawn_tracked_live_turn, spawn_tracked_live_turn_with_images,
+    spawn_tracked_live_turn_with_publication,
 };
+use prompts::is_restored_prompt;
+pub(super) use prompts::{lock_between_turns, start_prompt, take_back_unread_prompt};
 use wake::tell_unread_wakes;
 pub(super) use wake::{
     run_detached_system_turn_if_idle, run_live_system_turn_if_idle, run_live_turn_if_idle,
@@ -192,6 +194,20 @@ pub(super) struct LiveTurnInput {
     /// None is a peer user prompt, with or without attachments.
     pub display_role: Option<crate::session::StoredDisplayRole>,
     pub status_detail: Option<String>,
+}
+
+impl LiveTurnInput {
+    /// A prompt a person sent from another device.
+    pub fn prompt(message: &str, images: Vec<(String, String)>, inline_html: bool) -> Self {
+        Self {
+            message: message.to_string(),
+            images,
+            inline_html,
+            system_reminder: None,
+            display_role: None,
+            status_detail: None,
+        }
+    }
 }
 
 fn reserve_live_turn(

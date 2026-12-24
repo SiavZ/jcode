@@ -4,6 +4,7 @@ use super::*;
 use crate::server::queue_soft_interrupt_for_session;
 use jcode_agent_runtime::SoftInterruptSource;
 
+const PHONE: &str = "phone: also update the changelog";
 const DONE: &str = "Background task bg-7 finished: tests pass";
 
 /// Park a turn, queue `text` behind it, then kill the daemon.
@@ -89,4 +90,126 @@ fn a_claude_code_wake_the_restart_cut_off_is_shown_once() {
     assert_eq!(told, [1, 0]);
     assert_eq!(runs(&cli, &wake()), 0, "its process is gone");
     assert_eq!(runs(&cli, "deploy the release"), 2);
+}
+
+fn store_of(id: &str) -> std::path::PathBuf {
+    let home = crate::storage::jcode_dir().unwrap();
+    home.join(format!("pending-soft-interrupts/{id}.json"))
+}
+
+/// Send `text` as a phone does while a turn holds the session.
+async fn send_from_phone(server: &Server, id: &str, text: &str) {
+    use crate::mobile_runner::LocalSessionHost;
+    let set_status = async |status: &str| {
+        let mut members = server.swarm_state.members.write().await;
+        members.get_mut(id).unwrap().status = status.into();
+    };
+    let phone = crate::server::mobile_local::DaemonSessions {
+        provider: server.provider.clone(),
+        mcp_pool: Default::default(),
+        sessions: server.sessions.clone(),
+        soft_interrupt_queues: server.soft_interrupt_queues.clone(),
+        swarm: context(server),
+    };
+    set_status("running").await;
+    phone.deliver(id, text).await.unwrap();
+    set_status("ready").await;
+}
+
+/// Rounds 1 and 3 run a waiting wake through a drain, round 2B from the disk:
+/// it must stay on disk until one of the two delivered it, and run once.
+#[test]
+fn a_wake_that_waits_for_a_brief_holder_is_on_disk_and_runs_once() {
+    for killed in [false, true] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let cli = Cli::new("");
+        let id = idle_session();
+        let session = id.clone();
+        let queued = daemon(&cli, move |server| async move {
+            let mut client = Client::connect(&server, &session, &[]).await;
+            client.until(attached).await;
+            let agent = server.sessions.read().await[&session].clone();
+            let holder = agent.lock().await;
+            crate::server::background_tasks::deliver_wake_message(
+                &session,
+                DONE.into(),
+                "test",
+                SoftInterruptSource::PeerMessage,
+                &server.sessions,
+                &server.soft_interrupt_queues,
+                context(&server),
+                |_| true,
+            )
+            .await;
+            let queued = std::fs::read(store_of(&session)).expect("the wake is on disk");
+            if !killed {
+                drop(holder);
+                pass(Duration::from_secs(60)).await;
+            }
+            queued
+        });
+        assert_eq!(runs(&cli, DONE), usize::from(!killed), "the first daemon");
+        assert_eq!(store_of(&id).exists(), killed);
+        // Attached twice: the restore and the drains must not both run it.
+        restart(&cli, &id, DAY / 2);
+        restart(&cli, &id, DAY / 2);
+        assert_eq!(runs(&cli, DONE), 1, "killed: {killed}, {:?}", cli.sent());
+        assert!(!store_of(&id).exists());
+        // Killed after the turn saved it and before the copy was dropped.
+        std::fs::write(store_of(&id), queued).unwrap();
+        restart(&cli, &id, DAY / 2);
+        assert_eq!(cli.sent().len(), 1, "{:?}", cli.sent());
+    }
+}
+
+#[test]
+fn a_phone_prompt_the_kill_caught_in_the_queue_runs_once() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    let session = id.clone();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(attached).await;
+        let agent = server.sessions.read().await[&session].clone();
+        let _turn = agent.lock().await;
+        send_from_phone(&server, &session, PHONE).await;
+    });
+    assert!(store_of(&id).exists());
+    restart(&cli, &id, DAY / 2);
+    assert_eq!(runs(&cli, PHONE), 1, "{:?}", cli.sent());
+    assert!(!store_of(&id).exists());
+    restart(&cli, &id, DAY / 2);
+    assert_eq!(cli.sent().len(), 1, "{:?}", cli.sent());
+}
+
+#[test]
+fn a_phone_prompt_of_an_unloaded_session_runs_once_at_the_next_attach() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    let sent = cli.clone();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        client.until(attached).await;
+        let agent = server.sessions.read().await[&id].clone();
+        let mut turn = agent.lock_owned().await;
+        send_from_phone(&server, &id, PHONE).await;
+        // What a disconnect cleanup does, before the waiting message gets the lock.
+        crate::server::remove_session_entry(&server.sessions, &id)
+            .await
+            .unwrap();
+        turn.mark_closed();
+        drop((turn, client));
+        pass(Duration::from_secs(60)).await;
+        assert_eq!(runs(&sent, PHONE), 0, "an unloaded session runs nothing");
+        assert!(store_of(&id).exists());
+
+        let mut client = Client::connect(&server, &id, &[]).await;
+        let prompt = |event: &ServerEvent| matches!(event, ServerEvent::PeerUserMessage { content, .. } if content == PHONE);
+        client.until(prompt).await;
+        pass(Duration::from_secs(60)).await;
+        assert_eq!(runs(&sent, PHONE), 1, "{:?}", sent.sent());
+        assert!(!store_of(&id).exists());
+    });
 }

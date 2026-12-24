@@ -49,9 +49,23 @@ struct PersistedSoftInterrupt {
     /// one, or of a dead process, waits for a restore.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     owner: Option<String>,
+    /// The daemon alone holds it: no client keeps it to send it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    held: bool,
 }
 
+/// The caller id a restore gives to a person's prompt that only the daemon
+/// held (phone, relay). No client will send it, so the daemon must run it.
+pub const RESTORED_PROMPT: &str = "restored-prompt";
+
 impl PersistedSoftInterrupt {
+    fn held(message: &SoftInterruptMessage) -> Self {
+        Self {
+            held: true,
+            ..message.clone().into()
+        }
+    }
+
     fn is_ours(&self) -> bool {
         self.owner.as_deref() == Some(process_instance_token())
     }
@@ -116,6 +130,7 @@ impl From<SoftInterruptMessage> for PersistedSoftInterrupt {
             client_id: value.client_id,
             queued_at: chrono::Utc::now().timestamp_millis(),
             owner: None,
+            held: false,
         }
     }
 }
@@ -194,7 +209,7 @@ fn write(session_id: &str, entries: &[PersistedSoftInterrupt]) -> Result<()> {
 /// Keep a message no live queue holds, for the next restore of its session.
 pub fn append(session_id: &str, interrupt: SoftInterruptMessage) -> Result<()> {
     update(session_id, |entries| {
-        entries.push(interrupt.into());
+        entries.push(PersistedSoftInterrupt::held(&interrupt));
         true
     })
 }
@@ -203,9 +218,30 @@ pub fn append(session_id: &str, interrupt: SoftInterruptMessage) -> Result<()> {
 /// under the queue's lock. A failed write does not stop the live delivery.
 pub fn add(session_id: &str, interrupt: &SoftInterruptMessage) {
     let added = update(session_id, |entries| {
-        entries.push(PersistedSoftInterrupt::from(interrupt.clone()).owned());
+        entries.push(PersistedSoftInterrupt::held(interrupt).owned());
         true
     });
+    warn_unsaved(session_id, added);
+}
+
+/// `message` is back in the live queue, whose content is `pending`: write its
+/// copy again if the turn that ran in between dropped it.
+pub fn keep(session_id: &str, message: &SoftInterruptMessage, pending: &[SoftInterruptMessage]) {
+    let kept = update(session_id, |entries| {
+        let copies = entries
+            .iter()
+            .filter(|entry| entry.is_ours() && entry.is(message));
+        let copy = PersistedSoftInterrupt::held(message).owned();
+        let missing = copies.count() < pending.iter().filter(|queued| copy.is(queued)).count();
+        if missing {
+            entries.push(copy);
+        }
+        missing
+    });
+    warn_unsaved(session_id, kept);
+}
+
+fn warn_unsaved(session_id: &str, added: Result<()>) {
     if let Err(error) = added {
         crate::logging::warn(&format!(
             "Queued message for {session_id} would not survive a restart: {error:#}"
@@ -276,6 +312,13 @@ pub fn restore(
         for mut entry in std::mem::take(entries) {
             if delivered(&entry.content, entry.queued_at) {
                 continue;
+            }
+            if entry.held
+                && !entry.urgent
+                && entry.client_id.is_none()
+                && matches!(entry.source, PersistedSoftInterruptSource::User)
+            {
+                entry.client_id = Some(RESTORED_PROMPT.to_string());
             }
             let message = SoftInterruptMessage::from(entry.clone());
             if unread(&message) {

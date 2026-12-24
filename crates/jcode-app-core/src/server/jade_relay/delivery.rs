@@ -20,7 +20,7 @@
 // └── crates/jcode-app-core/src/server/jade_relay/listener.rs
 use super::super::client_lifecycle::process_reserved_message_streaming_mpsc;
 use super::super::live_turn::{lock_between_turns, take_back_unread_prompt};
-use super::super::state::TurnEventChannel;
+use super::super::state::{TurnEventChannel, put_back};
 use super::*;
 
 pub(in crate::server) async fn deliver_to_session(
@@ -55,10 +55,10 @@ pub(in crate::server) async fn deliver_to_session(
         )
         .await;
         if queued {
-            let (session_id, text) = (session_id.to_string(), text.to_string());
+            let (session_id, sessions) = (session_id.to_string(), sessions.clone());
             tokio::spawn(async move {
                 let Some((guard, message)) =
-                    take_back_unread_prompt(&session_id, &agent, &content).await
+                    take_back_unread_prompt(&session_id, &sessions, &agent, &content).await
                 else {
                     return;
                 };
@@ -68,17 +68,15 @@ pub(in crate::server) async fn deliver_to_session(
                         crate::logging::warn(&format!(
                             "Relay message for {session_id} stays queued: {error:#}"
                         ));
-                        guard
-                            .soft_interrupt_queue()
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .insert(0, message);
+                        put_back(&session_id, &guard.soft_interrupt_queue(), message);
                         return;
                     }
                 };
-                // Attached clients saw the turn's error.
+                // The text as it was queued, so that a restore finds it in the
+                // transcript. Attached clients saw the turn's error.
                 if let Err(error) =
-                    run_reserved_relay_turn(guard, lease, &session_id, &text, swarm_members).await
+                    run_reserved_relay_turn(guard, lease, &session_id, &content, swarm_members)
+                        .await
                 {
                     crate::logging::warn(&format!("Relay turn failed for {session_id}: {error:#}"));
                 }

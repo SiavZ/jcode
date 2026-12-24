@@ -30,15 +30,13 @@
 //! session is idle and is queued behind the current turn when it is busy.
 
 use super::live_turn::{
-    LiveTurnInput, LiveTurnSwarmContext, idle_live_agent, spawn_tracked_live_turn_with_images,
-    take_back_unread_prompt,
+    LiveTurnInput, LiveTurnSwarmContext, idle_live_agent, start_prompt, take_back_unread_prompt,
 };
-use super::state::{fanout_live_client_event, queue_soft_interrupt_with_images_for_session};
+use super::state::{put_back, queue_soft_interrupt_with_images_for_session};
 use super::{SessionAgents, SessionInterruptQueues};
 use crate::mobile_runner::{
     LiveAccountUsage, LiveSession, LiveSessionContext, LocalSessionActions, LocalSessionHost,
 };
-use crate::protocol::ServerEvent;
 use anyhow::Result;
 use jcode_agent_runtime::SoftInterruptSource;
 use std::collections::HashMap;
@@ -120,28 +118,16 @@ impl DaemonSessions {
         };
         let (host, session_id, text) = (self.clone(), session_id.to_string(), text.to_string());
         tokio::spawn(async move {
-            while let Some((guard, message)) =
-                take_back_unread_prompt(&session_id, &agent, &text).await
-            {
-                let queue = guard.soft_interrupt_queue();
-                drop(guard);
-                match host
-                    .start_or_queue(&session_id, &text, images.clone(), inline_html)
-                    .await
-                {
-                    Ok(true) => {}
-                    Ok(false) => return,
-                    Err(error) => {
-                        crate::logging::warn(&format!(
-                            "Phone message for {session_id} stays queued: {error:#}"
-                        ));
-                        queue
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .insert(0, message);
-                        return;
-                    }
-                }
+            let Some((guard, message)) =
+                take_back_unread_prompt(&session_id, &host.sessions, &agent, &text).await
+            else {
+                return;
+            };
+            let queue = guard.soft_interrupt_queue();
+            let input = LiveTurnInput::prompt(&text, images, inline_html);
+            if !start_prompt(&session_id, guard, input, &host.swarm).await {
+                crate::logging::warn(&format!("Phone message for {session_id} stays queued"));
+                put_back(&session_id, &queue, message);
             }
         });
         Ok(())
@@ -161,40 +147,13 @@ impl DaemonSessions {
         }
         let deadline = tokio::time::Instant::now() + IDLE_START_WAIT;
         loop {
-            let turn = if let Some(agent) =
+            if let Some(agent) =
                 idle_live_agent(session_id, &self.sessions, &self.swarm.members).await
             {
-                spawn_tracked_live_turn_with_images(
-                    session_id,
-                    agent,
-                    LiveTurnInput {
-                        message: text.to_string(),
-                        images: images.clone(),
-                        inline_html,
-                        system_reminder: None,
-                        display_role: None,
-                        status_detail: None,
-                    },
-                    self.swarm.clone(),
-                )
-                .await
-            } else {
-                None
-            };
-            if let Some(turn) = turn {
-                // Windows attached to the session only receive the turn's
-                // stream, so show them the prompt that started it.
-                fanout_live_client_event(
-                    &self.swarm.members,
-                    session_id,
-                    ServerEvent::PeerUserMessage {
-                        content: text.to_string(),
-                        session_id: Some(session_id.to_string()),
-                        turn: Some(turn),
-                    },
-                )
-                .await;
-                return Ok(false);
+                let input = LiveTurnInput::prompt(text, images.clone(), inline_html);
+                if start_prompt(session_id, agent, input, &self.swarm).await {
+                    return Ok(false);
+                }
             }
             let Some(busy) = self.member_state(session_id).await else {
                 anyhow::bail!("that session is no longer open on this computer");

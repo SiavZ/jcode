@@ -116,7 +116,7 @@ pub(super) use control::{
     provider_for_session, remove_background_tool_signal, rename_background_tool_signal,
 };
 pub(super) use interrupts::{
-    SessionInterruptQueues, queue_soft_interrupt_for_session,
+    SessionInterruptQueues, put_back, queue_soft_interrupt_for_session,
     queue_soft_interrupt_with_images_for_session, register_session_interrupt_queue,
     remove_session_interrupt_queue, rename_session_interrupt_queue, replace_pending_soft_interrupt,
 };

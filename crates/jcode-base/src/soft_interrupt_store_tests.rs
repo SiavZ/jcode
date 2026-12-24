@@ -228,3 +228,47 @@ fn settle_and_snapshot_only_touch_what_this_process_queued() {
     let queued = [message("task bg-7 done")];
     assert!(holds_completion(&queued, "bg-7") && !holds_completion(&queued, "bg-8"));
 }
+
+/// Only a prompt that no client keeps may start a turn after a restore, and a
+/// message put back into the queue has exactly one copy.
+#[test]
+fn restore_marks_prompts_only_the_daemon_held_and_keep_adds_no_second_copy() {
+    let _env = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let session = "held-prompts";
+    let message = |content: &str, urgent, source| SoftInterruptMessage {
+        content: content.into(),
+        images: Vec::new(),
+        urgent,
+        source,
+        client_id: None,
+    };
+    let phone = message("phone", false, SoftInterruptSource::User);
+    let steer = message("steer without id", false, SoftInterruptSource::User);
+    add(session, &phone);
+    add(
+        session,
+        &message("cancel notice", true, SoftInterruptSource::User),
+    );
+    add(
+        session,
+        &message("wake", false, SoftInterruptSource::BackgroundTask),
+    );
+    // A client's steer reaches the disk only when the session closes.
+    let mut queue = load(session).unwrap();
+    queue.push(steer.clone());
+    snapshot(session, &queue).unwrap();
+    let marked = |queue: &[SoftInterruptMessage]| -> Vec<String> {
+        let marked = queue.iter().filter(|m| m.client_id.is_some());
+        marked.map(|m| m.content.clone()).collect()
+    };
+    let restored = restore(session, |_, _| false, |_| false).unwrap();
+    assert_eq!(restored.len(), 4);
+    assert_eq!(marked(&restored), ["phone"]);
+
+    keep(session, &restored[0], &restored);
+    assert_eq!(load(session).unwrap().len(), 4, "its copy is still there");
+    settle(session, &restored[1..]).unwrap();
+    keep(session, &restored[0], &restored);
+    assert_eq!(marked(&load(session).unwrap()), ["phone"]);
+    assert_eq!(load(session).unwrap().len(), 4);
+}

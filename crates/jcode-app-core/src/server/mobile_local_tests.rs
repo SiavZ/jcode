@@ -428,6 +428,9 @@ async fn phone_message_a_finished_turn_never_read_gets_its_own_turn() {
         "{events:?}"
     );
     assert!(queue.lock().unwrap().is_empty());
+    // Queued twice on disk, or left there, it would run again after a kill.
+    let stored = crate::soft_interrupt_store::load(&f.session_id).unwrap();
+    assert!(stored.is_empty(), "{stored:?}");
     let transcript = transcript(&f.agent).await;
     assert_eq!(transcript.matches("phone: one more thing").count(), 1);
 }
@@ -469,6 +472,15 @@ async fn relay_message_is_never_left_in_the_queue_of_an_idle_session() {
         assert_eq!(reply.unwrap().contains("queued"), turn_active);
         until_done(&mut f.events).await;
         assert!(queue.lock().unwrap().is_empty());
-        assert!(transcript(&f.agent).await.contains("relay: status?"));
+        let stored = crate::soft_interrupt_store::load(&f.session_id).unwrap();
+        assert!(stored.is_empty(), "{stored:?}");
+        // A restore compares the queued text with the transcript, so the turn
+        // must have saved exactly that text.
+        let text = match turn_active {
+            true => "[jade relay message from user]\\nrelay: status?",
+            false => "relay: status?",
+        };
+        let transcript = transcript(&f.agent).await;
+        assert!(transcript.contains(text), "{transcript}");
     }
 }

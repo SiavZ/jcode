@@ -70,6 +70,19 @@ pub(super) fn enqueue_soft_interrupt(
     }
 }
 
+/// Queue a message again, first in line, after its turn did not start.
+pub(in crate::server) fn put_back(
+    session_id: &str,
+    queue: &SoftInterruptQueue,
+    message: SoftInterruptMessage,
+) {
+    let mut pending = queue
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    pending.insert(0, message);
+    crate::soft_interrupt_store::keep(session_id, &pending[0], &pending);
+}
+
 pub(in crate::server) async fn register_session_interrupt_queue(
     queues: &SessionInterruptQueues,
     session_id: &str,
