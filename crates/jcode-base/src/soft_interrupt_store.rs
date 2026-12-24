@@ -203,7 +203,9 @@ fn write(session_id: &str, entries: &[PersistedSoftInterrupt]) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    crate::storage::write_json_fast(&path, entries)
+    // Synced, so a queued message also survives a power loss. That can take
+    // hundreds of milliseconds on a busy disk.
+    crate::util::run_blocking_io(|| crate::storage::write_json(&path, entries))
 }
 
 /// Keep a message no live queue holds, for the next restore of its session.

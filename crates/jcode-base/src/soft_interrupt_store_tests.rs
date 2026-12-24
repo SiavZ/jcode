@@ -272,3 +272,20 @@ fn restore_marks_prompts_only_the_daemon_held_and_keep_adds_no_second_copy() {
     assert_eq!(marked(&load(session).unwrap()), ["phone"]);
     assert_eq!(load(session).unwrap().len(), 4);
 }
+
+#[test]
+fn a_queued_message_is_synced_to_the_disk() {
+    let _env = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let synced = || crate::storage::SYNCED_WRITES.get();
+    let message = SoftInterruptMessage {
+        content: "wake".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    };
+    let before = synced();
+    add("synced", &message);
+    append("synced", message).unwrap();
+    assert_eq!(synced() - before, 2);
+}

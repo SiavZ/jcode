@@ -125,6 +125,12 @@ pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
     write_bytes_inner(path, bytes, true, false)
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    /// Synced writes of this thread. A sync leaves no trace a test could read.
+    pub static SYNCED_WRITES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn write_json_inner<T: Serialize + ?Sized>(
     path: &Path,
     value: &T,
@@ -190,6 +196,8 @@ fn write_atomic_inner(
 
         if durable {
             file.sync_all()?;
+            #[cfg(debug_assertions)]
+            SYNCED_WRITES.set(SYNCED_WRITES.get() + 1);
         }
 
         if path.exists() {
