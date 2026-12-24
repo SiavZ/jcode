@@ -293,8 +293,17 @@ where
                     _ => Err(anyhow::anyhow!("inference requires a bound reverse worker")),
                 };
                 let task = tasks.spawn(async move {
-                    let result: Result<_> = async {
-                        let (provider, observer) = bound?;
+                    let send_end = |error| results.send(Frame::InferEnd { id, error }).is_ok();
+                    let (provider, observer) = match bound {
+                        Ok(bound) => bound,
+                        Err(error) => {
+                            if !send_end(Some(format!("{error:#}"))) {
+                                crate::logging::debug("Inference writer closed before completion");
+                            }
+                            return id;
+                        }
+                    };
+                    let result: Result<()> = async {
                         if let Some(mode) = callback_v1 {
                             anyhow::ensure!(
                                 mode.owns_loop == provider.owns_agent_loop()
@@ -315,14 +324,12 @@ where
                         let stream = Box::pin(futures::StreamExt::inspect(stream, observe));
                         callbacks
                             .forward(id, provider.as_ref(), callback_v1, stream, &results)
-                            .await?;
-                        Ok(observer)
+                            .await
                     }
                     .await;
-                    let send_end = |error| results.send(Frame::InferEnd { id, error }).is_ok();
                     let sent = match result {
-                        Ok(observer) => observer.finish(|| send_end(None)),
-                        Err(error) => send_end(Some(format!("{error:#}"))),
+                        Ok(()) => observer.finish(|| send_end(None)),
+                        Err(error) => observer.fail(error, |text| send_end(Some(text))),
                     };
                     if !sent {
                         crate::logging::debug("Inference writer closed before completion");

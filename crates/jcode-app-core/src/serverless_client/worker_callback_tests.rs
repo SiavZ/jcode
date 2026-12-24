@@ -23,6 +23,8 @@ use futures::StreamExt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::mpsc;
 
+#[path = "worker_callback_tests/refusals.rs"]
+mod refusals;
 #[path = "worker_callback_tests/route_receipts.rs"]
 mod route_receipts;
 #[path = "worker_callback_tests/worker_rpcs.rs"]
