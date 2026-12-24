@@ -228,11 +228,8 @@ fn claude_window(label: &str, pinned: bool) -> crate::protocol::SessionAccountIn
         label: Some(label.to_string()),
         pinned,
         is_default: !pinned,
-    }, home: None,}
-        provider: "claude".to_string(),
-        label: Some(label.to_string()),
-        pinned,
-        is_default: !pinned, home: None,}
+        home: None,
+    }
 }
 
 pub(super) fn store_two_claude_accounts() -> (String, String) {
