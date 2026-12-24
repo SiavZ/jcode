@@ -26,6 +26,14 @@ fn continuation() -> String {
     crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message()
 }
 
+/// The continuation as a terminal sends it again.
+fn retry_text() -> String {
+    format!(
+        "<system-reminder>Retry it.</system-reminder>\n\n{}",
+        continuation()
+    )
+}
+
 /// What the previous daemon's SIGTERM handler leaves for a cut turn.
 fn owe_continuation(session_id: &str) {
     owe(session_id, store::shutdown::SHUTDOWN_REASON);
@@ -195,7 +203,7 @@ async fn prefixed_retry(superseded: bool) -> (Option<String>, usize) {
     send(&mut writer, first).await;
     assert_eq!(ending(&mut reader, 3).await, None);
     let before = provider.calls.load(Ordering::SeqCst);
-    let retry = format!("<system-reminder>Retry it.</system-reminder>\n\n{}", continuation());
+    let retry = retry_text();
     let message = |id: u64, text: &str| json!({"type":"message", "id":id, "content":text, "system_reminder":retry});
     send(&mut writer, message(4, "")).await;
     let end = ending(&mut reader, 4).await;
@@ -216,6 +224,91 @@ async fn prefixed_retry_of_a_superseded_continuation_runs_nothing() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn prefixed_retry_of_a_continuation_that_ran_still_runs() {
     assert_eq!(prefixed_retry(false).await, (None, 1));
+}
+
+/// No other message exists. The first send was refused as busy, so the first
+/// accepted one carries the retry text. Its turn fails: the next retry runs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn failed_continuation_first_accepted_with_the_retry_text_can_be_retried() {
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let provider = ContinuationProvider {
+        failures: &["Overloaded"],
+        ..Default::default()
+    };
+    let agents = SessionAgents::default();
+    let connect = daemon_connections(provider.clone(), agents.clone());
+    let (_client, mut reader, mut writer) = connect();
+    let subscribe = json!({"type":"subscribe", "id":1, "working_dir":home._home.path()});
+    send(&mut writer, subscribe).await;
+    let sid = receive_session_id(&mut reader).await;
+    owe_continuation(&sid);
+    let agent = agents.read().await.get(&sid).unwrap().clone();
+    let lease = loop {
+        if let Ok(lease) = agent.lock().await.claim_server_turn() {
+            break lease;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    let resume = |id: u64, reminder: String| json!({"type":"message", "id":id, "content":"", "system_reminder":reminder});
+    send(&mut writer, resume(3, continuation())).await;
+    assert!(ending(&mut reader, 3).await.is_some(), "a turn still runs");
+    drop(lease);
+    send(&mut writer, resume(4, retry_text())).await;
+    let failed = ending(&mut reader, 4).await.expect("the provider failed");
+    assert!(failed.contains("Overloaded"), "{failed}");
+    let before = provider.calls.load(Ordering::SeqCst);
+    send(&mut writer, resume(5, retry_text())).await;
+    let end = ending(&mut reader, 5).await;
+    let calls = provider.calls.load(Ordering::SeqCst) - before;
+    assert_eq!((end, calls), (None, 1), "the cut turn is lost");
+}
+
+/// The first accepted continuation carries the retry text and runs to its end.
+/// Returns the record it leaves, then how a second client's bare continuation
+/// ended and the provider calls that made.
+async fn bare_replay_after_a_prefixed_continuation(
+    reason: &str,
+) -> (store::ReloadRecoveryStatus, String, Option<String>, usize) {
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let provider = ContinuationProvider::default();
+    provider.release_continuation.notify_one();
+    let connect = daemon_connections(provider.clone(), SessionAgents::default());
+    let (_first, mut reader, mut writer) = connect();
+    let sid = prompted_session(&mut reader, &mut writer, home._home.path()).await;
+    let (_second, mut peer, mut peer_writer) = connect();
+    let attach = json!({"type":"subscribe", "id":1, "target_session_id":sid, "client_has_local_history":true});
+    send(&mut peer_writer, attach).await;
+    assert_eq!(receive_session_id(&mut peer).await, sid);
+    owe(&sid, reason);
+    let resume = |id: u64, reminder: String| json!({"type":"message", "id":id, "content":"", "system_reminder":reminder});
+    send(&mut writer, resume(3, retry_text())).await;
+    assert_eq!(ending(&mut reader, 3).await, None);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+    let record = store::peek_for_session(&sid).unwrap().unwrap();
+    send(&mut peer_writer, resume(4, continuation())).await;
+    let end = ending(&mut peer, 4).await;
+    let calls = provider.calls.load(Ordering::SeqCst) - 2;
+    (record.status, record.reason, end, calls)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn bare_replay_of_a_prefixed_continuation_that_ran_ends_normally() {
+    let accepted = "client_message_accepted".to_owned();
+    assert_eq!(
+        bare_replay_after_a_prefixed_continuation(store::shutdown::SHUTDOWN_REASON).await,
+        (store::ReloadRecoveryStatus::Delivered, accepted, None, 0)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn bare_replay_of_a_prefixed_reload_continuation_runs_nothing() {
+    let accepted = "client_message_accepted".to_owned();
+    assert_eq!(
+        bare_replay_after_a_prefixed_continuation("reload").await,
+        (store::ReloadRecoveryStatus::Delivered, accepted, None, 0)
+    );
 }
 
 /// A parked turn holds the lease until its reset. A replay ends at once and

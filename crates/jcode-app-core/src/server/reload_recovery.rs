@@ -1,5 +1,5 @@
 // Purpose: Store, inspect, deliver and collect per-session reload recovery records.
-// Invariants: Reading a pending directive does not consume it and delivery requires an exact continuation match.
+// Invariants: Reading a pending directive does not consume it and delivery requires a reminder that ends with the continuation.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/reload_recovery.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
@@ -86,6 +86,15 @@ pub(super) struct ReloadRecoveryRecord {
     pub created_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivered_at: Option<String>,
+}
+
+impl ReloadRecoveryRecord {
+    /// Whether the reminder asks for this continuation. A terminal may put its
+    /// own retry text in front, also on the first one this daemon accepts.
+    fn is_continued_by(&self, reminder: &str) -> bool {
+        let text = &self.directive.continuation_message;
+        !text.is_empty() && reminder.ends_with(text)
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -328,7 +337,8 @@ pub(super) fn pending_directive_for_session(
     Ok(Some(directive))
 }
 
-/// Compare only hidden reminders, never ordinary prompt content.
+/// Compare only hidden reminders, never ordinary prompt content. Exact, unlike
+/// `is_continued_by`: a prefixed retry of a continuation that failed must run.
 pub(super) fn is_delivered_continuation(session_id: &str, reminder: &str) -> Result<bool> {
     Ok(peek_for_session(session_id)?.is_some_and(|record| {
         record.status == ReloadRecoveryStatus::Delivered
@@ -360,7 +370,7 @@ pub(super) fn mark_delivered_if_matching_continuation(
         return Ok(false);
     }
 
-    if record.directive.continuation_message != continuation_message {
+    if !record.is_continued_by(continuation_message) {
         super::reload_trace::record_value(
             &record.reload_id,
             "intent_delivery_mismatch",

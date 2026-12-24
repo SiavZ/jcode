@@ -141,7 +141,7 @@ fn retire_shutdown_intent(session_id: &str, retired_by: &str) -> Result<()> {
 /// run again after a turn that ran, not after a message that took its place.
 pub(in crate::server) fn is_superseded(session_id: &str, reminder: &str) -> bool {
     matches!(peek_for_session(session_id), Ok(Some(r)) if r.reason == "superseded_by_message"
-        && reminder.ends_with(&r.directive.continuation_message))
+        && r.is_continued_by(reminder))
 }
 
 /// The answer to a continuation that must not run any more. It really ran, or

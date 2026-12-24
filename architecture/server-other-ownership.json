@@ -664,7 +664,7 @@
       "build_identity": "jcode-app-core",
       "reusable": true,
       "purpose": "Store, inspect, deliver and collect per-session reload recovery records.",
-      "invariants": "Reading a pending directive does not consume it and delivery requires an exact continuation match.",
+      "invariants": "Reading a pending directive does not consume it and delivery requires a reminder that ends with the continuation.",
       "public_api": ["ReloadRecoveryRole", "ReloadRecoveryStatus", "ReloadRecoveryRecord", "GarbageCollectionStats", "path_for_session", "collect_garbage", "persist_intent", "peek_for_session", "has_pending_for_session", "pending_directive_for_session", "is_delivered_continuation", "mark_delivered_if_matching_continuation"],
       "tests": ["crates/jcode-app-core/src/server/client_actions_resume_tests.rs", "crates/jcode-app-core/src/server/reload_recovery_tests.rs", "crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs", "crates/jcode-app-core/src/server/reload_tests.rs"],
       "registrations": ["server.rs mod reload_recovery"],

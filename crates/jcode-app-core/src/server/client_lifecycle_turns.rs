@@ -87,7 +87,6 @@ impl Connection<'_> {
                 let ran = is_delivered_continuation(&self.client_session_id, text).unwrap_or(false);
                 let bare = content.trim().is_empty() && images.is_empty();
                 let replay = ran && bare;
-                // Neither needs the lease, which a parked turn holds until its reset.
                 // Neither answer needs the lease, which a parked turn holds until its reset.
                 let superseded = bare && shutdown::is_superseded(&self.client_session_id, text);
                 if superseded || replay && has_pending_resume(&self.client_session_id) {
