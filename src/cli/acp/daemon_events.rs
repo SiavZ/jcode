@@ -46,6 +46,19 @@ impl AcpRuntime {
         mapper: &mut EventMapper,
         event: ServerEvent,
     ) -> Result<()> {
+        let applied = session.ui_state.lock().await.apply_model_event(&event);
+        self.forward_applied_event(session, mapper, event, applied)
+            .await
+    }
+
+    /// `applied`: the event changed the model state the client is shown.
+    async fn forward_applied_event(
+        &self,
+        session: &Arc<DaemonSession>,
+        mapper: &mut EventMapper,
+        event: ServerEvent,
+        applied: bool,
+    ) -> Result<()> {
         let id = &session.session_id;
         session.observe_own_turn_end(&event);
         // `_jcode/*` notes ride the same path, so they also flow between turns.
@@ -87,6 +100,7 @@ impl AcpRuntime {
                 self.write_notification("session/update",json!({"sessionId":id,"update":{"sessionUpdate":"usage_update","used":used,"size":limit}})).await
             }
             event @ (ServerEvent::ModelChanged { .. }
+            | ServerEvent::ReasoningEffortChanged { .. }
             | ServerEvent::AvailableModelsUpdated { .. }) => {
                 // The daemon strips routes from catalogs too large to broadcast, so fetch them.
                 let slim = matches!(&event, ServerEvent::AvailableModelsUpdated {
@@ -94,7 +108,7 @@ impl AcpRuntime {
                     available_model_routes,
                     ..
                 } if available_model_routes.is_empty() && !available_models.is_empty());
-                if session.ui_state.lock().await.apply_model_event(&event) {
+                if applied {
                     self.write_config_option_update(session).await?;
                 }
                 if slim {
@@ -377,11 +391,13 @@ impl AcpRuntime {
                 }
                 continue;
             }
-            let event = self.hold_for_wake(&session, event).await;
-            drop(reading);
-            let Some(event) = event else {
+            let Some(event) = self.hold_for_wake(&session, event).await else {
                 continue;
             };
+            // Before a control may read: its reply is newer than this event, which
+            // a client that does not read its output can hold up below.
+            let applied = session.ui_state.lock().await.apply_model_event(&event);
+            drop(reading);
             if !self.is_attached(&session).await {
                 return Ok(());
             }
@@ -389,7 +405,7 @@ impl AcpRuntime {
                 self.write_jcode_extension_event(&session.session_id, &event)
                     .await?;
             }
-            self.forward_daemon_event(&session, &mut mapper, event)
+            self.forward_applied_event(&session, &mut mapper, event, applied)
                 .await?;
         }
     }

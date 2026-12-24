@@ -256,3 +256,6 @@ async fn auth_never_again_a_refused_change_keeps_the_reports_held_for_a_wake() {
 
 #[path = "assigned_account_tests.rs"]
 mod assigned_account_tests;
+
+#[path = "model_order_tests.rs"]
+mod model_order_tests;
