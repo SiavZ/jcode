@@ -72,6 +72,24 @@ pub(in crate::server) async fn handle_clear_session(
             ("client_selfdev", client_selfdev.to_string()),
         ],
     );
+    // Clearing the only window on a turn that waits for a limit reset ends that
+    // turn, as Stop does. With another viewer attached the wait goes on.
+    let shared =
+        client_connections.read().await.values().any(|info| {
+            info.client_id != client_connection_id && info.session_id == old_session_id
+        });
+    if !shared && crate::server::usage_limit_resume::has_pending_resume(&old_session_id) {
+        crate::server::swarm::cancel_session_turn(&old_session_id).await;
+        let released = agent.lock().await.turn_release_signal();
+        if tokio::time::timeout(std::time::Duration::from_secs(5), released.claim())
+            .await
+            .is_err()
+        {
+            crate::logging::warn(&format!(
+                "The waiting turn of {old_session_id} did not end before clear"
+            ));
+        }
+    }
     let (preserve_debug, working_dir, replacement_lease) = {
         let agent_guard = agent.lock().await;
         let lease = match agent_guard.claim_runtime_mutation() {
