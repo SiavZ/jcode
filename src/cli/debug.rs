@@ -227,6 +227,7 @@ async fn debug_start_server(arg: &str, socket_path: Option<String>) -> Result<()
     let exe = std::env::current_exe()?;
     let mut cmd = jcode_env::command(&exe);
     cmd.arg("serve");
+    cmd.env_remove("CLAUDE_CODE_FORK_SUBAGENT");
 
     if socket != server::socket_path() {
         cmd.arg("--socket").arg(&socket);

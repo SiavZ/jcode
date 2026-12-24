@@ -208,7 +208,6 @@ fn simple_answers() {
         simple_control_answer("request_user_dialog"),
         Some(Ok(json!({"behavior":"cancelled"})))
     );
-    assert_eq!(simple_control_answer("hook_callback"), Some(Ok(json!({}))));
     assert!(simple_control_answer("can_use_tool").is_none());
     assert!(matches!(simple_control_answer("bogus"), Some(Err(_))));
 }

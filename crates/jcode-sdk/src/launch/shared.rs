@@ -124,6 +124,7 @@ fn spawn_detached(program: &Path, args: &[&str]) -> std::io::Result<()> {
     let mut command = jcode_env::command(program);
     command
         .args(args)
+        .env_remove("CLAUDE_CODE_FORK_SUBAGENT")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());

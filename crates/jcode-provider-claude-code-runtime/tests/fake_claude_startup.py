@@ -5,6 +5,7 @@
 # ├── external: json [test]
 # ├── external: os [test]
 # ├── external: sys [test]
+# ├── external: time [test]
 # └── external: uuid [test]
 # Inbound consuming file tree:
 # crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py
@@ -13,6 +14,7 @@
 import json
 import os
 import sys
+import time
 import uuid
 
 
@@ -22,7 +24,8 @@ def start(argv, log_path, state_dir):
             f.write(json.dumps({"argv": argv, "config_dir": os.environ.get("CLAUDE_CONFIG_DIR"), "cwd": os.getcwd(),
                                 "lane": {k: os.environ.get(k) for k in ("AM_ME", "YARAN_HOME")},
                                 "oauth_refresh": os.environ.get("CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH"),
-                                "entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT")}) + "\n")
+                                "entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT"),
+                                "fork_subagent": os.environ.get("CLAUDE_CODE_FORK_SUBAGENT")}) + "\n")
 
     if "-p" in argv:
         # One-shot mode (`complete_simple`): prompt on stdin, JSON result on stdout.
@@ -113,3 +116,23 @@ def mcp_handshake(control_request, wait_response):
     resp = wait_response(r)
     tools = resp["response"]["mcp_response"]["result"]["tools"]
     return [t["name"] for t in tools]
+
+
+def agent_call(words, control_request, wait_response, finish):
+    # The real CLI's PreToolUse callback for an Agent call (2.1.357):
+    # `<callback id> <run_in_background as JSON | absent | no-input> [idle | own-turn]`.
+    callback, flag, when = words[0], words[1], words[2:]
+    request = {"subtype": "hook_callback", "callback_id": callback, "tool_use_id": "toolu_agent"}
+    if flag != "no-input":
+        tool_input = {"description": "d", "prompt": "p"}
+        if flag != "absent":
+            tool_input["run_in_background"] = json.loads(flag)
+        request["input"] = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_input": tool_input}
+    if when:
+        finish("ended")
+        time.sleep(0.3)
+    if when == ["own-turn"]:
+        finish("continued", end=False)
+    reply = wait_response(control_request(request))
+    if not when:
+        finish(json.dumps(reply["response"]))

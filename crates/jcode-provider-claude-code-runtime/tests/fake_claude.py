@@ -54,7 +54,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from fake_claude_startup import initialize, mcp_handshake, start, usage
+from fake_claude_startup import agent_call, initialize, mcp_handshake, start, usage
 
 log_path = os.environ.get("FAKE_CLAUDE_LOG")
 state_dir = os.environ.get("FAKE_CLAUDE_STATE", "/tmp")
@@ -189,6 +189,7 @@ def turn(msg):
     send({"type": "system", "subtype": "init", "session_id": session_id, "model": model,
           "tools": ["Read", "Write", "Bash"] + [f"mcp__jcode__{t}" for t in mcp_tools]})
 
+    if cmd == "agent": return agent_call(words[1:], control_request, wait_response, lambda t, end=True: (assistant_text(t), end and result(user_uuid)))
     if cmd == "text":
         mid = "msg_text1"
         send({"type": "stream_event", "parent_tool_use_id": None, "session_id": session_id,

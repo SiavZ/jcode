@@ -64,9 +64,11 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     // The lane this session runs for (AM_ME, YARAN_*), as jcode's own Bash
     // tool gets it, rather than whatever pane started the shared server.
     jcode_base::hooks::apply_current_client_terminal_env(command.as_std_mut());
+    let hosted_by_t3 = launch.spec.hosted_by_t3();
     command.envs(
         settings::TODO_TOOL_ENV
             .iter()
+            .chain(hosted_by_t3.then_some(&settings::FOREGROUND_AGENT_ENV))
             .filter(|(key, _)| jcode_env::var_os(key).is_none())
             .copied(),
     );
@@ -214,10 +216,13 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         }
     });
 
-    let init_request = control::initialize_request(
+    let mut init_request = control::initialize_request(
         handle.launch.spec.expose_mcp,
         &handle.launch.append_system_prompt,
     );
+    if hosted_by_t3 {
+        init_request["hooks"] = control::agent_hooks();
+    }
     let started = now_millis();
     let response = handle
         .control(init_request, INITIALIZE_TIMEOUT)
@@ -242,8 +247,8 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     Ok(handle)
 }
 
-/// Route one stdout line: control responses resolve pending requests, MCP
-/// handshake messages and idle control requests are answered here, everything
+/// Route one stdout line: control responses resolve pending requests, hooks,
+/// MCP handshake messages and idle control requests are answered here, everything
 /// else goes to the turn.
 async fn route_line(handle: &Arc<ChildHandle>, value: Value) {
     let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
@@ -253,6 +258,19 @@ async fn route_line(handle: &Arc<ChildHandle>, value: Value) {
         tokio::spawn(async move {
             crate::account_refresh::answer(&handle, &value).await;
         });
+        return;
+    }
+    // Answered here, not by the turn: the CLI waits for every hook, and an
+    // unadopted turn or an open approval would hold the answer back.
+    if kind == "control_request" && value["request"]["subtype"] == "hook_callback" {
+        let request_id = value["request_id"].as_str().unwrap_or("");
+        let answer = control::hook_answer(&value["request"]);
+        if let Err(error) = handle
+            .send(&control::control_success(request_id, answer))
+            .await
+        {
+            jcode_base::logging::debug(&format!("Claude Code hook reply failed: {error}"));
+        }
         return;
     }
     if kind == "control_request"

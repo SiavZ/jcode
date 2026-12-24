@@ -317,3 +317,30 @@ fn failed_startup_leaves_a_daemon_registered_before_the_launch_running() {
         "failed launch stopped a daemon it did not start"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn shared_daemon_does_not_inherit_the_foreground_agent_switch() {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let binary = sandbox.path().join("daemon-stub");
+    write_fake_runtime(&binary, "env > \"$0.tmp\"\nmv \"$0.tmp\" \"$0.env\"");
+    let _switch = jcode_env::EnvVarGuard::set("CLAUDE_CODE_FORK_SUBAGENT", "0");
+    let _socket = jcode_env::EnvVarGuard::set("JCODE_SOCKET", sandbox.path().join("jcode.sock"));
+
+    let options = LaunchOptions {
+        api_socket: Some(sandbox.path().join("jcode-api.sock")),
+        binary: Some(binary.clone()),
+        start_timeout: Duration::from_millis(100),
+        ..LaunchOptions::default()
+    };
+    assert!(ensure_runtime(&options, &|_| {}).is_err());
+
+    let captured = binary.with_extension("env");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !captured.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let seen = std::fs::read_to_string(captured).expect("stub environment");
+    assert!(seen.contains("PATH="), "{seen}");
+    assert!(!seen.contains("CLAUDE_CODE_FORK_SUBAGENT"));
+}

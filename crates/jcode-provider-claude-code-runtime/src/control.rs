@@ -21,6 +21,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/settings.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/turn.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/agent_hook.rs
 // └── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs
 //! Control-channel answers (CLI -> host requests) and the in-process `jcode`
 //! SDK MCP server.
@@ -125,6 +126,44 @@ pub fn initialize_request(expose_mcp: bool, append_system_prompt: &str) -> Value
         request["appendSystemPrompt"] = json!(append_system_prompt);
     }
     request
+}
+
+/// Callback id of the [`agent_hooks`] hook.
+const AGENT_HOOK_ID: &str = "jcode-agent-foreground";
+
+/// Message returned when Claude starts a background `Agent` in a T3 Code session.
+pub const BACKGROUND_AGENT_DENIED_MESSAGE: &str = "Use mcp__t3-code__delegate_task for a background agent, or call Agent with run_in_background:false.";
+
+/// `hooks` of the `initialize` request that keep native agents in the
+/// foreground. A hook, because `bypassPermissions` never asks `can_use_tool`
+/// about `Agent`. The CLI also applies the matcher to the older name `Task`.
+pub fn agent_hooks() -> Value {
+    json!({"PreToolUse": [{"matcher": "Agent", "hookCallbackIds": [AGENT_HOOK_ID]}]})
+}
+
+/// Answer a `hook_callback` request. `{}` leaves the tool call as it is, which
+/// is also the answer to any callback this cannot read.
+pub fn hook_answer(request: &Value) -> Value {
+    let Some(input) = request["input"]["tool_input"]
+        .as_object()
+        .filter(|_| request["callback_id"] == AGENT_HOOK_ID)
+    else {
+        return json!({});
+    };
+    match input.get("run_in_background") {
+        // Unset, the CLI picks the background.
+        None => {
+            let mut input = input.clone();
+            input.insert("run_in_background".into(), false.into());
+            json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": input}})
+        }
+        Some(Value::Bool(true)) => json!({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": BACKGROUND_AGENT_DENIED_MESSAGE,
+        }}),
+        Some(_) => json!({}),
+    }
 }
 
 /// Outcome of a `can_use_tool` request.
@@ -374,12 +413,12 @@ pub fn mcp_response_body(message: Value) -> Value {
 }
 
 /// Immediate answer for control requests that need no driver state, or
-/// `None` for `can_use_tool` and `mcp_message`.
+/// `None` for `can_use_tool` and `mcp_message`. `hook_callback` never gets
+/// here: the stdout router answers it with [`hook_answer`].
 pub fn simple_control_answer(subtype: &str) -> Option<Result<Value, String>> {
     match subtype {
         "elicitation" => Some(Ok(json!({"action": "decline"}))),
         "request_user_dialog" => Some(Ok(json!({"behavior": "cancelled"}))),
-        "hook_callback" => Some(Ok(json!({}))),
         "can_use_tool" | "mcp_message" => None,
         other => Some(Err(format!("Unsupported control request: {other}"))),
     }

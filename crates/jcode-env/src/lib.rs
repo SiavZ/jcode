@@ -220,7 +220,7 @@
 // ├── ./crates/jcode-provider-bedrock/src/{default_model.rs, lib.rs, request.rs, tests.rs}
 // ├── ./crates/jcode-provider-claude-code-runtime/src/{probe.rs, provider.rs, settings_tests.rs, tasks_process_tests.rs}
 // ├── ./crates/jcode-provider-claude-code-runtime/src/process/{launch.rs}
-// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{account_refresh.rs, harness.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{account_refresh.rs, agent_hook.rs, harness.rs}
 // ├── ./crates/jcode-provider-claude-code-runtime/tests/{host_file_rewind.rs, sidecar.rs}
 // ├── ./crates/jcode-provider-copilot-runtime/src/{copilot_tests.rs, enterprise_tests.rs, lifecycle.rs}
 // ├── ./crates/jcode-provider-core/src/{auth_mode.rs} ./crates/jcode-provider-cursor-runtime/src/agent_transport/{endpoint.rs}
