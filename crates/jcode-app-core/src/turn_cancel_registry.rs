@@ -32,6 +32,7 @@
 // ├── crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
 // ├── crates/jcode-app-core/src/server/idle_hibernation.rs
 // ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_snapshots.rs

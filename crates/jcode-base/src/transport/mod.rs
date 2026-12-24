@@ -23,6 +23,7 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/provisional_session.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/sdk_callbacks.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery_replays.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/socket_turns.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
 // ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
