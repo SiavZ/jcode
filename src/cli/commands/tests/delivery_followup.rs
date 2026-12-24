@@ -73,6 +73,26 @@ fn run_auto_poke_default_skips_quality_reviews_but_keeps_unfinished_work() {
 }
 
 #[tokio::test]
+async fn follow_up_stops_with_a_notice_when_todos_or_goals_are_unreadable() {
+    use crate::todo::store::{TodoFile, todo_file_path};
+    let _guard = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let session_id = "session_unreadable_todos";
+    for file in [TodoFile::Todos, TodoFile::Goals] {
+        let path = todo_file_path(home.path(), session_id, file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "not json").unwrap();
+        let mut state = RunFollowUps::default();
+        let action = state.after_turn(session_id, None).await.unwrap();
+        let (next, _, event) = follow_up_output(action, session_id, &state);
+        assert!(next.is_none());
+        assert_eq!(event["reason"], "unreadable_todos");
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[tokio::test]
 async fn follow_up_stop_reports_session_and_reason() {
     let _guard = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();

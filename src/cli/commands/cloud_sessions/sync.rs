@@ -14,8 +14,6 @@
 // └── src/cli/commands/cloud_sessions/jade_helper.rs
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-#[cfg(unix)]
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, Stdio};
 
@@ -107,26 +105,7 @@ pub(in crate::cli::commands) fn save_cloud_sessions_sync_state(
     state: &CloudSessionsSyncState,
 ) -> Result<PathBuf> {
     let path = cloud_sessions_sync_state_path()?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let content = serde_json::to_vec_pretty(state)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .mode(0o600)
-            .open(&path)?;
-        file.write_all(&content)?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(&path, &content)?;
-    }
+    crate::storage::write_json_secret(&path, state)?;
     Ok(path)
 }
 
@@ -293,11 +272,14 @@ pub(in crate::cli::commands) fn run_cloud_sessions_sync(
 
     if !request.all {
         let since_days = request.since_days.unwrap_or(7);
+        let max_age_secs = i64::try_from(since_days)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(86_400);
         let cutoff = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|dur| dur.as_secs() as i64)
             .unwrap_or(0)
-            - (since_days as i64) * 86_400;
+            .saturating_sub(max_age_secs);
         candidates.retain(|candidate| candidate.modified_unix.map(|m| m >= cutoff).unwrap_or(true));
     }
 
@@ -376,6 +358,8 @@ pub(in crate::cli::commands) fn run_cloud_sessions_sync(
                         uploaded_at: chrono::Utc::now().to_rfc3339(),
                     },
                 );
+                // An interrupted run must not upload this session again.
+                save_cloud_sessions_sync_state(&state)?;
                 state_dirty = true;
                 report.entries.push(CloudSessionsSyncEntry {
                     session_id: candidate.session_id,

@@ -58,6 +58,28 @@ fn optional_configuration_env_rejects_invalid_unicode() {
     assert_eq!(invalid, None);
 }
 
+#[tokio::test]
+async fn login_default_is_refused_before_the_login_runs() {
+    let sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let args = crate::cli::args::parse_args([
+        "jcode",
+        "login",
+        "openrouter",
+        "--default",
+        "--api-key",
+        "sk-or-test",
+        "--no-validate",
+    ])
+    .unwrap();
+
+    let error = login_command::run_login_command(args.command.unwrap(), args.provider, None)
+        .await
+        .expect_err("--default does not apply to OpenRouter");
+
+    assert!(error.to_string().contains("--default applies"), "{error}");
+    assert!(!sandbox.env_file_path("openrouter.env").exists());
+}
+
 #[test]
 fn only_file_controlled_debug_clients_need_parent_lifetime_binding() {
     let _lock = crate::storage::lock_test_env();

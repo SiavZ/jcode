@@ -112,6 +112,25 @@ fn provider_add_writes_named_profile_env_file_and_default() {
 }
 
 #[test]
+fn refused_provider_add_keeps_the_stored_key() {
+    let _lock = crate::storage::lock_test_env();
+    let temp = tempfile::TempDir::new().expect("temp dir");
+    let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
+    let _key = EnvVarGuard::remove("JCODE_PROVIDER_MY_API_API_KEY");
+    configure_provider_profile(base_options()).expect("configure provider");
+
+    let mut again = base_options();
+    again.api_key = Some("replacement-key".to_string());
+    let error = configure_provider_profile(again).expect_err("duplicate must be refused");
+    assert!(error.to_string().contains("already exists"));
+
+    let env_file = temp.path().join("config/jcode/provider-my-api.env");
+    let env_content = std::fs::read_to_string(env_file).expect("env file");
+    assert!(env_content.contains("JCODE_PROVIDER_MY_API_API_KEY=secret-test-key"));
+    assert!(!env_content.contains("replacement-key"));
+}
+
+#[test]
 fn provider_add_rejects_remote_without_api_key_source() {
     let _lock = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().expect("temp dir");
@@ -143,6 +162,45 @@ fn provider_add_allows_localhost_without_api_key() {
     let config = std::fs::read_to_string(temp.path().join("config.toml")).expect("config");
     assert!(config.contains("auth = \"none\""));
     assert!(config.contains("requires_api_key = false"));
+}
+
+#[test]
+fn provider_add_overwrite_handles_commented_headers_and_subtables() {
+    let _lock = crate::storage::lock_test_env();
+    let temp = tempfile::TempDir::new().expect("temp dir");
+    let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
+    let _key = EnvVarGuard::remove("JCODE_PROVIDER_MY_API_API_KEY");
+    let config_path = temp.path().join("config.toml");
+    std::fs::write(
+        &config_path,
+        r#"[provider] # main
+default_model = "old-model"
+
+[providers.my-api] # old
+type = "openai-compatible"
+base_url = "https://old.example.com/v1"
+
+[providers.my-api.headers]
+X-Old = "1"
+
+[features] # keep
+auto_poke = false
+"#,
+    )
+    .expect("write config");
+
+    let mut options = base_options();
+    options.overwrite = true;
+    configure_provider_profile(options).expect("overwrite provider");
+
+    let config = std::fs::read_to_string(&config_path).expect("read config");
+    let parsed: Config = toml::from_str(&config).expect("valid config");
+    assert_eq!(parsed.provider.default_provider.as_deref(), Some("my-api"));
+    assert_eq!(parsed.provider.default_model.as_deref(), Some("model-a"));
+    let profile = parsed.providers.get("my-api").expect("profile");
+    assert_eq!(profile.base_url, "https://llm.example.com/v1");
+    assert!(profile.headers.is_empty(), "old headers must not survive");
+    assert!(!parsed.features.auto_poke, "[features] must survive");
 }
 
 #[test]

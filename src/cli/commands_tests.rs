@@ -153,6 +153,21 @@ mod session_routing;
 mod run_output_modes;
 
 #[test]
+fn pair_list_accepts_a_non_ascii_apns_token() {
+    let _guard = crate::storage::lock_test_env();
+    let _saved = SavedEnv::capture(&["JCODE_HOME"]);
+    let temp = tempfile::tempdir().unwrap();
+    crate::env::set_var("JCODE_HOME", temp.path());
+    // Byte 16 falls inside the two-byte character.
+    let token = format!("{}é", "a".repeat(15));
+    let mut registry = crate::gateway::DeviceRegistry::default();
+    registry.pair_device("id".into(), "phone".into(), Some(token));
+    registry.save().unwrap();
+
+    run_pair_command(true, None).unwrap();
+}
+
+#[test]
 fn run_explains_failover_offer_without_resending() {
     let prompt = crate::provider::ProviderFailoverPrompt {
         from_provider: "prof-a:glm-5.3".to_string(),

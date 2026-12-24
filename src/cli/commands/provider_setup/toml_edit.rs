@@ -61,7 +61,9 @@ pub(super) fn append_profile_section(
 
 pub(super) fn upsert_provider_defaults(content: String, profile: &str, model: &str) -> String {
     let mut lines = split_lines_lossy(&content);
-    let provider_idx = lines.iter().position(|line| line.trim() == "[provider]");
+    let provider_idx = lines
+        .iter()
+        .position(|line| toml_header_path(line).is_some_and(|path| path == ["provider"]));
 
     let Some(idx) = provider_idx else {
         let mut prefix = String::from("[provider]\n");
@@ -77,7 +79,7 @@ pub(super) fn upsert_provider_defaults(content: String, profile: &str, model: &s
         .iter()
         .enumerate()
         .skip(idx + 1)
-        .find(|(_, line)| is_toml_header(line))
+        .find(|(_, line)| toml_header_path(line).is_some())
         .map(|(line_idx, _)| line_idx)
         .unwrap_or(lines.len());
 
@@ -92,7 +94,7 @@ pub(super) fn upsert_provider_defaults(content: String, profile: &str, model: &s
         .iter()
         .enumerate()
         .skip(idx + 1)
-        .find(|(_, line)| is_toml_header(line))
+        .find(|(_, line)| toml_header_path(line).is_some())
         .map(|(line_idx, _)| line_idx)
         .unwrap_or(lines.len());
     upsert_key_in_range(
@@ -122,8 +124,8 @@ pub(super) fn remove_named_provider_sections(content: &str, name: &str) -> Strin
     let mut skip = false;
 
     for line in lines {
-        if is_toml_header(&line) {
-            skip = is_named_provider_header(&line, name);
+        if let Some(path) = toml_header_path(&line) {
+            skip = matches!(path.as_slice(), [table, profile, ..] if table == "providers" && profile == name);
         }
         if !skip {
             kept.push(line);
@@ -133,30 +135,27 @@ pub(super) fn remove_named_provider_sections(content: &str, name: &str) -> Strin
     join_lines(kept)
 }
 
-fn is_named_provider_header(line: &str, name: &str) -> bool {
-    let trimmed = line.trim();
-    let inner = if trimmed.starts_with("[[") && trimmed.ends_with("]]") {
-        &trimmed[2..trimmed.len() - 2]
-    } else if trimmed.starts_with('[') && trimmed.ends_with(']') {
-        &trimmed[1..trimmed.len() - 1]
-    } else {
-        return false;
-    };
-    let inner = inner.trim();
-    let plain = format!("providers.{name}");
-    let double_quoted = format!("providers.{}", toml_quote(name));
-    let single_quoted = format!("providers.'{name}'");
-    inner == plain
-        || inner == format!("{plain}.models")
-        || inner == double_quoted
-        || inner == format!("{double_quoted}.models")
-        || inner == single_quoted
-        || inner == format!("{single_quoted}.models")
-}
-
-fn is_toml_header(line: &str) -> bool {
-    let trimmed = line.trim();
-    trimmed.starts_with('[') && trimmed.ends_with(']')
+/// Key path of a table header line, or None for any other line.
+// shortcut: a lone `["a"]` line inside a multi-line array still reads as a header, use a TOML editor if that is ever hit.
+fn toml_header_path(line: &str) -> Option<Vec<String>> {
+    if !line.trim_start().starts_with('[') {
+        return None;
+    }
+    let mut value = toml::Value::Table(toml::from_str(line).ok()?);
+    let mut path = Vec::new();
+    loop {
+        value = match value {
+            toml::Value::Array(mut tables) => tables.pop()?,
+            toml::Value::Table(table) => match table.into_iter().next() {
+                Some((key, nested)) => {
+                    path.push(key);
+                    nested
+                }
+                None => return Some(path),
+            },
+            _ => return None,
+        };
+    }
 }
 
 fn line_has_toml_key(line: &str, key: &str) -> bool {

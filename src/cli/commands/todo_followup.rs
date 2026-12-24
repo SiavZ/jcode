@@ -103,6 +103,16 @@ impl RunFollowUps {
         use serde_json::json;
 
         self.turns += 1;
+        // The loaders below turn an unreadable file into "no todos", which would end the run as finished.
+        if let Err(error) = crate::todo::ensure_readable(session_id) {
+            return Some(Stopped {
+                reason: "unreadable_todos",
+                notice: format!(
+                    "Cannot read this run's todos, so unfinished work may remain: {error:#}"
+                ),
+                details: json!({}),
+            });
+        }
         let limit = max_turns.filter(|&max| self.turns >= max);
         let todos = run_todos(session_id);
         let unfinished = todos.iter().filter(|todo| is_incomplete_todo(todo)).count();

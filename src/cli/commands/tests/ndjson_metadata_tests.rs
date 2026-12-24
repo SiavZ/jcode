@@ -101,6 +101,16 @@ fn server_reload_report_preserves_json_fields_and_exit_status_contract() {
 }
 
 #[tokio::test]
+async fn server_stop_without_force_fails() {
+    for emit_json in [false, true] {
+        let error = run_server_stop_command(false, emit_json)
+            .await
+            .expect_err("a refused stop must not look like success");
+        assert!(error.to_string().contains("--force"));
+    }
+}
+
+#[tokio::test]
 async fn server_reload_without_listener_is_a_successful_json_noop() {
     let _env_lock = crate::storage::lock_test_env();
     let _saved = SavedEnv::capture(&["JCODE_HOME", "JCODE_SOCKET"]);

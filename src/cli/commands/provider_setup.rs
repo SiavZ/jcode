@@ -164,13 +164,6 @@ pub(crate) fn configure_provider_profile(
         );
     }
 
-    if let (Some(key), Some(env_key), Some(file_name)) = (
-        api_key.as_deref(),
-        api_key_env.as_deref(),
-        env_file.as_deref(),
-    ) {
-        save_named_api_key(file_name, env_key, key)?;
-    }
     let api_key_stored = api_key.is_some() && env_file.is_some();
 
     let profile = NamedProviderConfig {
@@ -255,6 +248,14 @@ pub(crate) fn configure_provider_profile(
 
     if let Some(parent) = config_path.parent() {
         std::fs::create_dir_all(parent)?;
+    }
+    // Only after every check: a refused add must not replace the stored key.
+    if let (Some(key), Some(env_key), Some(file_name)) = (
+        api_key.as_deref(),
+        api_key_env.as_deref(),
+        env_file.as_deref(),
+    ) {
+        save_named_api_key(file_name, env_key, key)?;
     }
     std::fs::write(&config_path, updated)?;
 

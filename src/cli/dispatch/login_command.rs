@@ -77,7 +77,15 @@ pub(super) async fn run_login_command(
         provider_init::ProviderChoice::Openai => Some("openai"),
         _ => None,
     };
-    let before = default_family.map(login_account_labels);
+    // Checked before the login: afterwards the credentials are already saved.
+    let default_before = if make_default {
+        let Some(family) = default_family else {
+            anyhow::bail!("--default applies to Claude and OpenAI logins only.");
+        };
+        Some((family, login_account_labels(family)?))
+    } else {
+        None
+    };
     let mut options = login::LoginOptions {
         copilot_enterprise_url: enterprise_url,
         no_browser,
@@ -101,41 +109,31 @@ pub(super) async fn run_login_command(
     };
     google.apply(&mut options)?;
     login::run_login(&login_choice, account.as_deref(), options).await?;
-    if make_default {
-        make_login_default(default_family, before, account.as_deref())?;
+    if let Some((family, before)) = default_before {
+        make_login_default(family, &before, account.as_deref())?;
     }
     Ok(())
 }
 
 /// Stored account labels for a provider family, used to find the label a
 /// login just created.
-fn login_account_labels(family: &str) -> Vec<String> {
-    match family {
-        "claude" => crate::auth::claude::list_accounts()
-            .unwrap_or_default()
+fn login_account_labels(family: &str) -> Result<Vec<String>> {
+    Ok(match family {
+        "claude" => crate::auth::claude::list_accounts()?
             .into_iter()
             .map(|a| a.label)
             .collect(),
-        _ => crate::auth::codex::list_accounts()
-            .unwrap_or_default()
+        _ => crate::auth::codex::list_accounts()?
             .into_iter()
             .map(|a| a.label)
             .collect(),
-    }
+    })
 }
 
 /// `jcode login --default`: make the account just logged in the default for
 /// new windows. Existing pinned windows keep their account.
-fn make_login_default(
-    family: Option<&str>,
-    before: Option<Vec<String>>,
-    requested: Option<&str>,
-) -> Result<()> {
-    let Some(family) = family else {
-        anyhow::bail!("--default applies to Claude and OpenAI logins only.");
-    };
-    let after = login_account_labels(family);
-    let before = before.unwrap_or_default();
+fn make_login_default(family: &str, before: &[String], requested: Option<&str>) -> Result<()> {
+    let after = login_account_labels(family)?;
     let label = after
         .iter()
         .find(|label| !before.contains(label))
