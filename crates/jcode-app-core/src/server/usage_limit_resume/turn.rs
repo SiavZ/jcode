@@ -44,7 +44,8 @@ pub(in crate::server) async fn resume_turn_after_usage_limit_with_publication(
     turn_lease: Option<&crate::agent::TurnLease>,
 ) -> ResumeOutcome {
     let generation = uuid::Uuid::new_v4().to_string();
-    let resume = resume_turn_after_usage_limit_inner(
+    // On the heap: the wait and the retry are too large for a worker's stack.
+    let resume = Box::pin(resume_turn_after_usage_limit_inner(
         agent,
         held,
         session_id,
@@ -57,7 +58,7 @@ pub(in crate::server) async fn resume_turn_after_usage_limit_with_publication(
         None,
         generation.clone(),
         turn_lease,
-    );
+    ));
     let outcome = match publication {
         Some(publication) => tokio::select! {
             biased;
@@ -85,7 +86,8 @@ pub(in crate::server) async fn restore_turn_after_provider_wait(
     let session_id = state.session_id.clone();
     let generation = state.generation.clone();
     let reminder = state.system_reminder.clone();
-    let resume = resume_turn_after_usage_limit_inner(
+    // On the heap: the wait and the retry are too large for a worker's stack.
+    let resume = Box::pin(resume_turn_after_usage_limit_inner(
         agent,
         held,
         &session_id,
@@ -98,7 +100,7 @@ pub(in crate::server) async fn restore_turn_after_provider_wait(
         Some(state),
         generation.clone(),
         turn_lease,
-    );
+    ));
     let outcome = match publication {
         Some(publication) => tokio::select! {
             biased;

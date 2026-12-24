@@ -466,7 +466,7 @@ pub(super) use execution::{
     process_reserved_locked_message_with_server_failover,
     process_reserved_message_with_server_failover,
 };
-pub(super) use retry::retry_turn_with_server_failover;
+pub(super) use retry::{retry_turn_with_server_failover, wait_until_follow_up_can_move};
 
 #[cfg(test)]
 mod retry_tests;

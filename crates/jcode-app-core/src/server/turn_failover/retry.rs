@@ -20,6 +20,30 @@
 // └── crates/jcode-app-core/src/server/turn_failover_helpers_01.rs
 use super::*;
 
+/// Resolves when a Claude Code follow-up, parked with `error` because the spent
+/// account's process still ran background work, can go on elsewhere: that work
+/// ended and another account has room. Never resolves for any other turn.
+pub(in crate::server) async fn wait_until_follow_up_can_move(
+    agent: &Arc<Mutex<Agent>>,
+    error: &anyhow::Error,
+) {
+    let stays = {
+        let agent = agent.lock().await;
+        agent.pending_input_has_wake() && agent.on_claude_code() && agent.provider_work_runs().await
+    };
+    let message = crate::util::format_error_chain(error);
+    while stays {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let agent = agent.lock().await;
+        if !agent.provider_work_runs().await
+            && pick_failover_target(&agent, &message, &mut HashSet::new()).is_some()
+        {
+            return;
+        }
+    }
+    std::future::pending().await
+}
+
 /// Given the result of a turn attempt, switch to the next pool-approved
 /// account and re-run the same turn while it keeps failing with a
 /// usage/rate-limit error.

@@ -17,7 +17,7 @@
 // ├── external: futures [runtime]
 // ├── external: std [runtime]
 // └── external: tokio [runtime]
-use super::super::update_member_status;
+use super::super::{turn_failover, update_member_status};
 use super::*;
 use chrono::{DateTime, Utc};
 use futures::FutureExt;
@@ -289,10 +289,16 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         // Let the user use the session while this turn waits.
         drop(held.take());
 
+        let ran_tools =
+            ran.is_none_or(|(lease, ran)| ran || lease.ran_tools.load(Ordering::Relaxed));
+        let wait = async {
+            tokio::select! {
+                ready = ticket.wait_with_usage_checks(plan.delay, account, wait_started, margin) => ready,
+                _ = turn_failover::wait_until_follow_up_can_move(&agent, &error), if !ran_tools => true,
+            }
+        };
         if ticket
-            .run_if_current(crate::runtime_activity::wait_without_activity(
-                ticket.wait_with_usage_checks(plan.delay, account, wait_started, margin),
-            ))
+            .run_if_current(crate::runtime_activity::wait_without_activity(wait))
             .await
             != Some(true)
         {
@@ -403,13 +409,30 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         let turn = async {
             match turn_lease {
                 Some(lease) => {
-                    guard
+                    let result = guard
                         .resume_reserved_turn_streaming_mpsc(
                             lease,
                             system_reminder.clone(),
                             event_tx.clone(),
                         )
-                        .await
+                        .await;
+                    // The spent account is asked once more, so nothing its
+                    // process began since is cut off; only a second refusal
+                    // moves the follow-up.
+                    if ran_tools
+                        || lease.ran_tools.load(Ordering::Relaxed)
+                        || !guard.pending_input_has_wake()
+                    {
+                        return result;
+                    }
+                    Box::pin(turn_failover::retry_turn_with_server_failover(
+                        &mut guard,
+                        lease,
+                        result,
+                        system_reminder.clone(),
+                        event_tx.clone(),
+                    ))
+                    .await
                 }
                 None => {
                     guard
