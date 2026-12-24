@@ -170,6 +170,14 @@ fn b8d4_1c_mark_survives_later_clean_requests() {
     }
 }
 
+/// ChatGPT web names sandbox work only in the failure that follows it.
+#[test]
+fn failure_that_names_earlier_work_is_not_resent_after_restart() {
+    let failure = "inference already performed work: ChatGPT web rejected the request: HTTP 503 Service Unavailable";
+    let seen = after_restart("openai", (false, false), vec![(vec![], failure)]);
+    assert_eq!(seen, (1, vec![NOT_CONTINUED.to_string()]));
+}
+
 /// The same events from a provider whose tools Jcode runs: no work was done.
 #[test]
 fn b8d5_status_of_a_plain_provider_is_resent() {

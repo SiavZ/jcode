@@ -86,17 +86,26 @@ impl ChatGptWebState {
 
             let mut prompt = prompt;
             let mut corrected = false;
+            let sandbox_ran = AtomicBool::new(false);
             let mut refusal_corrected = false;
             // With `bash` on offer, a ChatGPT sandbox shell call is run on
             // this computer instead, so the turn can stop at that call.
             let redirect = advertised_tools.iter().any(|tool| tool == "bash");
             loop {
                 let mut answer = match self
-                    .run_turn(&prompt, &model, effort.as_deref(), redirect, &tx)
+                    .run_turn(
+                        &prompt,
+                        &model,
+                        effort.as_deref(),
+                        redirect,
+                        &sandbox_ran,
+                        &tx,
+                    )
                     .await
                 {
                     Ok(answer) => answer,
                     Err(err) => {
+                        let err = sandbox::sandbox_failure(err, &sandbox_ran);
                         send_best_effort(&tx, Err(err)).await;
                         return;
                     }
@@ -184,6 +193,7 @@ impl ChatGptWebState {
         model: &str,
         effort: Option<&str>,
         redirect_sandbox: bool,
+        sandbox_ran: &AtomicBool,
         tx: &mpsc::Sender<Result<StreamEvent>>,
     ) -> Result<WebAnswer> {
         if !crate::is_chatgpt_web_model(model) {
@@ -214,6 +224,7 @@ impl ChatGptWebState {
         let browser = Tab {
             instance: &instance,
             page: &page,
+            sandbox_ran,
         };
         let mut original = None;
         let mut submission_started = false;

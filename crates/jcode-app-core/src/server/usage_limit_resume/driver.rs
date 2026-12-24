@@ -140,6 +140,13 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
     }
     loop {
         let wait_started = Utc::now().timestamp_millis();
+        // Work the provider reports only with its failure.
+        if let Some(lease) = turn_lease
+            && jcode_provider_core::recovery::turn_stop(&crate::util::format_error_chain(&error))
+                == Some(jcode_provider_core::recovery::TurnStop::CommittedWork)
+        {
+            lease.ran_tools.store(true, Ordering::Relaxed);
+        }
         let decision = if let Some(state) = restored.take() {
             restored_decision(&state, Utc::now())
         } else if held
