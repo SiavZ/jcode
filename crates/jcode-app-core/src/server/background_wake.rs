@@ -79,6 +79,13 @@ pub(in crate::server) async fn dispatch_swarm_await_completion(
         return;
     }
 
+    let swarm = LiveTurnSwarmContext::new(
+        swarm_members,
+        swarms_by_id,
+        event_history,
+        event_counter,
+        swarm_event_tx,
+    );
     if !run_live_turn_if_idle(
         &event.session_id,
         &event.notification,
@@ -87,22 +94,16 @@ pub(in crate::server) async fn dispatch_swarm_await_completion(
                 .to_string(),
         ),
         sessions,
-        LiveTurnSwarmContext::new(
-            swarm_members,
-            swarms_by_id,
-            event_history,
-            event_counter,
-            swarm_event_tx,
-        ),
+        swarm.clone(),
     )
     .await
-        && !queue_soft_interrupt_for_session(
+        && !queue_wake(
             &event.session_id,
             event.notification.clone(),
-            false,
             SoftInterruptSource::BackgroundTask,
-            soft_interrupt_queues,
             sessions,
+            soft_interrupt_queues,
+            swarm,
         )
         .await
     {
@@ -152,15 +153,15 @@ pub(in crate::server) async fn dispatch_swarm_worker_report(
         &event.notification,
         Some("A worker has reported back. Integrate its result and check the remaining todo plan. Reassign available workers to actionable work, or explicitly stop them if no work remains. Do not end coordination with an unfinished actionable plan just because this worker finished its chunk. Respect user cancellation and genuine external blockers.".to_string()),
         sessions,
-        swarm,
+        swarm.clone(),
     ).await {
-        let queued = queue_soft_interrupt_for_session(
+        let queued = queue_wake(
             &event.session_id,
             format!("{}\n\nIntegrate results. Continue actionable work or stop idle workers.", event.notification),
-            false,
-            SoftInterruptSource::System,
-            soft_interrupt_queues,
+            SoftInterruptSource::PeerMessage,
             sessions,
+            soft_interrupt_queues,
+            swarm,
         ).await;
         if !queued {
             crate::logging::warn("Could not queue worker report for coordinator session");

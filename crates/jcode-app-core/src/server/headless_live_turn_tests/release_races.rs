@@ -111,6 +111,8 @@ fn finished_task(session_id: &str, task_id: &str) -> crate::bus::BackgroundTaskC
 enum Wake {
     FinishedTask,
     ScheduledTask,
+    SwarmAwait,
+    WorkerReport,
 }
 
 /// `wake` arrives while something that runs no turn, such as an attach, holds
@@ -145,6 +147,32 @@ async fn runs_once_the_holder_lets_go(wake: Wake) {
             };
             crate::server::client_actions::handle_notify_session(1, id, "wake".into(), ctx).await;
         }
+        Wake::SwarmAwait => {
+            let event = crate::bus::SwarmAwaitCompleted {
+                session_id: id,
+                completed: true,
+                summary: "done".into(),
+                notification: "all members are done".into(),
+                notify: true,
+                wake: true,
+            };
+            crate::server::background_tasks::dispatch_swarm_await_completion(
+                &event, &sessions, &queues, &members, &swarms, &history, &counter, &swarm_tx,
+            )
+            .await;
+        }
+        Wake::WorkerReport => {
+            let event = crate::bus::SwarmWorkerReported {
+                session_id: id,
+                worker_session_id: "worker".into(),
+                notification: "parser tests pass".into(),
+            };
+            let swarm = LiveTurnSwarmContext::new(&members, &swarms, &history, &counter, &swarm_tx);
+            crate::server::background_tasks::dispatch_swarm_worker_report(
+                &event, &sessions, &queues, swarm,
+            )
+            .await;
+        }
     }
     assert_eq!(queue.lock().unwrap().len(), 1);
     drop(holder);
@@ -165,6 +193,16 @@ async fn finished_task_runs_once_a_brief_holder_lets_go() {
 #[tokio::test]
 async fn scheduled_task_runs_once_a_brief_holder_lets_go() {
     runs_once_the_holder_lets_go(Wake::ScheduledTask).await;
+}
+
+#[tokio::test]
+async fn swarm_await_runs_once_a_brief_holder_lets_go() {
+    runs_once_the_holder_lets_go(Wake::SwarmAwait).await;
+}
+
+#[tokio::test]
+async fn worker_report_runs_once_a_brief_holder_lets_go() {
+    runs_once_the_holder_lets_go(Wake::WorkerReport).await;
 }
 
 /// A runner that finds a finishing turn still holding its lease keeps the
