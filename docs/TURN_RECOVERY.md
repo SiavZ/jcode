@@ -29,13 +29,20 @@ its `tests/fake_claude.py`.
 
 ## Wakes that find the session busy
 
-A wake is a scheduled task, an applet press, a finished background task, a
-swarm await result, a worker report or a message from another agent. Code:
-`crates/jcode-app-core/src/server/background_wake.rs`.
+A wake is a scheduled task, an applet press, a finished or stalled background
+task, a swarm await result, a worker report, a message from another agent, a
+coordinator's wake, task assignment or lane edit, a plan proposal or its
+rejection. Code: `crates/jcode-app-core/src/server/background_wake.rs`.
 
 - A wake that finds the session briefly held, for example by a client that is
   attaching, runs when the holder lets go. It does not wait for the next prompt.
 - A wake that finds a turn running joins that turn, or runs after it.
+- A wake that had to wait looks the same in the chat as one that ran at once.
+- A message from the phone or the relay follows the same rules. If the running
+  turn ends without reading it, it gets a turn of its own. A message an ambient
+  cycle did not read is kept for the next cycle.
+- Plan updates, approvals, file-change notices and messages sent as an
+  interrupt start no turn. The session reads them in its next turn.
 - A short attach does not lock the session. A client that leaves at once does
   not keep the next one out.
 
@@ -88,8 +95,14 @@ Code: `src/cli/acp/`.
   an effort change that switches the model drops it too. Old model reports that
   arrive after a change are ignored.
 - When a Claude Code account hits its usage limit before the turn used any tool,
-  another account may take the turn. Once a tool has started, even without a
-  result, the turn stays where it is.
+  another account may take the turn, also when the request itself is refused.
+  Once a tool has started, even without a result, the turn stays where it is.
+- The terminal follows the same rule for the turns it runs itself, for every
+  subscription with another account ready. It waits for the reset only when no
+  account is ready. It then runs the turn before anything queued behind it, and
+  not at all if another turn has answered in the meantime.
+- A turn that the terminal sent to the daemon and that already showed output
+  goes on from its last saved step after a limit. The prompt is not sent again.
 - A Claude Code subagent with no model named runs on the session's model. A
   model the Claude Code instance sets for its own subagents still wins.
 - In T3 Code sessions, native Claude Code agents run in the foreground. The
@@ -112,9 +125,6 @@ Code: `src/cli/acp/`.
 - A queued wake is kept only in memory. A hard kill of the daemon loses it.
 - A wake can start 25 seconds late when the client that approves tools has just
   left, because the daemon still waits for its answer.
-- A warning about a stalled background task, a lane edit and an explicit swarm
-  wake are still only queued. If the session was briefly held, they wait for
-  its next turn.
 - A headless worker's reload continuation is acknowledged when its turn is
   scheduled, not when the reminder is saved. If the daemon stops a second time
   in between, the continuation is lost. This ordering is older than this work
