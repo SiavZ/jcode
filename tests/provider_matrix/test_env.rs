@@ -28,6 +28,9 @@ fn tracked_env_vars() -> Vec<String> {
     let mut keys: HashSet<String> = [
         muse::EXPERIMENTAL_ENV_VAR,
         "JCODE_HOME",
+        // A jcode session exports these to its shell, and they pin the provider.
+        "JCODE_ACTIVE_PROVIDER",
+        "JCODE_INITIAL_PROVIDER_EXPLICIT",
         "XDG_CONFIG_HOME",
         "JCODE_OPENROUTER_API_BASE",
         "JCODE_OPENROUTER_API_KEY_NAME",

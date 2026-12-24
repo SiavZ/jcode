@@ -47,8 +47,6 @@ pub(crate) use flicker::{
     recent_flicker_ui_notice, record_flicker_frame_sample,
 };
 pub(crate) use perf_stats::FramePerfStats;
-#[cfg(test)]
-pub(crate) use perf_stats::body_last_path_for_tests;
 use perf_stats::duration_ms;
 pub(super) use perf_stats::{
     ChatLayoutMetrics, FullPrepPhaseMetrics, ViewportMetrics, frame_perf_stats_snapshot,
@@ -59,6 +57,8 @@ pub(super) use perf_stats::{
     note_prep_prepare_at, note_prep_restage, note_viewport_metrics, reset_frame_perf_stats,
     viewport_stability_hash,
 };
+#[cfg(test)]
+pub(crate) use perf_stats::{body_last_path_for_tests, prepare_at_calls_for_tests};
 pub(crate) use resources::FrameResourceAttribution;
 pub(super) use resources::begin_frame_resource_sample;
 use resources::frame_resource_attribution;

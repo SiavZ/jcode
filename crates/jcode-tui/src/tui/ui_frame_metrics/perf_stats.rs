@@ -103,6 +103,8 @@ fn with_frame_perf_stats_mut(f: impl FnOnce(&mut FramePerfStats)) {
 
 pub(in crate::tui::ui) fn reset_frame_perf_stats() {
     with_frame_perf_stats_mut(|stats| *stats = FramePerfStats::default());
+    #[cfg(test)]
+    TEST_PREPARE_AT_CALLS.set(0);
 }
 
 pub(in crate::tui::ui) fn frame_perf_stats_snapshot() -> FramePerfStats {
@@ -133,6 +135,8 @@ pub(in crate::tui::ui) fn note_prep_prepare_at(elapsed: Duration) {
         stats.prep_prepare_at_ms += duration_ms(elapsed);
         stats.prep_prepare_at_calls += 1;
     });
+    #[cfg(test)]
+    TEST_PREPARE_AT_CALLS.set(TEST_PREPARE_AT_CALLS.get() + 1);
 }
 
 pub(in crate::tui::ui) fn note_prep_overflow(elapsed: Duration) {
@@ -371,6 +375,17 @@ thread_local! {
     // tests drawing on other threads into the process-global stats.
     static TEST_BODY_LAST: std::cell::RefCell<(String, Option<usize>)> =
         const { std::cell::RefCell::new((String::new(), None)) };
+}
+
+#[cfg(test)]
+thread_local! {
+    // Per-thread count of prepare calls in the last frame, for the same reason.
+    static TEST_PREPARE_AT_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn prepare_at_calls_for_tests() -> usize {
+    TEST_PREPARE_AT_CALLS.get()
 }
 
 #[cfg(test)]

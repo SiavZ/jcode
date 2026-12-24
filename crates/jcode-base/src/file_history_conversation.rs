@@ -178,10 +178,9 @@ fn observed_state(path: &Path) -> Result<FileState> {
         })
     };
     #[cfg(windows)]
-    let metadata_state =
-        super::read_security_descriptor(path).map(|descriptor| super::FileMetadata {
-            security_descriptor: descriptor,
-        });
+    let metadata_state = Some(super::FileMetadata {
+        security_descriptor: super::read_security_descriptor(path)?,
+    });
     #[cfg(not(any(unix, windows)))]
     let metadata_state = None;
     Ok(FileState {

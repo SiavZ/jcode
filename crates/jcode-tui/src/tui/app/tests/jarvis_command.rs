@@ -26,7 +26,11 @@ fn isolated(player_available: bool, check: impl AsyncFnOnce(&mut Client)) {
                 "#!/bin/sh\n[ \"$1\" = --version ] && exit 0\n: > \"$HOME/playback\"\nexit 1\n",
             )
             .unwrap();
-            std::fs::set_permissions(player, std::fs::Permissions::from_mode(0o700)).unwrap();
+            std::fs::set_permissions(&player, std::fs::Permissions::from_mode(0o700)).unwrap();
+            // macOS vets a new executable on its first run, which under load outlasts
+            // the one-second probe in the child. Pay that cost here, with no deadline.
+            let warmed = jcode_env::command(&player).arg("--version").status();
+            assert!(warmed.unwrap().success());
         }
         let output = jcode_env::command(std::env::current_exe().unwrap())
             .args([
