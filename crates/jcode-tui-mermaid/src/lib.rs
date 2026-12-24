@@ -104,6 +104,12 @@
 // ├── crates/jcode-tui/src/tui/info_widget_render.rs
 // ├── crates/jcode-tui/src/tui/mermaid.rs
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/pane_layout.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane/debug_snapshot.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane/sizing.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/input_layout.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/diagrams/fitted_image.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/diagrams/pane_sizing.rs
 // └── crates/jcode-tui/src/tui/ui_tests/diagrams/part_02.rs
 #![deny(unsafe_code)]
 //! Mermaid diagram rendering for terminal display

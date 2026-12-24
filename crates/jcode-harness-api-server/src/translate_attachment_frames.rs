@@ -9,7 +9,7 @@
 // crates/jcode-harness-api-server/src/translate_attachment_frames.rs
 // ├── crates/jcode-harness-api-server/src/translate.rs
 // ├── crates/jcode-harness-api-server/src/translate/attachment.rs
-// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/events/admitted_event.rs
 // └── crates/jcode-harness-api-server/src/translate/history.rs
 
 use super::*;

@@ -1,13 +1,5 @@
 {
   "threshold_loc": 1200,
-  "tracked_files": {
-    "crates/jcode-tui/src/tui/ui_tools.rs": 1399,
-    "src/bin/memory_recall_bench.rs": 2660,
-    "src/bin/tui_bench.rs": 1761,
-    "src/cli/cloud_move.rs": 2635,
-    "src/cli/login.rs": 1276,
-    "src/cli/provider_init.rs": 1508,
-    "src/cli/ssh_transport.rs": 1231
-  },
+  "tracked_files": {},
   "version": 1
 }

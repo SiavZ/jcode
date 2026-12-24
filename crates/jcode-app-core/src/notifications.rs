@@ -26,7 +26,8 @@
 // ├── crates/jcode-app-core/src/notifications/desktop.rs
 // ├── crates/jcode-app-core/src/notifications/dispatch.rs
 // ├── crates/jcode-app-core/src/notifications_tests.rs
-// └── crates/jcode-tui/src/tui/app/turn_notify.rs
+// ├── crates/jcode-tui/src/tui/app/turn_notify.rs
+// └── src/cli/startup.rs
 //! Notification dispatcher for ambient mode.
 //!
 //! Sends notifications via:

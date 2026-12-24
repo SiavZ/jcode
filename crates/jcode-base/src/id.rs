@@ -69,7 +69,15 @@
 // ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
 // ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/part_01.rs
+// ├── crates/jcode-tui/src/tui/ui_header.rs
+// ├── crates/jcode-tui/src/tui/ui_header/persistent.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/swarm_notification.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages/agents.rs
 // ├── crates/jcode-voice/src/dictation/clients.rs
-// └── src/cli/commands/menubar.rs
+// ├── src/cli/acp/jcode_ext/steering.rs
+// ├── src/cli/commands/menubar.rs
+// ├── src/cli/terminal/session_crash.rs
+// ├── src/cli/tui_launch.rs
+// ├── src/cli/tui_launch/plain_client.rs
+// └── src/cli/tui_launch/replay_command.rs
 pub use jcode_core::id::*;

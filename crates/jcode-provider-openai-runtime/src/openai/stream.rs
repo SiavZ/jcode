@@ -6,7 +6,7 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai/stream.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http/events.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/parsing_tools.rs

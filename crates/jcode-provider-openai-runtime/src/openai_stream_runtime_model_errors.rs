@@ -14,6 +14,7 @@
 // crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http/events.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs

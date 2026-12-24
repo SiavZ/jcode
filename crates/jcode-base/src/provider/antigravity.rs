@@ -19,7 +19,9 @@
 // ├── crates/jcode-base/src/auth/lifecycle/selection.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/models_helpers_01.rs
-// └── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory/loading.rs
+// └── crates/jcode-tui/src/tui/ui_header/account_router_tests/quota_rows.rs
 
 //! Antigravity pure protocol types plus the credentialed catalog fetch
 //! (compatibility shim).

@@ -173,20 +173,6 @@
         {"target": "sdk/typescript/src/client.ts", "kind": "static", "usage": "test", "evidence": "ts_client_source reads the public JcodeClient class"}
       ]
     },
-    "crates/jcode-sdk/src/sdk_tests/turn_retry.rs": {
-      "owner": "phase01-command-kernel", "kind": "first-party", "role": "retry policy tests",
-      "build_identity": "jcode-sdk", "reusable": false,
-      "purpose": "Replay wire events and provider errors against retry deadlines and attempt limits.",
-      "invariants": "Cancellation and permanent failures disarm pending work. Structured retry hints ignore unrelated numeric fields.",
-      "public_api": [],
-      "tests": ["crates/jcode-sdk/src/sdk_tests/turn_retry.rs"], "registrations": ["turn_retry.rs mod tests"],
-      "outbound": [
-        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ApiEvent, ErrorCode and TurnStopReason fixtures"},
-        {"target": "crates/jcode-sdk/src/turn_retry.rs", "kind": "static", "usage": "test", "evidence": "RetryPolicy and TurnRetry event handling"},
-        {"target": "crates/jcode-sdk/src/turn_retry/failure.rs", "kind": "static", "usage": "test", "evidence": "classify_failure and FailureKind"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant and Duration for simulated timing"}
-      ]
-    },
     "crates/jcode-sdk/src/shared_ssh_tests.rs": {
       "owner": "phase01-command-kernel", "kind": "first-party", "role": "shared master lifecycle tests",
       "build_identity": "jcode-sdk", "reusable": false,
@@ -244,32 +230,6 @@
         {"target": "external: libc", "kind": "static", "usage": "test", "evidence": "SIGKILL on cleanup"},
         {"target": "external: std", "kind": "static", "usage": "test", "evidence": "process group handles, filesystem and deadline checks"},
         {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "temporary server and client files"}
-      ]
-    },
-    "crates/jcode-sdk/tests/client_behavior.rs": {
-      "owner": "phase01-command-kernel", "kind": "first-party", "role": "client protocol fixture",
-      "build_identity": "jcode-sdk", "reusable": false,
-      "purpose": "Run client correlation, filtering and late-reply regressions against a socket-pair harness.",
-      "invariants": "Every connection negotiates Hello before the supplied callback receives requests. Notifications remain distinct from replies.",
-      "public_api": [],
-      "tests": ["crates/jcode-sdk/tests/client_behavior.rs"], "registrations": ["Cargo integration test client_behavior on Unix"],
-      "outbound": [
-        {"target": "crates/jcode-sdk/tests/client_behavior/usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path client_behavior/usage.rs mod usage"},
-        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "read_frame, write_frame and typed wire fixtures"},
-        {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ConnectOptions, JcodeClient, Transport and SearchTextOptions"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/additional_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod additional_the_handshake_reports_the_server_and_its_capabilities via additional_tests.rs", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs", "kind": "declaration", "usage": "test", "evidence": "mod protocol_disconnect", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs", "kind": "declaration", "usage": "test", "evidence": "mod protocol_partial_disconnect", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/rewind_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod rewind_tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/runtime_and_files.rs", "kind": "declaration", "usage": "test", "evidence": "mod runtime_and_files", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/session_options.rs", "kind": "declaration", "usage": "test", "evidence": "mod session_options", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/soft_interrupt_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod soft_interrupt_tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/terminal_outcome.rs", "kind": "declaration", "usage": "test", "evidence": "mod terminal_outcome", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/tools.rs", "kind": "declaration", "usage": "test", "evidence": "mod tools", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/client_behavior/turns.rs", "kind": "declaration", "usage": "test", "evidence": "mod turns", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/tests/turn-parity.json", "kind": "include", "usage": "test", "evidence": "include_str! embeds cross-SDK session isolation fixtures"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "deserialize parity events for the other_session case"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "UnixStream pairs, mpsc and worker threads"}
       ]
     },
     "crates/jcode-sdk/tests/client_behavior/additional_tests.rs": {

@@ -21,7 +21,8 @@
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
 // ├── crates/jcode-tui/src/tui/app/cloud_environment/tests.rs
-// └── crates/jcode-tui/src/tui/app/commands_cloud_completion.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_completion.rs
+// └── src/cli/cloud_env.rs
 //! Explicit, metadata-only environment requirements and opaque resource transfer.
 //!
 //! Request/response types intentionally cannot contain secret bytes. Only the private

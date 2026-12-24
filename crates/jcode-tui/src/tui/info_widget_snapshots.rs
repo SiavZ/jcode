@@ -58,8 +58,10 @@
 // ├── crates/jcode-tui/src/tui/ui_input/overscroll_facts.rs
 // ├── crates/jcode-tui/src/tui/ui_input/overscroll_layout.rs
 // ├── crates/jcode-tui/src/tui/ui_input/overscroll_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker/notification_row.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/cloud_directories.rs
-// └── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
+// └── crates/jcode-tui/src/tui/ui_tests/swarm_buffer/status_line.rs
 use crate::ambient::AmbientStatus;
 
 /// Which provider the usage info is for

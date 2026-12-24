@@ -78,8 +78,11 @@
 // ├── crates/jcode-tui/src/tui/session_picker_tests/search_refresh.rs
 // ├── crates/jcode-tui/src/tui/session_picker_tests/visibility.rs
 // ├── crates/jcode-tui/src/tui/session_picker_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_header.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
-// └── crates/jcode-tui/src/tui/ui_tests/resume_parity.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/resume_parity.rs
+// ├── src/cli/tui_launch/cloud_resume.rs
+// └── src/cli/tui_launch/session_picker.rs
 #![deny(unsafe_code)]
 use chrono::{DateTime, Utc};
 use jcode_message_types::ToolCall;

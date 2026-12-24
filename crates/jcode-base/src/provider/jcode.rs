@@ -18,7 +18,8 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/jcode.rs
 // ├── crates/jcode-base/src/provider/mod.rs
-// └── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
+// ├── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
+// └── src/cli/provider_init/login_bootstrap.rs
 
 use super::{EventStream, ModelRoute, MultiProvider, NativeToolResultSender, Provider, copilot};
 use crate::message::{Message, ToolDefinition};

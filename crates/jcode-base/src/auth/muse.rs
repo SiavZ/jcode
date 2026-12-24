@@ -32,7 +32,10 @@
 // ├── crates/jcode-tui/src/tui/app/auth/completion.rs
 // ├── crates/jcode-tui/src/tui/app/auth/muse_stale_tests.rs
 // ├── crates/jcode-tui/src/tui/app/auth/muse_tests.rs
-// └── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── src/cli/login/scriptable/complete_device.rs
+// ├── src/cli/login/scriptable/start.rs
+// └── src/cli/login/tests/muse_login.rs
 //! Experimental native Muse subscription login (device flow + observed mint).
 //!
 //! This module is explicitly **experimental** and is not Meta-supported. It

@@ -66,6 +66,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter/slash_input.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/model_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/planning_commands.rs
@@ -79,7 +80,7 @@
 // ├── crates/jcode-tui/src/tui/app/swarm_navigation/actions.rs
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop.rs
-// ├── crates/jcode-tui/src/tui/app/tests/auto_poke_cycles.rs
+// ├── crates/jcode-tui/src/tui/app/tests/auto_poke_cycles/finished_cycles.rs
 // ├── crates/jcode-tui/src/tui/app/tests/background_todo_dependencies.rs
 // ├── crates/jcode-tui/src/tui/app/tests/clear_runtime_state.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_02.rs

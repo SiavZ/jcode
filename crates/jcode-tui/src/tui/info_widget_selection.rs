@@ -43,7 +43,8 @@
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/row_layout.rs
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/widget_pass.rs
 // ├── crates/jcode-tui/src/tui/ui_debug_capture.rs
-// └── crates/jcode-tui/src/tui/ui_overlays.rs
+// ├── crates/jcode-tui/src/tui/ui_overlays.rs
+// └── crates/jcode-tui/src/tui/ui_tests/swarm_buffer.rs
 use super::commits::commits_has_data;
 use super::git::changes_has_data;
 use super::model::runtime_has_data;

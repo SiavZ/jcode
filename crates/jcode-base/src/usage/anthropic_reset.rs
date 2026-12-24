@@ -29,7 +29,7 @@
 // ├── crates/jcode-base/src/usage/anthropic_fetch.rs
 // ├── crates/jcode-base/src/usage/anthropic_reset_tests.rs
 // ├── crates/jcode-base/src/usage/flight_tests.rs
-// ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/account_credentials.rs
 // ├── crates/jcode-base/src/usage/tests/accounts.rs
 // ├── crates/jcode-tui/src/tui/app/usage_reset.rs
 // └── crates/jcode-tui/src/tui/app/usage_reset/state.rs

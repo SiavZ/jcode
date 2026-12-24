@@ -31,7 +31,8 @@
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 // ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
 // ├── crates/jcode-tui/src/tui/app/swarm_terminal_command.rs
-// └── crates/jcode-tui/src/tui/app/tui_state_panel.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
+// └── src/cli/tui_launch.rs
 //! Launching jcode sessions in new terminal windows.
 //!
 //! These helpers spawn a fresh `jcode` process (resume or self-dev) inside a

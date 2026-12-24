@@ -27,7 +27,9 @@
 // ├── crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/antigravity.rs
 // ├── crates/jcode-provider-doctor/src/provider_e2e/antigravity.rs
-// └── crates/jcode-schema-dialect/tests/recovery_coverage.rs
+// ├── crates/jcode-schema-dialect/tests/recovery_coverage.rs
+// ├── src/cli/provider_init/login_bootstrap.rs
+// └── src/cli/startup/provider_runtimes.rs
 //! Official Antigravity agent transport. Authentication and tools belong to agy.
 #![deny(unsafe_code)]
 use anyhow::{Context, Result, ensure};

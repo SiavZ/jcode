@@ -184,7 +184,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/{cache_yield.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/{part_01.rs, part_01_runtime_mode_status.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{accounts_persistent_workflow.rs, part_02.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{remote_account_switch_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{remote_account_switch_tests.rs, remote_loop_commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{account_actions.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/model_effort_step/{effort_preferences.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/reasoning_region/{reasoning_integrity.rs}
@@ -217,9 +217,12 @@
 // ├── ./crates/jcode-tui/src/tui/app/todos_view/{panel.rs} ./crates/jcode-tui/src/tui/app/voice_input/{preview.rs}
 // ├── ./crates/jcode-tui/src/tui/backend/{controls.rs} ./crates/jcode-tui/src/tui/{info_widget_tips.rs, jarvis.rs, keybind.rs}
 // ├── ./crates/jcode-tui/src/tui/{markdown.rs, panel_state.rs, redraw_schedule.rs, render_state.rs, theme_detect.rs}
-// ├── ./crates/jcode-tui/src/tui/{ui_animations.rs, ui_messages_tool_rendering.rs, ui_prepare.rs, ui_viewport.rs}
-// ├── ./crates/jcode-tui/src/tui/keybind/{toggles.rs} ./crates/jcode-tui/src/tui/ui/{body_cache.rs, full_prep_cache.rs}
+// ├── ./crates/jcode-tui/src/tui/{ui_animations.rs, ui_diagram_pane.rs, ui_messages_tool_rendering.rs, ui_prepare.rs}
+// ├── ./crates/jcode-tui/src/tui/{ui_todo_stages_tests.rs, ui_viewport.rs} ./crates/jcode-tui/src/tui/keybind/{toggles.rs}
+// ├── ./crates/jcode-tui/src/tui/ui/{body_cache.rs, full_prep_cache.rs}
 // ├── ./crates/jcode-tui/src/tui/ui/draw_frame/{info_dock.rs, pane_layout.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_diagram_pane/{sizing.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/{account_router_inventory.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_memory_estimates/{diagnostic_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_messages/{assistant_message.rs, assistant_message_tests.rs, background_task.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_messages/{background_task_tests.rs, edit_tool_diff_tests.rs, inline_diff_tests.rs}
@@ -233,12 +236,19 @@
 // ├── ./crates/jcode-tui/src/tui/ui_messages/{usage_card_tests.rs, usage_provider_card.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_pinned/{render.rs} ./crates/jcode-tui/src/tui/ui_prepare/{aux_memo.rs, body_builder.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_prepare/{body_cached.rs, frame_compose.rs, history_preview.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs} ./crates/jcode-tui/src/tui/ui_viewport/{chrome.rs, images.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_todo_stages_tests/{live_status.rs, phases.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tools/{display_settings.rs} ./crates/jcode-tui/src/tui/ui_viewport/{chrome.rs, images.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_viewport/{pinned_todo_areas.rs} ./crates/jcode-voice/src/{dictation.rs}
-// ├── ./crates/jcode-voice/src/nari/{prompt.rs} ./src/cli/commands/menubar/{helper_process.rs} ./src/cli/commands/{pair.rs}
+// ├── ./crates/jcode-voice/src/nari/{prompt.rs} ./src/bin/{tui_bench.rs} ./src/bin/tui_bench/{bench_state.rs, report.rs}
+// ├── ./src/bin/tui_bench/{tui_state.rs} ./src/cli/auth_test/{choice.rs, live_verification.rs}
+// ├── ./src/cli/cloud_move/{credentials.rs} ./src/cli/commands/menubar/{helper_process.rs} ./src/cli/commands/{pair.rs}
 // ├── ./src/cli/commands/{provider_setup.rs, todo_followup.rs} ./src/cli/commands/provider_setup/{toml_edit.rs}
-// ├── ./src/cli/{dispatch.rs} ./src/cli/dispatch/{default_launch.rs, serverless_launch.rs}
-// └── ./src/cli/dispatch/tests/{model_selection.rs}
+// ├── ./src/cli/{dispatch.rs, startup.rs} ./src/cli/dispatch/{default_launch.rs, serverless_launch.rs}
+// ├── ./src/cli/dispatch/tests/{model_selection.rs} ./src/cli/hot_exec/{install_update.rs} ./src/cli/login/{after_login.rs}
+// ├── ./src/cli/login/{claude_code_instance.rs} ./src/cli/login/tests/{claude_code_reuse.rs}
+// ├── ./src/cli/provider_init/{auto_detection.rs} ./src/cli/provider_init/tests/{explicit_credentials.rs}
+// └── ./src/cli/provider_init/tests/{external_auth_consent.rs, runtime_init.rs} ./src/cli/startup/{update_check.rs}
 //! Configuration file support for jcode
 //!
 //! Config is loaded from `~/.jcode/config.toml` (or `$JCODE_HOME/config.toml`)

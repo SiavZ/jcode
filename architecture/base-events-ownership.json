@@ -1281,30 +1281,6 @@
         {"target": "external: GitHub Releases API", "kind": "host-service", "usage": "runtime", "evidence": "fetch_latest_release requests GITHUB_API_LATEST"}
       ]
     },
-    "crates/jcode-base/src/bus.rs": {
-      "owner": "phase00-crate-jcode-base",
-      "kind": "first-party",
-      "role": "event distribution",
-      "build_identity": "jcode-base",
-      "reusable": true,
-      "purpose": "Route application events to broadcast listeners and reserved runtime deliveries.",
-      "invariants": "Hold activity until delivery drops, fence publication against idle checks and coalesce model updates.",
-      "public_api": ["BusEvent", "runtime_session_id", "RuntimeBusDelivery", "Bus", "reset_models_updated_publish_state_for_tests", "global", "new_isolated_for_tests", "subscribe", "subscribe_runtime", "runtime_delivery_checkpoint", "try_runtime_delivery_idle", "publish", "latest_update_status", "publish_models_updated", "payloads::*"],
-      "tests": ["crates/jcode-base/src/background/adopted_output_tests.rs", "crates/jcode-base/src/background/claim_tests.rs", "crates/jcode-base/src/background/handoff_exit_tests.rs", "crates/jcode-base/src/background/reload/tests.rs", "crates/jcode-base/src/background/responsiveness_tests.rs", "crates/jcode-base/src/background/tests.rs", "crates/jcode-base/src/background/tests/cancellation.rs", "crates/jcode-base/src/background/tests/progress.rs", "crates/jcode-base/src/background/tests/recovery.rs", "crates/jcode-base/src/background/transaction_tests.rs", "crates/jcode-base/src/bus/tests.rs"],
-      "registrations": ["lib.rs mod bus"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/bus/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/bus/payloads.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod payloads and pub use payloads::*"},
-        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::debug, logging"},
-        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "crate::protocol::TranscriptMode"},
-        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "crate::provider::ModelRoute, crate::provider::catalog_scheduler::bump_catalog_generation"},
-        {"target": "crates/jcode-base/src/provider/catalog_generation.rs", "kind": "static", "usage": "runtime", "evidence": "bump_catalog_generation"},
-        {"target": "crates/jcode-base/src/runtime_activity.rs", "kind": "static", "usage": "runtime", "evidence": "crate::runtime_activity::ActivityReservation, crate::runtime_activity::global, ActivityReservation, try_enter_session, try_enter_global"},
-        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_usage_types::ProviderUsage, jcode_usage_types::ProviderUsageProgress"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::sync::atomic, std::sync, std::time"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync::broadcast, tokio::sync::mpsc::UnboundedSender, tokio::sync::mpsc::UnboundedReceiver"}
-      ]
-    },
     "crates/jcode-base/src/bus/payloads.rs": {
       "owner": "phase00-crate-jcode-base",
       "kind": "first-party",

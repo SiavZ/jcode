@@ -34,6 +34,8 @@
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
 // ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/spawn_restoration.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume/rejections.rs
 // ├── crates/jcode-tui/src/tui/app/tests/skill_startup.rs
 // └── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
 //! Remote startup and retry scheduling.

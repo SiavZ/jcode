@@ -15,7 +15,8 @@
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/connect.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/recovery.rs
 // ├── src/cli/dispatch/server_lifecycle/spawn.rs
-// └── src/cli/dispatch/serverless_launch.rs
+// ├── src/cli/dispatch/serverless_launch.rs
+// └── src/cli/startup.rs
 //! Shared-server lifecycle hooks usable from lower layers.
 //!
 //! The actual "spawn a shared jcode server" logic lives in the CLI command

@@ -9,7 +9,9 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/native_tool.rs
 // ├── crates/jcode-provider-core/src/lib.rs
-// └── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests.rs
+// └── crates/jcode-tui/src/tui/app/turn_recovery_tests/tool_receipts.rs
 use jcode_tool_types::{ToolImage, ToolOutput};
 use serde::Serialize;
 

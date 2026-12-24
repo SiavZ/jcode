@@ -27,6 +27,7 @@
 // ├── crates/jcode-app-core/src/serverless_client/inference.rs
 // ├── crates/jcode-app-core/src/serverless_client/routing_catalog.rs
 // ├── crates/jcode-app-core/src/serverless_client/routing_catalog_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_client/worker_callback_tests.rs
 // └── crates/jcode-app-core/src/serverless_client_helpers_02.rs
 //! Exact model/account selection for the gateway relay. Never infer account
 //! identity from a numeric vault slot or discard a saved OAuth label.

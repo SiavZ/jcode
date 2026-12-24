@@ -70,6 +70,10 @@
 // ├── crates/jcode-tui/src/tui/app/window_account/failover.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/local.rs
 // ├── crates/jcode-tui/src/tui/inline_picker.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory/loading.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests/router_inventory.rs
 // └── src/cli/dispatch/login_command.rs
 //! The auto-switch pool: which accounts Jcode may rotate through when the
 //! active one runs out, and in what order.

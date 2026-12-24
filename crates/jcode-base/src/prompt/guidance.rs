@@ -12,7 +12,9 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_context_cache_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
-// └── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/swarm_buffer/status_line.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 use std::path::Path;
 
 /// Information about what's loaded in the context window

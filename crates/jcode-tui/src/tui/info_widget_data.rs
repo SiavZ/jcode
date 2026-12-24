@@ -66,8 +66,13 @@
 // ├── crates/jcode-tui/src/tui/ui_input/overscroll_facts.rs
 // ├── crates/jcode-tui/src/tui/ui_input/overscroll_status.rs
 // ├── crates/jcode-tui/src/tui/ui_input/overscroll_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/input_layout.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/cloud_directories.rs
-// └── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/swarm_buffer.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/swarm_buffer/status_line.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 use super::snapshots::*;
 use super::{
     CloudStatusInfo, DiagramInfo, DualGitInfo, GraphEdge, GraphNode, MemoryActivity, MemoryState,

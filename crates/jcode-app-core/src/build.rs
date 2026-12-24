@@ -37,7 +37,7 @@
 // ├── crates/jcode-app-core/src/update_tests.rs
 // ├── crates/jcode-tui/src/tui/app/binary_watch.rs
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/migration.rs
-// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/runtime_reload.rs
 // ├── crates/jcode-tui/src/tui/app/tests/release_history.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/startup_update_progress.rs
 // ├── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
@@ -49,7 +49,12 @@
 // ├── src/cli/commands/server_control.rs
 // ├── src/cli/dispatch.rs
 // ├── src/cli/dispatch/default_launch.rs
-// └── src/cli/dispatch/server_lifecycle/spawn.rs
+// ├── src/cli/dispatch/server_lifecycle/spawn.rs
+// ├── src/cli/hot_exec.rs
+// ├── src/cli/hot_exec/install_update.rs
+// ├── src/cli/hot_exec/source_update.rs
+// ├── src/cli/startup/update_check.rs
+// └── src/cli/tui_launch/session_picker.rs
 pub use jcode_build_support::{
     AuthGateFailed, BinaryChoice, BinaryVersionReport, BuildInfo, BuildManifest, CanaryStatus,
     CrashInfo, DEFAULT_KEEP_VERSIONS, DevBinarySourceMetadata, KEEP_VERSIONS_ENV, MigrationContext,

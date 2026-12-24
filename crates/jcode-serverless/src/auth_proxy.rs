@@ -24,12 +24,17 @@
 // ├── crates/jcode-app-core/src/serverless_client/exec_worker_part_01.rs
 // ├── crates/jcode-app-core/src/serverless_client/handoff/lookup_tests.rs
 // ├── crates/jcode-app-core/src/serverless_client/handoff/vault_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/worker_callback_tests/worker_rpcs.rs
 // ├── crates/jcode-app-core/src/serverless_client_tests.rs
 // ├── crates/jcode-app-core/src/serverless_reverse_worker_tests.rs
 // ├── crates/jcode-app-core/src/serverless_runtime.rs
 // ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
 // ├── crates/jcode-app-core/src/serverless_runtime/conversation_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/live_routes_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/live_routes_tests/account_selection.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/live_routes_tests/api_fallback.rs
 // ├── crates/jcode-app-core/src/serverless_runtime/rolling_handoff_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm_tests.rs
 // ├── crates/jcode-serverless/src/auth_proxy/routing.rs
 // ├── crates/jcode-serverless/src/bin/jcode-auth-proxy.rs
 // ├── crates/jcode-serverless/src/bin/jcode-serverless-gateway.rs

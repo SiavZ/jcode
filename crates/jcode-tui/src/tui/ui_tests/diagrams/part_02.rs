@@ -5,7 +5,7 @@
 // ├── crates/jcode-tui-mermaid/src/lib.rs
 // ├── crates/jcode-tui-mermaid/src/mermaid_runtime.rs
 // ├── crates/jcode-tui/src/tui/ui_diagram_pane.rs
-// ├── crates/jcode-tui/src/tui/ui_tests/diagrams/part_01.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/diagrams/fitted_image.rs
 // └── external: ratatui [test]
 #[test]
 fn test_side_panel_various_terminal_sizes() {

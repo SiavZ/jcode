@@ -14,7 +14,9 @@
 //! ├── crates/jcode-tui/src/tui/app/auth/grok_build.rs
 //! ├── crates/jcode-tui/src/tui/app/auth/openai_oauth.rs
 //! ├── crates/jcode-tui/src/tui/app/commands_remote.rs
-//! └── src/cli/commands/pair.rs
+//! ├── src/cli/commands/pair.rs
+//! ├── src/cli/login.rs
+//! └── src/cli/login/scriptable/start.rs
 #![cfg_attr(not(test), deny(unsafe_code))]
 //! Terminal login presentation for jcode clients.
 //!

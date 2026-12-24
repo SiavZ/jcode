@@ -31,12 +31,15 @@
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs
 // ├── crates/jcode-tui/src/tui/app/remote/watchdog.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/submission.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/attachment_redirect.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/credential_breaker.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05/completion_gates.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05/ownership_followups.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery/remote_reconciliation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume/rejections.rs
 // ├── crates/jcode-tui/src/tui/app/timed_loop/commands.rs
 // └── crates/jcode-tui/src/tui/app/tui_lifecycle_reload_input.rs
 use super::*;

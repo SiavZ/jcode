@@ -61,8 +61,9 @@
 // ├── ./crates/jcode-base/src/provider/tests/{pool_billing.rs, pool_targets.rs, saved_account_selection.rs, startup_pool.rs}
 // ├── ./crates/jcode-base/src/provider/tests/startup_pool/{defaults.rs} ./crates/jcode-base/src/sidecar/{client.rs}
 // ├── ./crates/jcode-base/src/sidecar/{transport.rs} ./crates/jcode-base/src/usage/{account_fetch.rs, account_probes.rs}
-// ├── ./crates/jcode-base/src/usage/{openai_reset.rs, provider_fetch.rs, recovery.rs, saved_accounts.rs, tasks.rs, tests.rs}
+// ├── ./crates/jcode-base/src/usage/{openai_reset.rs, provider_fetch.rs, recovery.rs, saved_accounts.rs, tasks.rs}
 // ├── ./crates/jcode-base/src/usage/openai_reset/{automatic.rs, tests.rs}
+// ├── ./crates/jcode-base/src/usage/tests/{account_credentials.rs}
 // ├── ./crates/jcode-provider-doctor/src/provider_e2e/{providers.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/{account_binding.rs, account_binding_tests.rs, lib.rs, openai_credentials.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/{openai_credentials_tests.rs, openai_provider_impl.rs, openai_stream_http.rs}
@@ -74,8 +75,9 @@
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{continuation.rs, fresh.rs, handshake.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{http_recovery.rs, stream_runtime_tests.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{account_refresh.rs, catalog_tiers.rs, http_idle.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{models_state.rs, reasoning_payloads.rs, response_endpoints.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{socket_state.rs, websocket_prewarm.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{models_state.rs, persistent_budget_payloads.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{reasoning_payloads.rs, response_endpoints.rs, socket_state.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{websocket_prewarm.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm/{tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth/{logout.rs, openai_oauth.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth_account_commands.rs, auth_account_management.rs, auth_account_picker_input.rs}
@@ -91,7 +93,10 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/onboarding_flow/{import_recovery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/window_account/{local.rs} ./crates/jcode-tui/src/tui/{login_picker.rs, panel_state.rs}
-// └── ./src/cli/args/tests/{account_pins.rs} ./src/cli/dispatch/{login_command.rs, server_lifecycle.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/account_router_inventory/{loading.rs} ./src/cli/args/tests/{account_pins.rs}
+// ├── ./src/cli/dispatch/{login_command.rs, server_lifecycle.rs} ./src/cli/login/scriptable/{start.rs}
+// ├── ./src/cli/login/{vendor_flows.rs} ./src/cli/provider_init/{oauth_consent.rs}
+// └── ./src/cli/provider_init/tests/{external_auth_consent.rs} ./src/cli/startup/{provider_runtimes.rs}
 use anyhow::{Context, Result};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};

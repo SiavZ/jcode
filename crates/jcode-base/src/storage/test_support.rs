@@ -56,7 +56,13 @@
 // ├── crates/jcode-base/src/todo_native_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_attribution.rs
 // ├── crates/jcode-tui/src/tui/app/tests/release_history.rs
-// └── crates/jcode-tui/src/tui/app/tests/reload_handoff.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_handoff.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial/animation_cadence.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/input_layout.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/input_layout/badge_margins.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/pinned_todo_regressions.rs
+// └── crates/jcode-tui/src/tui/ui_tests/rendering.rs
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 pub fn test_env_lock() -> &'static Mutex<()> {

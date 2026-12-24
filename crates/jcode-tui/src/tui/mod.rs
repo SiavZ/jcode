@@ -84,11 +84,12 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/{disconnected.rs, login_completion.rs, reconnect.rs, session_persistence.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{ssh_sessions.rs, terminal.rs, tick.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{enter.rs, key_events.rs, session_commands.rs, update.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/enter/{slash_input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/key_events/{overlays.rs, shortcuts.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{attach.rs, connect.rs, recovery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{actions.rs, history.rs, injections.rs, model_changed.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{notifications.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{runtime_reload.rs, transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote_tests/{client_reload_safety.rs, history.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{background_todo_dependencies.rs, cache_retention_routes.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{clear_runtime_state.rs, hotkey_feedback_e2e.rs, image_placeholder_commands.rs}
@@ -105,7 +106,10 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/{swarm_plan_reset_tests.rs, todo_completion.rs, todo_live_worker_lane_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{part_01_additional_tests.rs, remote_account_switch_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{usage_details.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{token_usage_streaming.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{connection_phases.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/{account_acknowledgements.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/{serverless_identity_lifecycle.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/{serverless_live_identity.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{part_01_additional_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/{git_widgets.rs}
@@ -127,7 +131,11 @@
 // ├── ./crates/jcode-tui/src/tui/ui_memory_estimates/{payload_sizes.rs} ./crates/jcode-tui/src/tui/ui_overlays/{help.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_pinned/{draw.rs} ./crates/jcode-tui/src/tui/ui_prepare/{aux_memo.rs, body_builder.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_prepare/{body_cached.rs, body_incremental.rs, body_prepended.rs}
-// └── ./crates/jcode-tui/src/tui/ui_viewport/{pinned_todo_areas.rs} ./src/cli/dispatch/{command_dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_viewport/{pinned_todo_areas.rs} ./src/bin/{tui_bench.rs}
+// ├── ./src/bin/tui_bench/{bench_state.rs, frame_run.rs, report.rs, session_import.rs, tui_state.rs}
+// ├── ./src/cli/dispatch/{command_dispatch.rs} ./src/cli/{hot_exec.rs, terminal.rs, tui_launch.rs}
+// ├── ./src/cli/ssh_transport/{accept.rs} ./src/cli/terminal/{signals.rs} ./src/cli/tui_launch/{cloud_resume.rs}
+// └── ./src/cli/tui_launch/{replay_command.rs, session_picker.rs}
 #[path = "mod_picker_memory.rs"]
 mod picker_memory;
 

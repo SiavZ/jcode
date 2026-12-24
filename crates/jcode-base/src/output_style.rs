@@ -6,7 +6,12 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/output_style.rs
 // ├── crates/jcode-base/src/lib.rs
-// └── crates/jcode-base/src/process_title.rs
+// ├── crates/jcode-base/src/process_title.rs
+// ├── src/cli/startup.rs
+// ├── src/cli/terminal/session_crash.rs
+// ├── src/cli/tui_launch/plain_client.rs
+// ├── src/cli/tui_launch/replay_command.rs
+// └── src/cli/tui_launch/session_picker.rs
 //! Re-exports of the shared output-style helpers (emoji suppression, see #526).
 //!
 //! Items are re-exported explicitly rather than with a glob so the crate

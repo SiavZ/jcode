@@ -43,6 +43,7 @@
 // ├── crates/jcode-tui/src/tui/app/retained_contract_tests.rs
 // ├── crates/jcode-tui/src/tui/app/rewind.rs
 // ├── crates/jcode-tui/src/tui/app/rewind/drafts.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs

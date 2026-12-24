@@ -739,37 +739,6 @@
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync::watch, tokio::io::AsyncBufRead"}
       ]
     },
-    "crates/jcode-companion/src/server.rs": {
-      "owner": "phase00-crate-jcode-companion",
-      "kind": "first-party",
-      "role": "companion service",
-      "build_identity": "jcode-companion",
-      "reusable": true,
-      "purpose": "Serve desktop requests, renew power leases and supervise optional login-session workers.",
-      "invariants": "Check capabilities before dispatch, reject oversized requests and release owned power and socket state on shutdown.",
-      "public_api": ["CompanionOptions", "Companion", "run"],
-      "tests": ["crates/jcode-companion/src/server/tests.rs"],
-      "registrations": ["lib.rs mod server", "run starts the accept loop, power lease timer and optional voice and bridge workers"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/browser.rs", "kind": "static", "usage": "runtime", "evidence": "saved_browser_preference and update_bridge_if_newer in the hourly loop"},
-        {"target": "crates/jcode-base/src/companion_client.rs", "kind": "static", "usage": "runtime", "evidence": "CompanionRequest, CompanionResponse, PROTOCOL_VERSION and socket_path"},
-        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "config().companion supplies enabled capabilities"},
-        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "runtime", "evidence": "set_var marks the companion to prevent recursive terminal dispatch"},
-        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "info and warn for worker and connection outcomes"},
-        {"target": "crates/jcode-base/src/terminal_launch.rs", "kind": "static", "usage": "runtime", "evidence": "spawn_command_in_new_terminal inside a blocking task"},
-        {"target": "crates/jcode-companion/src/lid_override.rs", "kind": "static", "usage": "runtime", "evidence": "LidOverride::for_current_platform, recover_stale and set_active"},
-        {"target": "crates/jcode-companion/src/server/terminal.rs", "kind": "static", "usage": "runtime", "evidence": "mod terminal and terminal_command_from_request for both spawn formats"},
-        {"target": "crates/jcode-companion/src/server/tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-companion/src/voice.rs", "kind": "conditional", "usage": "runtime", "evidence": "Linux voice::spawn with VoiceIndicators and jarvis_key_code"},
-        {"target": "crates/jcode-desktop-open/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "open_target and reveal_target on the login desktop"},
-        {"target": "crates/jcode-desktop-open/src/target.rs", "kind": "static", "usage": "runtime", "evidence": "Target::parse and LocalTargetKind::of"},
-        {"target": "crates/jcode-transport/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Listener::bind and Stream::connect for the companion endpoint"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::{Context, Result}, anyhow::Error"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_str, serde_json::to_string"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path, std::sync"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::io, tokio::task::spawn_blocking"}
-      ]
-    },
     "crates/jcode-companion/src/server/terminal.rs": {
       "owner": "phase00-crate-jcode-companion",
       "kind": "first-party",

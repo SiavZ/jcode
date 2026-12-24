@@ -31,6 +31,7 @@
 // crates/jcode-tui/src/tui/app/replay.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/replay/tests.rs
+// ├── crates/jcode-tui/src/tui/app/replay_snapshot_tests.rs
 // └── crates/jcode-tui/src/tui/app/run_shell/execution.rs
 mod events;
 mod facts;

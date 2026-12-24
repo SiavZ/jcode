@@ -69,8 +69,10 @@
 // ├── crates/jcode-tui/src/tui/app/jarvis_listen/tests.rs
 // ├── crates/jcode-tui/src/tui/markdown.rs
 // ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_header/header_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/body_incremental.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/mermaid_pending.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache/incremental_prepare.rs
 // └── crates/jcode-tui/src/tui/ui_tests/prepare/thinking.rs
 #![deny(unsafe_code)]
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};

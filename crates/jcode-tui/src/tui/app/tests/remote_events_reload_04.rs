@@ -35,7 +35,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/credential_breaker.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/guardrail_reroute.rs
-// └── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/remote_retry_policy.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/remote_retry_policy.rs
+// └── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
 #[path = "remote_events_reload_04/debug_frames.rs"]
 mod debug_frames;
 #[path = "remote_events_reload_04/guardrail_reroute.rs"]

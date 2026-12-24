@@ -169,7 +169,7 @@
 // ├── ./crates/jcode-app-core/src/serverless_client/conversation/{tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/exact_route/{tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/{exec_worker.rs, gateway_provider.rs, inference_routing_tests.rs}
-// ├── ./crates/jcode-app-core/src/serverless_runtime/{hosted_search_tests.rs, swarm.rs, swarm_part_01.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{hosted_search_tests.rs, swarm.rs, swarm_part_01.rs, swarm_tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/swarm/{hosted_tools.rs, registry.rs}
 // ├── ./crates/jcode-app-core/src/tool/{agentgrep.rs, agentgrep_tests.rs, ambient.rs, applet.rs, applet_tests.rs}
 // ├── ./crates/jcode-app-core/src/tool/{apply_patch.rs, apply_patch_tests.rs, bash.rs, batch.rs, batch_tests.rs}
@@ -206,7 +206,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{provider_fixtures.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_02/{credential_fallback.rs, picker_providers.rs}
-// ├── ./src/cli/commands/{run_mcp_wait.rs} ./src/cli/commands/tests/{session_routing.rs} ./src/cli/{commands_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/{header_tests.rs} ./src/cli/commands/{run_mcp_wait.rs}
+// ├── ./src/cli/commands/tests/{session_routing.rs} ./src/cli/{commands_tests.rs, provider_init.rs}
 // └── ./src/cli/dispatch/{command_dispatch.rs}
 pub(crate) const BACKGROUND_WAIT_GUIDANCE: &str = "Meanwhile, work on anything that does not depend on its result. Do not start a second copy or change inputs it is still using.";
 /// What a backgrounded task's reply tells the model about its completion.

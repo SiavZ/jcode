@@ -20,6 +20,8 @@
 // ├── crates/jcode-tui/src/tui/session_picker/list.rs
 // ├── crates/jcode-tui/src/tui/session_picker/rows.rs
 // ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/ui_header.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory/quota.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_image/sections.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_image_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_image_tests/anchors.rs
@@ -50,6 +52,14 @@
 // ├── crates/jcode-tui/src/tui/ui_prepare/frame_compose.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/wrapping.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/cache_equivalence_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/diagrams/fitted_image.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/tools.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_changes.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages/agents.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages/lane_heading.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages/lane_row.rs
+// ├── crates/jcode-tui/src/tui/ui_tools/usage_header.rs
 // └── crates/jcode-tui/src/tui/ui_viewport/pinned_todo_areas.rs
 #![deny(unsafe_code)]
 pub mod chrome;

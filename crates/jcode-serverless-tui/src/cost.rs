@@ -11,7 +11,7 @@
 // Inbound consuming file tree:
 // crates/jcode-serverless-tui/src/cost.rs
 // ├── crates/jcode-serverless-tui/src/main.rs
-// ├── crates/jcode-serverless-tui/src/panels.rs
+// ├── crates/jcode-serverless-tui/src/panels/runtime_panel.rs
 // └── crates/jcode-serverless-tui/src/session_columns_part_02.rs
 //! One observed EC2 host, not gateway-wide spend or a billing feed.
 use super::{AwsHostStatus, widgets::*};

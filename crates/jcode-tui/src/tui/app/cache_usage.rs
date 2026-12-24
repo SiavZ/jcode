@@ -17,6 +17,8 @@
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/local/usage.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/usage.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage/open_call.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_attribution.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs

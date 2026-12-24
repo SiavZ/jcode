@@ -15,7 +15,7 @@
 //! ├── crates/jcode-serverless/src/gateway.rs
 //! ├── crates/jcode-serverless/src/gateway/admin_reads.rs
 //! ├── crates/jcode-serverless/src/gateway/request.rs
-//! └── crates/jcode-serverless/src/gateway/tests.rs
+//! └── crates/jcode-serverless/src/gateway/tests/admin.rs
 use super::*;
 
 /// Saved transcripts are only written when a turn completes. Merge the turn

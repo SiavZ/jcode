@@ -85,6 +85,7 @@
 // ├── crates/jcode-telemetry-core/src/tests/ownership.rs
 // ├── crates/jcode-telemetry-core/src/tests/reports.rs
 // ├── crates/jcode-telemetry-core/src/tests/todos.rs
+// ├── crates/jcode-telemetry-core/src/tests/usage_reports.rs
 // ├── crates/jcode-telemetry-core/src/tests_additional_tests.rs
 // ├── crates/jcode-telemetry-core/src/tools.rs
 // ├── crates/jcode-telemetry-core/src/usage.rs
@@ -113,7 +114,19 @@
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow_telemetry.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
-// └── src/cli/commands/todo_followup/gate_review.rs
+// ├── src/cli/commands/todo_followup/gate_review.rs
+// ├── src/cli/login.rs
+// ├── src/cli/login/azure.rs
+// ├── src/cli/login/claude_code_instance.rs
+// ├── src/cli/login/gemini.rs
+// ├── src/cli/login/google.rs
+// ├── src/cli/login/openai_compatible.rs
+// ├── src/cli/login/scriptable.rs
+// ├── src/cli/login/scriptable/complete_device.rs
+// ├── src/cli/login/scriptable/complete_oauth.rs
+// ├── src/cli/login/vendor_flows.rs
+// ├── src/cli/startup.rs
+// └── src/cli/terminal/session_crash.rs
 #![deny(unsafe_code)]
 use jcode_logging as logging;
 use jcode_storage as storage;

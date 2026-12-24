@@ -42,7 +42,9 @@
 // ├── crates/jcode-tui/src/tui/app/auth_provider_settings.rs
 // ├── crates/jcode-tui/src/tui/app/window_account.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/local.rs
-// └── crates/jcode-tui/src/tui/app/window_account/tests.rs
+// ├── crates/jcode-tui/src/tui/app/window_account/tests.rs
+// ├── src/cli/login/claude_code_instance.rs
+// └── src/cli/startup/provider_runtimes.rs
 //! Claude Code CLI mode helpers.
 //!
 //! In this mode the official `claude` binary owns login, token storage and

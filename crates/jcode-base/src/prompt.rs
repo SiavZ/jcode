@@ -51,7 +51,9 @@
 // ├── crates/jcode-tui/src/tui/info_widget_placement_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_render.rs
 // ├── crates/jcode-tui/src/tui/render_state.rs
-// └── crates/jcode-tui/src/tui/status_rows.rs
+// ├── crates/jcode-tui/src/tui/status_rows.rs
+// ├── src/bin/tui_bench/bench_state.rs
+// └── src/bin/tui_bench/tui_state.rs
 //! System prompt management
 
 use std::path::Path;

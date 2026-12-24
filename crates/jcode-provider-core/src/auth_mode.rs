@@ -16,6 +16,7 @@
 // ├── crates/jcode-provider-core/src/route_tests.rs
 // ├── crates/jcode-provider-core/src/selection.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/credential_fallback.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
 // └── crates/jcode-tui/src/tui/app/tui_state_remote_identity.rs

@@ -24,6 +24,7 @@
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
 // ├── crates/jcode-tui/src/tui/app/debug_script.rs
 // ├── crates/jcode-tui/src/tui/app/debug_script/assertions.rs
+// ├── crates/jcode-tui/src/tui/app/shared_names.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
 // └── crates/jcode-tui/src/tui/app/window_fields.rs
 use super::*;

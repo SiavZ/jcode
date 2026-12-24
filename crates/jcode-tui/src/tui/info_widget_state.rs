@@ -21,8 +21,11 @@
 // ├── crates/jcode-tui/src/tui/info_widget_tests.rs
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/info_dock.rs
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/widget_pass.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/input_layout.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/cloud_directories.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/resume_parity.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/swarm_buffer.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/swarm_buffer/status_line.rs
 // └── crates/jcode-tui/src/tui/ui_viewport.rs
 use super::{InfoWidgetData, Margins, WidgetKind, WidgetPlacement, calculate_widget_height};
 use ratatui::layout::Rect;

@@ -10,7 +10,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs
 // ├── crates/jcode-tui/src/tui/app/remote/runtime_identity_tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
-// └── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events/history/runtime_reload.rs
 const AUTO_RELOAD_LOOP_GUARD_ENV: &str = "JCODE_AUTO_RELOAD_LOOP_GUARD";
 const AUTO_RELOAD_LOOP_WINDOW_SECS: u64 = 30;
 const AUTO_RELOAD_LOOP_MAX_ATTEMPTS: u32 = 2;

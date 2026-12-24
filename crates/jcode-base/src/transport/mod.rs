@@ -87,6 +87,9 @@
 // ├── src/cli/acp/control_dispatch_tests.rs
 // ├── src/cli/acp/control_edge_tests.rs
 // ├── src/cli/acp/control_tests.rs
+// ├── src/cli/acp/jcode_ext_tests.rs
+// ├── src/cli/acp/tests/model_catalog.rs
+// ├── src/cli/acp/tests/prompt_usage.rs
 // └── src/cli/dispatch/tests/server_lifecycle.rs
 //! Local IPC transport.
 //!

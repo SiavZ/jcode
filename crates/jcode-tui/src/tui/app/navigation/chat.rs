@@ -30,6 +30,7 @@
 // ├── crates/jcode-tui/src/tui/app/replay.rs
 // ├── crates/jcode-tui/src/tui/app/rewind.rs
 // ├── crates/jcode-tui/src/tui/app/rewind/local.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_clear.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_panels.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs

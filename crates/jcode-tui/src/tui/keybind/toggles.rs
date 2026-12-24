@@ -13,6 +13,7 @@
 // ├── crates/jcode-tui/src/tui/app/window_fields.rs
 // ├── crates/jcode-tui/src/tui/keybind.rs
 // ├── crates/jcode-tui/src/tui/keybind/tests.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane.rs
 // └── crates/jcode-tui/src/tui/ui_overlays/help/keys.rs
 use super::*;
 

@@ -1456,29 +1456,6 @@
         {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::io"}
       ]
     },
-    "crates/jcode-base/src/mcp/schema_cache.rs": {
-      "owner": "phase04-extensions",
-      "kind": "first-party",
-      "role": "tool schema disk cache",
-      "build_identity": "jcode-base",
-      "reusable": true,
-      "purpose": "Memoize server schemas by configuration fingerprint and persist changed catalogs for offline lookup.",
-      "invariants": "Check file identity before memo reuse, share immutable snapshots and treat write errors as nonfatal.",
-      "public_api": ["CachedServerSchemas", "McpSchemaCache", "fingerprint_config", "McpSchemaCache::load", "McpSchemaCache::tools_for", "McpSchemaCache::sync_server", "McpSchemaCache::update", "McpSchemaCache::retain_servers", "McpSchemaCache::save", "McpSchemaCache::server_count"],
-      "tests": ["crates/jcode-base/src/mcp/protocol/environment_tests.rs", "crates/jcode-base/src/mcp/schema_cache.rs", "crates/jcode-base/src/mcp/schema_cache_tests.rs"],
-      "registrations": ["mcp/mod.rs mod schema_cache"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/mcp/schema_cache_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod schema_cache_tests (schema_cache_tests.rs)", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/mcp/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "McpServerConfig and McpToolDef"},
-        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for snapshot and path tests"},
-        {"target": "external: jcode_env", "kind": "static", "usage": "test", "evidence": "temporary JCODE_HOME for snapshot tests"},
-        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage::jcode_dir"},
-        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::error"},
-        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "serde::{Deserialize, Serialize}"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::collections::BTreeMap"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_str"}
-      ]
-    },
     "crates/jcode-base/src/mcp/schema_cache_tests.rs": {
       "owner": "phase04-extensions",
       "kind": "first-party",

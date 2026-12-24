@@ -41,11 +41,12 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/{server_events_event_dispatch.rs, session_persistence.rs, ssh_sessions.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{ssh_sessions_tests.rs, terminal.rs, tick.rs, turn_identity_tests.rs, watchdog.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{workspace.rs} ./crates/jcode-tui/src/tui/app/remote/effort/{tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{restore.rs, split.rs, transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{restore.rs, send.rs, split.rs, transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{accounts.rs, client_commands.rs, enter.rs, key_events.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{model_commands.rs, planning_commands.rs, review_commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{rewind.rs, session_commands.rs, tiers.rs, update.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{workflow_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/enter/{slash_input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/key_events/{overlays.rs, shortcuts.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/queue_recovery/{continuation.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{attach.rs, connect.rs, recovery.rs}
@@ -53,7 +54,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{control_replies.rs, errors.rs, history.rs, injections.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{model_changed.rs, notifications.rs, progress.rs, session.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{stream.rs, terminal.rs, usage.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{session.rs, transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{runtime_reload.rs, session.rs, transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/tick/{idle.rs} ./crates/jcode-tui/src/tui/app/remote_followups/{idle_send.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote_tests/{reload.rs, swarm_delivery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{remote_live_status.rs}

@@ -16,7 +16,8 @@
 // ├── crates/jcode-tui/src/tui/app/remote_tests/client_reload_safety.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/submission.rs
-// └── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
+// └── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery/agent_completion.rs
 use super::{App, ServerEvent};
 use crate::tui::backend::RemoteEventState;
 

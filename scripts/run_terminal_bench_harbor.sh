@@ -9,7 +9,7 @@
 # └── scripts/jcode_harbor_agent.py
 # Inbound consuming file tree:
 # scripts/run_terminal_bench_harbor.sh
-# └── none
+# └── scripts/run_terminal_bench_campaign.py
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

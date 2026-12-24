@@ -957,43 +957,6 @@
       ],
       "outbound": []
     },
-    "crates/jcode-base/src/kv_cache_monitor/tests.rs": {
-      "owner": "phase00-crate-jcode-base",
-      "kind": "first-party",
-      "role": "cache attribution regressions",
-      "build_identity": "jcode-base",
-      "reusable": false,
-      "purpose": "Exercise request signatures, baseline reset, route changes, compaction and rollover attribution.",
-      "invariants": "Require complete matching fingerprints for an unchanged prefix and keep independent changes visible across compaction.",
-      "public_api": [],
-      "tests": [
-        "crates/jcode-base/src/kv_cache_monitor/tests.rs"
-      ],
-      "registrations": [
-        "kv_cache_monitor.rs mod tests under cfg(test)"
-      ],
-      "outbound": [
-        {
-          "target": "crates/jcode-base/src/kv_cache_monitor.rs",
-          "kind": "static",
-          "usage": "test",
-          "evidence": "begin_request_on_day and finish_request with synthetic routes"
-        },
-        {
-          "target": "crates/jcode-base/src/kv_cache_monitor/miss.rs",
-          "kind": "static",
-          "usage": "test",
-          "evidence": "reason, detail and format_token_count assertions"
-        },
-        {
-          "target": "crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs",
-          "kind": "declaration",
-          "usage": "test",
-          "evidence": "mod provider_tails",
-          "relation": "module-declaration"
-        }
-      ]
-    },
     "crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs": {
       "owner": "phase00-crate-jcode-base",
       "kind": "first-party",

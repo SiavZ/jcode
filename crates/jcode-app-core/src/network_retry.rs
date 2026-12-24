@@ -45,10 +45,12 @@
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/progress.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/usage_snapshot_corrections/attempt_retries.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// └── crates/jcode-tui/src/tui/app/turn/response.rs
+// ├── crates/jcode-tui/src/tui/app/turn/response.rs
+// └── crates/jcode-tui/src/tui/app/turn_recovery_tests.rs
 use std::future::Future;
 use std::time::Duration;
 use tokio::time::sleep;

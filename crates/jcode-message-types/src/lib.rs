@@ -54,7 +54,8 @@
 // ├── ./crates/jcode-base/src/{mobile_sync_tests_additional_tests.rs, mobile_sync_thumbnail_cache.rs}
 // ├── ./crates/jcode-base/src/{sidecar_part_02_tests.rs} ./crates/jcode-base/src/message/{tests.rs}
 // ├── ./crates/jcode-base/src/message/tests/{tools.rs} ./crates/jcode-base/src/mobile_runner/{tests.rs}
-// ├── ./crates/jcode-base/src/mobile_sync/{tools.rs, wire_payload.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/{background_tests.rs, tools.rs, wire_payload.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/background_tests/{sidecar_refresh.rs}
 // ├── ./crates/jcode-base/src/mobile_sync_tests/{bounded_wire_tests.rs, images.rs, notifications.rs, structured.rs}
 // ├── ./crates/jcode-base/src/provider/{image_clamp.rs, runtime_features.rs}
 // ├── ./crates/jcode-base/src/provider/image_clamp/{tests.rs} ./crates/jcode-base/src/session/{prewarm.rs, profile.rs}
@@ -62,8 +63,8 @@
 // ├── ./crates/jcode-base/src/session/render/{image_context_original.rs} ./crates/jcode-batch-types/src/{lib.rs}
 // ├── ./crates/jcode-compaction-core/src/{image_rejection_tests.rs, lib.rs, prompt.rs, recovery.rs, tests.rs}
 // ├── ./crates/jcode-compaction-core/src/tests/{prompt.rs} ./crates/jcode-message-types/src/{lib_tests.rs}
-// ├── ./crates/jcode-message-types/src/{message_hash_tests.rs, message_metadata_tests.rs, shared_content.rs}
-// ├── ./crates/jcode-protocol/src/{history.rs, lib.rs}
+// ├── ./crates/jcode-message-types/src/{message_hash_tests.rs, message_metadata_tests.rs}
+// ├── ./crates/jcode-message-types/src/shared_content/{tests.rs} ./crates/jcode-protocol/src/{history.rs, lib.rs}
 // ├── ./crates/jcode-provider-anthropic-runtime/src/{account_failover_tests.rs, anthropic_tests.rs, late_tool_result_tests.rs}
 // ├── ./crates/jcode-provider-anthropic-runtime/src/{lib_stream_retries.rs, messages.rs, native_web_search.rs}
 // ├── ./crates/jcode-provider-anthropic-runtime/src/{native_web_search_sse_tests.rs, provider.rs, sse_event_processing.rs}
@@ -98,7 +99,8 @@
 // ├── ./crates/jcode-provider-core/src/{attempt_tracker.rs, catalog_snapshot_tests.rs, chat_tool_calls.rs, lib_tests.rs}
 // ├── ./crates/jcode-provider-core/src/{provider.rs} ./crates/jcode-provider-core/src/attempt_tracker/{tests.rs}
 // ├── ./crates/jcode-provider-cursor-runtime/src/{agent_transport.rs, command.rs, cursor_tests.rs, lib.rs, prompt.rs, wire.rs}
-// ├── ./crates/jcode-provider-cursor-runtime/src/agent_transport/{exec.rs, request.rs, tests.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/agent_transport/{exec.rs, request.rs, tests.rs, turn_tests.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/agent_transport/turn_tests/{lifetime.rs}
 // ├── ./crates/jcode-provider-cursor-runtime/src/cursor_tests/{mcp.rs}
 // ├── ./crates/jcode-provider-gemini-runtime/src/{developer_api_tests.rs, generate.rs, interactions.rs, lib.rs}
 // ├── ./crates/jcode-provider-gemini-runtime/src/{lib_provider_impl.rs, wire_tests.rs}
@@ -112,24 +114,26 @@
 // ├── ./crates/jcode-provider-openai-runtime/src/{openai_stream_cancellation.rs, openai_stream_diagnostics.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/{openai_stream_http.rs, openai_stream_runtime.rs, openai_tests.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/{openai_usage_recording.rs, response_request.rs, tenant.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/{tenant_native_tests.rs, tenant_tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{tenant_native_tests.rs, tenant_persistent_tests.rs, tenant_tests.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/chatgpt_web/{network.rs, page.rs, protocol.rs, tests.rs, turn.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_provider_impl/{completion.rs, provider.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_http/{events.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{continuation.rs, continuation_response.rs, fresh.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{handshake.rs, http_recovery.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{cancelled_replay.rs, http_idle.rs, opaque_recovery.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{overload_retry.rs, parsing_tools.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{persistent_cancellation.rs, persistent_prefix.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{reasoning_payloads.rs, responses_input.rs, socket_identity.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{terminal_recovery.rs, tool_schemas.rs, transport_activity.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{websocket_prewarm.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{persistent_budget_payloads.rs, persistent_cancellation.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{persistent_prefix.rs, persistent_prefix_fixture.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{responses_input.rs, socket_identity.rs, terminal_recovery.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{tool_schemas.rs, transport_activity.rs, websocket_prewarm.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm/{tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/tenant_persistent_tests/{rejection.rs}
 // ├── ./crates/jcode-provider-openai-runtime/tests/{chatgpt_web_live.rs, tenant_wire.rs}
 // ├── ./crates/jcode-provider-openai/src/{request.rs, resolved_model_tests.rs, stream.rs, stream_benchmarks.rs}
 // ├── ./crates/jcode-provider-openai/src/{stream_citation_tests.rs, stream_tests.rs, stream_tool_tests.rs}
 // ├── ./crates/jcode-provider-openai/src/{text_framing_tests.rs, websocket_health.rs}
-// ├── ./crates/jcode-provider-openai/src/request/{tests.rs, tools.rs} ./crates/jcode-provider-openai/src/stream/{metadata.rs}
-// ├── ./crates/jcode-provider-openai/src/stream/{output.rs, tools.rs}
+// ├── ./crates/jcode-provider-openai/src/request/{tests.rs, tools.rs} ./crates/jcode-provider-openai/src/stream/{events.rs}
+// ├── ./crates/jcode-provider-openai/src/stream/{metadata.rs, output.rs, tools.rs}
 // ├── ./crates/jcode-provider-openai/src/stream_tests/{usage.rs}
 // ├── ./crates/jcode-provider-openai/src/stream_tool_tests/{identity.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{azure_responses.rs, azure_retry_tests.rs, chat_completion.rs}
@@ -140,12 +144,14 @@
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_tests_additional_tests.rs, openrouter_wire_tests.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{wire_cases_1_tests.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/opencode_go_responses/{tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/{attempt.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{azure_wire.rs, effort_requests.rs, image_input.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{model_switching.rs, reasoning_history.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{reasoning_wire.rs, stream_recovery.rs}
 // ├── ./crates/jcode-provider-openrouter/src/{request.rs, stream.rs, stream_tests.rs}
 // ├── ./crates/jcode-provider-openrouter/src/request/{request_tests.rs}
-// ├── ./crates/jcode-provider-openrouter/src/stream_tests/{reasoning.rs, tool_calls.rs}
+// ├── ./crates/jcode-provider-openrouter/src/stream/{usage.rs}
+// ├── ./crates/jcode-provider-openrouter/src/stream_tests/{reasoning.rs, tool_calls.rs, usage.rs}
 // ├── ./crates/jcode-session-types/src/{lib.rs} ./crates/jcode-tool-core/src/{lib.rs}
 // ├── ./crates/jcode-tui-messages/src/{message.rs} ./crates/jcode-tui-messages/src/message/{tests.rs}
 // ├── ./crates/jcode-tui-session-picker/src/{lib.rs} ./crates/jcode-tui/src/tui/app/{cache_fingerprints.rs, cache_request.rs}

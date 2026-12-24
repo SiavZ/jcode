@@ -21,7 +21,16 @@
 // ├── crates/jcode-base/src/embedding_backend.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/memory/similarity.rs
-// └── crates/jcode-base/src/runtime_memory_log_tests.rs
+// ├── crates/jcode-base/src/runtime_memory_log_tests.rs
+// ├── src/bin/memory_recall_bench/candidate_pool.rs
+// ├── src/bin/memory_recall_bench/config_ranking.rs
+// ├── src/bin/memory_recall_bench/diagnostics.rs
+// ├── src/bin/memory_recall_bench/embedding_backends.rs
+// ├── src/bin/memory_recall_bench/llm_rerank.rs
+// ├── src/bin/memory_recall_bench/llm_scoring.rs
+// ├── src/bin/memory_recall_bench/metrics.rs
+// ├── src/bin/memory_recall_bench/retrievers.rs
+// └── src/bin/memory_recall_bench/topic_gate.rs
 //! Embedding facade for jcode.
 //!
 //! The heavy ONNX/tokenizer implementation lives in the `jcode-embedding`

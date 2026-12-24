@@ -9,12 +9,15 @@
 // ├── crates/jcode-tui/src/tui/ui/draw_frame.rs
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/row_layout.rs
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/transcript_pane.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane.rs
+// ├── crates/jcode-tui/src/tui/ui_file_diff.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/background_task.rs
 // ├── crates/jcode-tui/src/tui/ui_messages_tool_rendering.rs
 // ├── crates/jcode-tui/src/tui/ui_overlays.rs
 // ├── crates/jcode-tui/src/tui/ui_overlays/help.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
 // ├── crates/jcode-tui/src/tui/ui_viewport.rs
 // └── crates/jcode-tui/src/tui/ui_viewport/chrome.rs
 use ratatui::prelude::*;

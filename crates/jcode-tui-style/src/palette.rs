@@ -39,7 +39,8 @@
 // ├── crates/jcode-tui/src/tui/ui_overlays.rs
 // ├── crates/jcode-tui/src/tui/ui_overlays/help.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/frame_compose.rs
-// └── crates/jcode-tui/src/tui/ui_tests/palette_topology.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/palette_topology.rs
+// └── crates/jcode-tui/src/tui/ui_tests/rendering.rs
 //! Fully user-configurable TUI colors.
 //!
 //! The TUI's colors come from two places:

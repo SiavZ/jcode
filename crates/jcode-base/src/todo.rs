@@ -37,7 +37,8 @@
 // ├── ./crates/jcode-app-core/src/server/swarm_todo_link/tests/{assignments.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/{completion.rs, handoff_tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/swarm/{hosted_tools.rs}
-// ├── ./crates/jcode-app-core/src/serverless_runtime/{swarm_part_01.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{swarm_part_01.rs, swarm_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/swarm_tests/{hosted_workers.rs}
 // ├── ./crates/jcode-app-core/src/tool/communicate/{workers.rs}
 // ├── ./crates/jcode-app-core/src/tool/communicate_tests/{assign_next.rs, messaging.rs}
 // ├── ./crates/jcode-app-core/src/tool/session_search/{results.rs} ./crates/jcode-app-core/src/tool/{todo.rs}
@@ -46,10 +47,10 @@
 // ├── ./crates/jcode-app-core/src/tool/todo_tests/{completion.rs, histories.rs, parsing.rs, plan_writes.rs, schema.rs}
 // ├── ./crates/jcode-base/src/bus/{payloads.rs} ./crates/jcode-base/src/{lib.rs, mobile_sync_helpers_01.rs}
 // ├── ./crates/jcode-base/src/{mobile_sync_tests_additional_tests.rs, process_title.rs, todo_native_tests.rs}
-// ├── ./crates/jcode-base/src/mobile_sync/{http.rs} ./crates/jcode-base/src/todo/{lane_sync_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{commands.rs, commands_improve.rs, commands_review.rs, observe.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{prompt_history_peer.rs, remote_stall_guard_tests.rs, replay_export_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{todo_completion.rs, todos_remote_cache.rs, todos_view_tests.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/background_tests/{sidecar_refresh.rs} ./crates/jcode-base/src/mobile_sync/{http.rs}
+// ├── ./crates/jcode-base/src/todo/{lane_sync_tests.rs} ./crates/jcode-tui/src/tui/app/{commands.rs, commands_improve.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_review.rs, observe.rs, prompt_history_peer.rs, remote_stall_guard_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{replay_export_tests.rs, todo_completion.rs, todos_remote_cache.rs, todos_view_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/commands/{poke.rs} ./crates/jcode-tui/src/tui/app/commands/poke/{todos.rs}
 // ├── ./crates/jcode-tui/src/tui/app/commands_improve/{prompts.rs} ./crates/jcode-tui/src/tui/app/input/{auto_poke.rs}
 // ├── ./crates/jcode-tui/src/tui/app/input/{ssh_loop_followup_tests.rs}
@@ -60,6 +61,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/{remote_failover_routes_additional_tests.rs, remote_reload_followup_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{state_model_poke_03_additional_tests.rs, state_model_poke_03_turn_completion.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{todo_card.rs, todo_completion.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/auto_poke_cycles/{finished_cycles.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{improvement_commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{interrupted_followups.rs, part_02.rs}
@@ -81,10 +83,14 @@
 // ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_card_details.rs, todo_card_status.rs, todo_card_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_completion.rs, todo_dependency_tests.rs, todo_items.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_outcome_tests.rs, todo_palette.rs, todo_payload.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_tool_output_tests.rs} ./src/cli/commands/{run_agent.rs, run_ndjson.rs}
-// ├── ./src/cli/commands/{run_output.rs, todo_followup.rs} ./src/cli/commands/tests/{auto_poke_followups.rs, fixtures.rs}
-// ├── ./src/cli/commands/tests/{one_shot_sessions.rs, run_dependencies.rs} ./src/cli/commands/todo_followup/{gate_review.rs}
-// └── ./src/cli/commands/todo_followup/{todo_state.rs} ./src/cli/{commands_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_tool_output_tests.rs} ./crates/jcode-tui/src/tui/{ui_todo_changes.rs}
+// ├── ./crates/jcode-tui/src/tui/{ui_todo_stages.rs, ui_todo_stages_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_todo_changes/{tests.rs} ./crates/jcode-tui/src/tui/ui_todo_stages/{agents.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_todo_stages/{lane_heading.rs, lane_row.rs, lane_status.rs, phase_pips.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_todo_stages_tests/{blockers.rs, live_status.rs} ./src/cli/commands/{run_agent.rs}
+// ├── ./src/cli/commands/{run_ndjson.rs, run_output.rs, todo_followup.rs} ./src/cli/commands/tests/{auto_poke_followups.rs}
+// ├── ./src/cli/commands/tests/{fixtures.rs, one_shot_sessions.rs, run_dependencies.rs}
+// └── ./src/cli/commands/todo_followup/{gate_review.rs, todo_state.rs} ./src/cli/{commands_tests.rs}
 //! Todo persistence plus a re-export of the shared pure policy in
 //! `jcode-todo-policy`, so existing `crate::todo::*` callers are unchanged.
 

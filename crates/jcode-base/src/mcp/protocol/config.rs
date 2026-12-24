@@ -17,6 +17,7 @@
 // ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
 // ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
 // ├── crates/jcode-base/src/mcp/channel_project_tests.rs
+// ├── crates/jcode-base/src/mcp/client/channel.rs
 // ├── crates/jcode-base/src/mcp/manager.rs
 // ├── crates/jcode-base/src/mcp/manager/connect.rs
 // ├── crates/jcode-base/src/mcp/manager/guidance.rs

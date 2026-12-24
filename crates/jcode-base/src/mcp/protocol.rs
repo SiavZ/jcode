@@ -22,6 +22,7 @@
 // ├── crates/jcode-app-core/src/tool/tests_part_01.rs
 // ├── crates/jcode-app-core/src/tool/tests_part_05.rs
 // ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/client/channel.rs
 // ├── crates/jcode-base/src/mcp/client/handle.rs
 // ├── crates/jcode-base/src/mcp/client_pagination_tests.rs
 // ├── crates/jcode-base/src/mcp/client_unit_tests.rs
@@ -54,6 +55,7 @@
 // ├── crates/jcode-base/src/mcp/remote/transport_tests.rs
 // ├── crates/jcode-base/src/mcp/remote_tests.rs
 // ├── crates/jcode-base/src/mcp/schema_cache.rs
+// ├── crates/jcode-base/src/mcp/schema_cache/shared_snapshot_tests.rs
 // ├── crates/jcode-base/src/mcp/schema_cache_tests.rs
 // ├── crates/jcode-base/src/mcp/tool.rs
 // ├── crates/jcode-base/src/mcp/trust.rs

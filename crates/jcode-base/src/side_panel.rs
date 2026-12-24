@@ -90,7 +90,10 @@
 // ├── crates/jcode-tui/src/tui/ui_pinned/render.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned/render_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned_tests.rs
-// └── crates/jcode-tui/src/tui/ui_pinned_utils.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned_utils.rs
+// ├── src/bin/tui_bench/bench_state.rs
+// ├── src/bin/tui_bench/session_import.rs
+// └── src/bin/tui_bench/tui_state.rs
 use anyhow::{Context, Result};
 pub use jcode_side_panel_types::{
     PersistedSidePanelPage, PersistedSidePanelState, SidePanelPage, SidePanelPageFormat,

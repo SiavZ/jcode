@@ -72,7 +72,11 @@
 // ├── crates/jcode-tui/src/tui/session_picker_scope_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker_search_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker_tests/resume_canvas.rs
-// └── crates/jcode-tui/src/tui/session_picker_tests/scrolling.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/scrolling.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial/animation_cadence.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/input_layout.rs
+// └── crates/jcode-tui/src/tui/ui_tests/pinned_todo_regressions.rs
 use super::{Config, environment::config_env_fingerprint};
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};

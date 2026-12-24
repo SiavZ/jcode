@@ -8,6 +8,7 @@
 // ├── crates/jcode-harness-api-server/src/translate.rs
 // ├── crates/jcode-harness-api-server/src/translate/credentials.rs
 // ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/events/admitted_event.rs
 // ├── crates/jcode-harness-api-server/src/translate/history.rs
 // ├── crates/jcode-harness-api-server/src/translate/messages.rs
 // ├── crates/jcode-harness-api-server/src/translate/models.rs

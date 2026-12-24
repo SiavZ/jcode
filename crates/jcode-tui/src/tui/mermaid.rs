@@ -44,6 +44,10 @@
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_reset_tests.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane/debug_snapshot.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane/fit_plan.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane/sizing.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_image/anchored_items.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_image/geometry.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_image/payloads.rs
@@ -59,7 +63,13 @@
 // ├── crates/jcode-tui/src/tui/ui_pinned_mermaid_debug.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned_tests.rs
 // ├── crates/jcode-tui/src/video_export.rs
-// └── crates/jcode-tui/src/video_export/svg.rs
+// ├── crates/jcode-tui/src/video_export/svg.rs
+// ├── src/bin/tui_bench.rs
+// ├── src/bin/tui_bench/bench_state.rs
+// ├── src/bin/tui_bench/frame_run.rs
+// ├── src/bin/tui_bench/report.rs
+// ├── src/bin/tui_bench/standalone_modes.rs
+// └── src/cli/terminal.rs
 pub use jcode_tui_mermaid::{
     DiagramBlock, DiagramCacheKey, DiagramId, DiagramInfo, DiagramOrigin, DiagramRenderProfile,
     DiagramRenderRequest, ImageStateInfo, InlineFitReadiness, MermaidCacheEntry, MermaidContent,

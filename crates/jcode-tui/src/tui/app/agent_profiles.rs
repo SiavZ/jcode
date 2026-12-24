@@ -20,7 +20,7 @@
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/keys.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/openers.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
-// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter/slash_input.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/control_replies.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs

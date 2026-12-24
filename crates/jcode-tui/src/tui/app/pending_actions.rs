@@ -23,6 +23,7 @@
 // ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
 // ├── crates/jcode-tui/src/tui/app/provider_recovery_status_tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/send.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/split.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/rewind.rs
@@ -56,6 +57,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery/remote_reconciliation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/failover_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_retry_tests.rs

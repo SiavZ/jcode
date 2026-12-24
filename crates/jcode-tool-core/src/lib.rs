@@ -47,7 +47,7 @@
 // ├── ./crates/jcode-app-core/src/tool/tests/{mcp_collision.rs} ./crates/jcode-app-core/src/tool/todo/{execution.rs}
 // ├── ./crates/jcode-app-core/src/tool/todo/{schema.rs} ./crates/jcode-app-core/src/tool/todo_tests/{completion.rs}
 // ├── ./crates/jcode-base/tests/{mcp_stdio_collision_integration.rs} ./crates/jcode-tui/src/tui/app/{turn.rs}
-// └── ./crates/jcode-tui/src/tui/app/turn/{execute.rs}
+// └── ./crates/jcode-tui/src/tui/app/{turn_recovery_tests.rs} ./crates/jcode-tui/src/tui/app/turn/{execute.rs}
 #![deny(unsafe_code)]
 use anyhow::Result;
 use async_trait::async_trait;

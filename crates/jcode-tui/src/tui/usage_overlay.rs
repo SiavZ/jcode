@@ -10,7 +10,8 @@
 // ├── crates/jcode-tui/src/tui/app/window_fields.rs
 // ├── crates/jcode-tui/src/tui/inline_picker.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
-// └── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/panel_state.rs
+// └── src/bin/tui_bench/tui_state.rs
 pub use jcode_tui_usage_overlay::{
     OverlayAction, UsageOverlay, UsageOverlayItem, UsageOverlayStatus, UsageOverlaySummary,
 };

@@ -25,9 +25,15 @@
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/terminal.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/call_settlement.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/receipt_history.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/usage_snapshot_corrections.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
-// └── crates/jcode-tui/src/tui/app/turn/response.rs
+// ├── crates/jcode-tui/src/tui/app/turn/response.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests.rs
+// └── crates/jcode-tui/src/tui/app/turn_usage_tests/accepted_prompts.rs
 use super::*;
 use crate::tui::{TuiState, detect_kv_cache_problem};
 

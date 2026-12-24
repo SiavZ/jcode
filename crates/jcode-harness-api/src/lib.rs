@@ -38,6 +38,7 @@
 // ├── crates/jcode-harness-api-server/src/translate/creation_policy.rs
 // ├── crates/jcode-harness-api-server/src/translate/credentials.rs
 // ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/events/admitted_event.rs
 // ├── crates/jcode-harness-api-server/src/translate/history.rs
 // ├── crates/jcode-harness-api-server/src/translate/messages.rs
 // ├── crates/jcode-harness-api-server/src/translate/models.rs
@@ -68,6 +69,7 @@
 // ├── crates/jcode-harness-api-server/src/translate_tests/rewind_tests.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests/session_list.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests/text_framing_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests/text_framing_tests/citations.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests_additional_tests.rs
 // ├── crates/jcode-harness-api-server/src/user_response_capability_tests.rs
@@ -75,11 +77,13 @@
 // ├── crates/jcode-harness-api/src/client.rs
 // ├── crates/jcode-harness-api/src/harness_api_tests/schema_snapshot.rs
 // ├── crates/jcode-harness-api/src/harness_api_tests/session_frames.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/soft_interrupt_frames.rs
 // ├── crates/jcode-sdk/examples/ssh_prompt.rs
 // ├── crates/jcode-sdk/src/auth.rs
 // ├── crates/jcode-sdk/src/client.rs
 // ├── crates/jcode-sdk/src/client/connect.rs
 // ├── crates/jcode-sdk/src/client/controls.rs
+// ├── crates/jcode-sdk/src/client/event_stream.rs
 // ├── crates/jcode-sdk/src/client/events.rs
 // ├── crates/jcode-sdk/src/client/global_session_workers.rs
 // ├── crates/jcode-sdk/src/client/reader.rs
@@ -101,6 +105,7 @@
 // ├── crates/jcode-sdk/src/turn_retry.rs
 // ├── crates/jcode-sdk/tests/client_behavior.rs
 // ├── crates/jcode-sdk/tests/client_behavior/additional_tests.rs
+// ├── crates/jcode-sdk/tests/client_behavior/event_routing.rs
 // ├── crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs
 // ├── crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs
 // ├── crates/jcode-sdk/tests/client_behavior/rewind_tests.rs

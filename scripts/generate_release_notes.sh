@@ -10,7 +10,8 @@
 # └── external: python3 [build]
 # Inbound consuming file tree:
 # scripts/generate_release_notes.sh
-# └── .github/workflows/ci.yml
+# ├── .github/scripts/ci_release_automation.sh
+# └── scripts/quick-release.sh
 set -euo pipefail
 
 # Generate a human-readable release notes body for a jcode release (issue #435).

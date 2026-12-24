@@ -26,6 +26,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote_notifications/tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote_notifications_presentation.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery/agent_completion.rs
 // ├── crates/jcode-tui/src/tui/app/runtime_types.rs
 // ├── crates/jcode-tui/src/tui/app/terminal_setup_command.rs
 // ├── crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
@@ -43,7 +44,8 @@
 // ├── crates/jcode-tui/src/tui/ui_messages/swarm_message_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/swarm_notification.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/system_message.rs
-// └── crates/jcode-tui/src/tui/ui_messages/system_row_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/system_row_tests.rs
+// └── crates/jcode-tui/src/tui/ui_tools/usage_header.rs
 #![deny(unsafe_code)]
 mod anchor;
 mod cache;

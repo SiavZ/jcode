@@ -27,7 +27,8 @@
 // ├── crates/jcode-provider-openrouter-runtime/src/profile_config.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/request_headers.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
-// └── crates/jcode-tui/src/tui/app/auth/grok_build.rs
+// ├── crates/jcode-tui/src/tui/app/auth/grok_build.rs
+// └── src/cli/login/vendor_flows.rs
 //! Grok Build (Grok CLI subscription) credentials and client identity.
 //!
 //! Jcode talks to the Grok CLI chat proxy (`https://cli-chat-proxy.grok.com/v1`)

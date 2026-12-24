@@ -24,7 +24,8 @@
 // ├── crates/jcode-tui/src/tui/info_widget_gallery_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_placement_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_tests.rs
-// └── crates/jcode-tui/src/tui/ui/draw_frame/widget_pass.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/widget_pass.rs
+// └── crates/jcode-tui/src/tui/ui_tests/swarm_buffer.rs
 use super::{
     InfoWidgetData, Side, WidgetKind, WidgetPlacement,
     content::{render_sections, render_widget_content},

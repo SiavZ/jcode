@@ -1050,28 +1050,6 @@
         {"target": "crates/jcode-provider-openai/src/websocket_health.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod websocket_health", "relation": "module-declaration"}
       ]
     },
-    "crates/jcode-provider-openai/src/request.rs": {
-      "owner": "phase08-client-providers",
-      "kind": "first-party",
-      "role": "Responses input replay",
-      "build_identity": "jcode-provider-openai",
-      "reusable": true,
-      "purpose": "Convert stored chat turns into Responses input with bounded compaction replay and optional hosted search downgrade.",
-      "invariants": "Preserve native reasoning without output-only status, repair tool output order and report discarded compaction through the logger.",
-      "public_api": ["OPENAI_ENCRYPTED_CONTENT_PROVIDER_MAX_CHARS", "OPENAI_ENCRYPTED_CONTENT_SAFE_MAX_CHARS", "openai_encrypted_content_is_sendable", "openai_encrypted_content_fallback_summary", "is_openai_encrypted_content_too_large_error", "build_responses_input", "downgrade_web_search_calls", "build_responses_input_with_logger", "OpenAiRequestLogLevel", "build_tools", "build_tool", "insert_additional_tools"],
-      "tests": ["crates/jcode-provider-openai/src/request/tests.rs", "crates/jcode-provider-openai/src/request_normalization_tests.rs", "crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs"],
-      "registrations": ["crates/jcode-provider-openai/src/lib.rs mod request"],
-      "outbound": [
-        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ChatMessage, Role, TOOL_OUTPUT_MISSING_TEXT and sanitize_tool_id"},
-        {"target": "crates/jcode-message-types/src/provider_native.rs", "kind": "static", "usage": "runtime", "evidence": "provider_native_text_fallback and PROVIDER_NATIVE_OPENAI"},
-        {"target": "crates/jcode-provider-openai/src/request/outputs.rs", "kind": "static", "usage": "runtime", "evidence": "mod outputs and public re-export and orphan_tool_output_to_user_message, rewrite counter, log levels and reorder_outputs"},
-        {"target": "crates/jcode-provider-openai/src/request/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests via #[path = \"request/tests.rs\"]", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-openai/src/request/tools.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod tools and public re-export", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-openai/src/request_normalization_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod normalization_tests via #[path = \"request_normalization_tests.rs\"]", "relation": "module-declaration"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value and json! for typed input items"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap, HashSet and relaxed orphan counter increments"}
-      ]
-    },
     "crates/jcode-provider-openai/src/request/outputs.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",
@@ -1162,42 +1140,6 @@
         {"target": "external: futures", "kind": "static", "usage": "test", "evidence": "executor::block_on and stream::iter"},
         {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "Error type on fixture chunks"},
         {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! lifecycle frames"}
-      ]
-    },
-    "crates/jcode-provider-openai/src/stream.rs": {
-      "owner": "phase08-client-providers",
-      "kind": "first-party",
-      "role": "Responses SSE decoder",
-      "build_identity": "jcode-provider-openai",
-      "reusable": true,
-      "purpose": "Buffer HTTP bytes and dispatch Responses events through the shared HTTP and WebSocket parser.",
-      "invariants": "Keep split UTF-8 intact, report actual model changes before dependent events and separate transport notices from structured content.",
-      "public_api": ["parse_openai_response_event", "OpenAIResponsesStream", "new", "transport_idle_for", "transport_bytes", "extract_usage_from_response", "handle_openai_output_item", "StreamingToolCallState", "impl Stream for OpenAIResponsesStream"],
-      "tests": ["crates/jcode-provider-openai/src/resolved_model_tests.rs", "crates/jcode-provider-openai/src/stream_benchmarks.rs", "crates/jcode-provider-openai/src/stream_citation_tests.rs", "crates/jcode-provider-openai/src/stream_tests.rs", "crates/jcode-provider-openai/src/stream_tests/usage.rs", "crates/jcode-provider-openai/src/stream_tool_tests.rs", "crates/jcode-provider-openai/src/stream_tool_tests/identity.rs", "crates/jcode-provider-openai/src/text_framing_tests.rs"],
-      "registrations": ["crates/jcode-provider-openai/src/lib.rs mod stream", "impl Stream for OpenAIResponsesStream"],
-      "outbound": [
-        {"target": "crates/jcode-provider-openai/src/stream_text.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path stream_text.rs mod text"},
-        {"target": "crates/jcode-core/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "Utf8StreamDecoder and sse_data_line"},
-        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "redacted parse errors and allowlisted cache evidence"},
-        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent construction"},
-        {"target": "crates/jcode-message-types/src/provider_native.rs", "kind": "static", "usage": "runtime", "evidence": "PROVIDER_NATIVE_OPENAI for hosted searches"},
-        {"target": "crates/jcode-provider-openai/src/resolved_model_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod resolved_model_tests via #[path = \"resolved_model_tests.rs\"]", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-openai/src/stream/metadata.rs", "kind": "static", "usage": "runtime", "evidence": "mod metadata and cache_response_evidence, extract_error_with_retry, tier, stop and usage extraction"},
-        {"target": "crates/jcode-provider-openai/src/stream/output.rs", "kind": "static", "usage": "runtime", "evidence": "mod output and handle_openai_output_item on completed snapshots"},
-        {"target": "crates/jcode-provider-openai/src/stream/tools.rs", "kind": "static", "usage": "runtime", "evidence": "mod tools and tool_call_state, update_tool_call_from_item, stream_tool_calls and complete_tool_arguments"},
-        {"target": "crates/jcode-provider-openai/src/stream_benchmarks.rs", "kind": "declaration", "usage": "test", "evidence": "mod benchmarks via #[path = \"stream_benchmarks.rs\"]", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-openai/src/stream_citation_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod stream_citation_tests via #[path = \"stream_citation_tests.rs\"]", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-openai/src/stream_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests via #[path = \"stream_tests.rs\"]", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-openai/src/stream_tool_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod stream_tool_tests via #[path = \"stream_tool_tests.rs\"]", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-openai/src/text_framing_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod text_framing_tests via #[path = \"text_framing_tests.rs\"]", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-openai/src/websocket_health.rs", "kind": "static", "usage": "runtime", "evidence": "is_structured_response_event and is_websocket_fallback_notice"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result and stream error context"},
-        {"target": "external: bytes", "kind": "static", "usage": "runtime", "evidence": "Bytes for transport chunks"},
-        {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "Stream and poll_next"},
-        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "Error from HTTP body"},
-        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Deserialize for ResponseSseEvent"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_str of event envelopes"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Pin, Poll, Instant, pending queue and call maps"}
       ]
     },
     "crates/jcode-provider-openai/src/stream/metadata.rs": {
@@ -1551,56 +1493,6 @@
         {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "info on reasoning repairs, injected answers and reordered output"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value inspection and json! placeholders"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap, HashSet and VecDeque for output positions and per-ID queues"}
-      ]
-    },
-    "crates/jcode-provider-openrouter/src/stream.rs": {
-      "owner": "phase08-client-providers",
-      "kind": "first-party",
-      "role": "OpenRouter SSE stream",
-      "build_identity": "jcode-provider-openrouter",
-      "reusable": true,
-      "purpose": "Decode chat response chunks, track upstream provider pins and emit model, usage, reasoning and tool events.",
-      "invariants": "Carry partial UTF-8 and JSON across chunks, strip only cumulative reasoning and finish valid streams once.",
-      "public_api": ["OpenRouterStream", "new", "impl Stream for OpenRouterStream"],
-      "tests": ["crates/jcode-provider-openrouter/src/stream_tests.rs", "crates/jcode-provider-openrouter/src/stream_tests/reasoning.rs", "crates/jcode-provider-openrouter/src/stream_tests/tool_calls.rs"],
-      "registrations": ["crates/jcode-provider-openrouter/src/lib.rs mod stream", "impl Stream for OpenRouterStream"],
-      "outbound": [
-        {"target": "crates/jcode-core/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "Utf8StreamDecoder and truncate_str"},
-        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "warn on malformed or incomplete stream data"},
-        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent chat output"},
-        {"target": "crates/jcode-provider-core/src/chat_tool_calls.rs", "kind": "static", "usage": "runtime", "evidence": "IndexedToolCalls accumulator"},
-        {"target": "crates/jcode-provider-openrouter/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ProviderPin, PinSource and is_kimi_model"},
-        {"target": "crates/jcode-provider-openrouter/src/stream_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests via #[path = \"stream_tests.rs\"]", "relation": "module-declaration"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result and stream errors"},
-        {"target": "external: bytes", "kind": "static", "usage": "runtime", "evidence": "Bytes transport chunks"},
-        {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "Stream and StreamExt::fuse"},
-        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "Error on HTTP response body"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value and incremental JSON parsing"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Pin, Poll, VecDeque and shared provider pin"}
-      ]
-    },
-    "crates/jcode-provider-openrouter/src/stream_tests.rs": {
-      "owner": "phase08-client-providers",
-      "kind": "first-party",
-      "role": "OpenRouter transport tests",
-      "build_identity": "jcode-provider-openrouter",
-      "reusable": true,
-      "purpose": "Replay batched, fragmented and truncated chat streams and check model, usage and terminal events.",
-      "invariants": "Preserve UTF-8 and split arguments, suppress repeated model IDs and distinguish a valid finish from incomplete EOF.",
-      "public_api": [],
-      "tests": ["crates/jcode-provider-openrouter/src/stream_tests.rs"],
-      "registrations": ["crates/jcode-provider-openrouter/src/stream.rs mod tests via #[path = \"stream_tests.rs\"]"],
-      "outbound": [
-        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "StreamEvent and ToolCall assertions"},
-        {"target": "crates/jcode-provider-core/src/transport.rs", "kind": "static", "usage": "test", "evidence": "is_transient_transport_error on malformed termination"},
-        {"target": "crates/jcode-provider-openrouter/src/stream.rs", "kind": "static", "usage": "test", "evidence": "OpenRouterStream, take_sse_event and parse_next_event"},
-        {"target": "crates/jcode-provider-openrouter/src/stream_tests/reasoning.rs", "kind": "declaration", "usage": "test", "evidence": "mod reasoning via #[path = \"stream_tests/reasoning.rs\"]", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-openrouter/src/stream_tests/tool_calls.rs", "kind": "declaration", "usage": "test", "evidence": "mod tool_calls via #[path = \"stream_tests/tool_calls.rs\"]", "relation": "module-declaration"},
-        {"target": "external: bytes", "kind": "static", "usage": "test", "evidence": "Bytes for split UTF-8 chunks"},
-        {"target": "external: futures", "kind": "static", "usage": "test", "evidence": "StreamExt, executor and mock streams"},
-        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "Error on mock body"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! frames and argument validation"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "shared pin and buffered event checks"}
       ]
     },
     "crates/jcode-provider-openrouter/src/stream_tests/reasoning.rs": {

@@ -20,7 +20,9 @@
 // ├── crates/jcode-base/src/embedding_backend/tests.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/memory.rs
-// └── crates/jcode-base/src/memory/similarity.rs
+// ├── crates/jcode-base/src/memory/similarity.rs
+// ├── src/bin/memory_recall_bench/config_ranking.rs
+// └── src/bin/memory_recall_bench/embedding_backends.rs
 //! Pluggable embedding backends for memory retrieval.
 //!
 //! Memory dense-retrieval embeds two kinds of text: stored memories (passages)

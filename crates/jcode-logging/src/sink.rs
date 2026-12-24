@@ -27,6 +27,7 @@
 // ├── crates/jcode-logging/src/lib.rs
 // ├── crates/jcode-logging/tests/watchdog_idle_probe.rs
 // ├── crates/jcode-logging/tests/watchdog_stall_probe.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/session_picker/cloud_presence.rs
 // ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/timing.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading.rs

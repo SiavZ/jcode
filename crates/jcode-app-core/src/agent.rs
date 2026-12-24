@@ -167,14 +167,18 @@
 // ├── ./crates/jcode-app-core/src/server/usage_limit_resume/{driver.rs, turn.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/{cancellation.rs, inference_routing_tests.rs, interleaves.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/exact_route/{tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/worker_callback_tests/{worker_rpcs.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/{conversation.rs, hosted_search_tests.rs, swarm_part_01.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/{turn_handoff.rs}
 // ├── ./crates/jcode-app-core/src/tool/{creation_policy_tests.rs, skill_generation_tests.rs}
 // ├── ./crates/jcode-app-core/src/tool/tests/{mcp_collision.rs, sdk.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{terminal.rs} ./src/cli/{commands.rs, commands_json_output.rs}
-// ├── ./src/cli/commands/{json_output_usage_tests.rs, run_agent.rs, run_ndjson.rs}
-// ├── ./src/cli/commands/tests/{background_completions.rs, one_shot_sessions.rs, session_routing.rs}
-// └── ./src/cli/dispatch/{command_dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{terminal.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{serverless_recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/serverless_recovery/{continuation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/serverless_local_resume/{rejections.rs} ./src/cli/auth_test/{tool_smoke.rs}
+// ├── ./src/cli/{commands.rs, commands_json_output.rs} ./src/cli/commands/{json_output_usage_tests.rs, run_agent.rs}
+// ├── ./src/cli/commands/{run_ndjson.rs} ./src/cli/commands/tests/{background_completions.rs, one_shot_sessions.rs}
+// └── ./src/cli/commands/tests/{session_routing.rs} ./src/cli/dispatch/{command_dispatch.rs}
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 #[cfg(test)]
 mod cache_monitor_tests;

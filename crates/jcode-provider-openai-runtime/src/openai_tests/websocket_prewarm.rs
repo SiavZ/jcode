@@ -24,7 +24,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/overload_retry.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_cancellation.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix_fixture.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_terminal.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/socket_identity.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_tests/terminal_recovery.rs

@@ -27,10 +27,11 @@
 // ├── crates/jcode-base/src/usage/account_probes.rs
 // ├── crates/jcode-base/src/usage/claude_refresh_source_tests.rs
 // ├── crates/jcode-base/src/usage/credential_cache_tests.rs
-// ├── crates/jcode-base/src/usage/local_activity.rs
+// ├── crates/jcode-base/src/usage/local_activity/tests.rs
 // ├── crates/jcode-base/src/usage/reports.rs
 // ├── crates/jcode-base/src/usage/tasks.rs
 // ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/account_credentials.rs
 // ├── crates/jcode-base/src/usage/tests/accounts.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs

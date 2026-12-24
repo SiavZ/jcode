@@ -16,6 +16,7 @@
 // ├── crates/jcode-tui/src/tui/app/cache_baseline.rs
 // ├── crates/jcode-tui/src/tui/app/cache_request.rs
 // ├── crates/jcode-tui/src/tui/app/cache_usage.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_cache_stats.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs
 // ├── crates/jcode-tui/src/tui/app/tests/kv_cache_provider_identity.rs

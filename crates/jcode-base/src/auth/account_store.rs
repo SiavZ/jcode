@@ -59,7 +59,9 @@
 // ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/management.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/tables.rs
-// └── crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── src/cli/login/scriptable/complete_oauth.rs
+// └── src/cli/login/vendor_flows.rs
 use anyhow::Result;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

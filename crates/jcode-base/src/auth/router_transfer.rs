@@ -15,7 +15,8 @@
 // crates/jcode-base/src/auth/router_transfer.rs
 // ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
 // ├── crates/jcode-base/src/auth/mod.rs
-// └── crates/jcode-base/src/auth/router_transfer/tests.rs
+// ├── crates/jcode-base/src/auth/router_transfer/tests.rs
+// └── src/cli/cloud_move/credentials.rs
 //! One-way transfer of the account router's non-OAuth-pool credential sources
 //! for a cloud handoff.
 //!

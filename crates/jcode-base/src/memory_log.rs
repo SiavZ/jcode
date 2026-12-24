@@ -19,7 +19,8 @@
 // ├── crates/jcode-base/src/memory/pending/delivery.rs
 // ├── crates/jcode-base/src/memory_agent.rs
 // ├── crates/jcode-base/src/memory_judge_metrics.rs
-// └── crates/jcode-base/src/memory_log/tests.rs
+// ├── crates/jcode-base/src/memory_log/tests.rs
+// └── src/cli/startup.rs
 //! Persistent memory event log for post-session analysis.
 //!
 //! Writes structured JSONL (one JSON object per line) to:

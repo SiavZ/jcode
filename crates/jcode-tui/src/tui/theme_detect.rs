@@ -15,7 +15,8 @@
 // ├── crates/jcode-tui/src/tui/app/commands_colors.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
-// └── crates/jcode-tui/src/tui/terminal_events.rs
+// ├── crates/jcode-tui/src/tui/terminal_events.rs
+// └── src/cli/terminal.rs
 //! Terminal light/dark theme detection.
 //!
 //! Interactive startup and live refresh share the `terminal_events` reader.

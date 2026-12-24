@@ -256,28 +256,6 @@
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::task::spawn_blocking, tokio::fs::read"}
       ]
     },
-    "crates/jcode-serverless/src/gateway/cancellation.rs": {
-      "owner": "phase00-crate-jcode-serverless",
-      "kind": "first-party",
-      "role": "turn registry and task-local progress",
-      "build_identity": "jcode-serverless",
-      "reusable": true,
-      "purpose": "Track active turn owners, pending stops, interleaves and live activity reporters.",
-      "invariants": "Scope cancellation to tenant, session and turn and exclude the pending inbox from serialization.",
-      "public_api": ["LiveTurnProgress", "InterleaveRequest", "LiveTurnEvent", "report_live_usage", "live_usage_reporter", "live_text_reporter", "live_event_reporter", "live_interleave_taker"],
-      "tests": ["crates/jcode-serverless/src/gateway/cancellation_part_01.rs", "crates/jcode-serverless/src/gateway/turns_tests.rs"],
-      "registrations": ["crates/jcode-serverless/src/gateway.rs mod cancellation"],
-      "outbound": [
-        {"target": "crates/jcode-serverless/src/gateway/turn_isolation_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) path turn_isolation_tests.rs mod turn_isolation_tests"},
-        {"target": "crates/jcode-serverless/src/gateway.rs", "kind": "static", "usage": "runtime", "evidence": "Result and StdMutex imports for TurnCancellations"},
-        {"target": "crates/jcode-serverless/src/gateway/cancellation/routes.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod routes", "relation": "module-declaration"},
-        {"target": "crates/jcode-serverless/src/gateway/cancellation_part_01.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
-        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow::ensure"},
-        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "serde::Serialize, serde::Deserialize"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "StdMutex of active turns and Instant for pending cancellation expiry"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync::watch, tokio::task_local, tokio::time::sleep"}
-      ]
-    },
     "crates/jcode-serverless/src/gateway/cancellation/routes.rs": {
       "owner": "phase00-crate-jcode-serverless",
       "kind": "first-party",
@@ -529,28 +507,6 @@
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::fs::read_to_string, std::result::Result, std::path::Path, std::fs::read_dir"}
       ]
     },
-    "crates/jcode-serverless/src/gateway/onboarding.rs": {
-      "owner": "phase00-crate-jcode-serverless",
-      "kind": "first-party",
-      "role": "first-session history",
-      "build_identity": "jcode-serverless",
-      "reusable": true,
-      "purpose": "Record bounded onboarding events and reconstruct early activity from tenant files.",
-      "invariants": "Classify sessions at first submission, leave ambiguous history unknown and keep diagnostic failures nonfatal.",
-      "public_api": ["OnboardingEvent", "TenantOnboardingSnapshot"],
-      "tests": ["crates/jcode-serverless/src/gateway/onboarding_part_01.rs"],
-      "registrations": ["crates/jcode-serverless/src/gateway.rs mod onboarding"],
-      "outbound": [
-        {"target": "crates/jcode-serverless/src/gateway/metrics/host.rs", "kind": "static", "usage": "runtime", "evidence": "now_unix_s for event timestamps"},
-        {"target": "crates/jcode-serverless/src/gateway/onboarding_helpers_01.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod sampling", "relation": "module-declaration"},
-        {"target": "crates/jcode-serverless/src/gateway/onboarding_part_01.rs", "kind": "include", "usage": "test", "evidence": "include!(\"onboarding_part_01.rs\")"},
-        {"target": "crates/jcode-serverless/src/gateway/oplog.rs", "kind": "static", "usage": "runtime", "evidence": "log_err and ledger diagnostics"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result for update and log_err"},
-        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "serde::Serialize, serde::Deserialize"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_slice, serde_json::to_vec"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::collections::BTreeMap, std::path::Path, std::fs::read_dir, std::fs::symlink_metadata, std::io::ErrorKind::NotFound"}
-      ]
-    },
     "crates/jcode-serverless/src/gateway/onboarding_helpers_01.rs": {
       "owner": "phase00-crate-jcode-serverless",
       "kind": "first-party",
@@ -776,43 +732,6 @@
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::ops::Not::not"}
       ]
     },
-    "crates/jcode-serverless/src/gateway/turns.rs": {
-      "owner": "phase00-crate-jcode-serverless",
-      "kind": "first-party",
-      "role": "live turn orchestration",
-      "build_identity": "jcode-serverless",
-      "reusable": true,
-      "purpose": "Coordinate admission, checkpointing, execution, settlement and streamed or plain replies.",
-      "invariants": "Acquire session ownership before execution and settle counters on successful and failed turns.",
-      "public_api": [],
-      "tests": ["crates/jcode-serverless/src/gateway/turns_tests.rs", "crates/jcode-serverless/src/gateway/turns/client_error_body_tests.rs"],
-      "registrations": ["crates/jcode-serverless/src/gateway.rs mod turns"],
-      "outbound": [
-        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "parse_failover_prompt_message"},
-        {"target": "crates/jcode-serverless/src/gateway.rs", "kind": "static", "usage": "runtime", "evidence": "respond and TurnExecutor"},
-        {"target": "crates/jcode-serverless/src/gateway/cancellation.rs", "kind": "static", "usage": "runtime", "evidence": "register_superseding and with_live_progress"},
-        {"target": "crates/jcode-serverless/src/gateway/client_identity.rs", "kind": "static", "usage": "runtime", "evidence": "from_turn"},
-        {"target": "crates/jcode-serverless/src/gateway/handoff.rs", "kind": "static", "usage": "runtime", "evidence": "Lease, Boundary and merge_usage"},
-        {"target": "crates/jcode-serverless/src/gateway/metrics.rs", "kind": "static", "usage": "runtime", "evidence": "GatewayMetrics and TurnCheckpoint"},
-        {"target": "crates/jcode-serverless/src/gateway/metrics/host.rs", "kind": "static", "usage": "runtime", "evidence": "now_unix_s for checkpoints and accounting"},
-        {"target": "crates/jcode-serverless/src/gateway/onboarding.rs", "kind": "static", "usage": "runtime", "evidence": "record_submission and record_outcome"},
-        {"target": "crates/jcode-serverless/src/gateway/oplog.rs", "kind": "static", "usage": "runtime", "evidence": "log failed turn"},
-        {"target": "crates/jcode-serverless/src/gateway/session_usage.rs", "kind": "static", "usage": "runtime", "evidence": "submitted and record"},
-        {"target": "crates/jcode-serverless/src/gateway/turn_log.rs", "kind": "static", "usage": "runtime", "evidence": "append TurnLogEntry"},
-        {"target": "crates/jcode-serverless/src/gateway/turn_stream.rs", "kind": "static", "usage": "runtime", "evidence": "Emitter::new, drive and finish"},
-        {"target": "crates/jcode-serverless/src/gateway/turn_types.rs", "kind": "static", "usage": "runtime", "evidence": "TurnRequest and TurnResult"},
-        {"target": "crates/jcode-serverless/src/gateway/turns/checkpoint.rs", "kind": "static", "usage": "runtime", "evidence": "mod checkpoint and load_transcript, store_checkpoint, execute_turn and store_result"},
-        {"target": "crates/jcode-serverless/src/gateway/turns/client_error_body_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod client_error_body_tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-serverless/src/gateway/turns/errors.rs", "kind": "static", "usage": "runtime", "evidence": "mod errors and TurnErrorSink, client_error_body and upstream_failure_status"},
-        {"target": "crates/jcode-serverless/src/gateway/turns_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-serverless/src/gateway/usage.rs", "kind": "static", "usage": "runtime", "evidence": "meter and Exhausted"},
-        {"target": "crates/jcode-serverless/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "TenantContext and TenantId::Remote"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::anyhow, anyhow::Error"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_slice, serde_json::json, serde_json::to_vec"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::result::Result, std::path::Path::new"},
-        {"target": "external: tokio", "kind": "macro", "usage": "runtime", "evidence": "tokio::select"}
-      ]
-    },
     "crates/jcode-serverless/src/gateway/turns/checkpoint.rs": {
       "owner": "phase00-crate-jcode-serverless",
       "kind": "first-party",
@@ -877,36 +796,6 @@
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Error"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "StdMutex of GatewayMetrics"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "TcpStream in TurnErrorSink"}
-      ]
-    },
-    "crates/jcode-serverless/src/gateway/turns_tests.rs": {
-      "owner": "phase00-crate-jcode-serverless",
-      "kind": "first-party",
-      "role": "durable and streaming turn regressions",
-      "build_identity": "jcode-serverless",
-      "reusable": false,
-      "purpose": "Test replay, checkpoint failures, quota denial and streamed terminal results.",
-      "invariants": "Verify transcript safety, executor call counts and settled metrics across failure paths.",
-      "public_api": [],
-      "tests": ["crates/jcode-serverless/src/gateway/turns_tests.rs"],
-      "registrations": ["crates/jcode-serverless/src/gateway/turns.rs mod tests"],
-      "outbound": [
-        {"target": "crates/jcode-serverless/src/gateway.rs", "kind": "static", "usage": "test", "evidence": "TurnExecutor"},
-        {"target": "crates/jcode-serverless/src/gateway/handoff.rs", "kind": "static", "usage": "test", "evidence": "Lease and Headers"},
-        {"target": "crates/jcode-serverless/src/gateway/metrics.rs", "kind": "static", "usage": "test", "evidence": "GatewayMetrics and TurnCheckpoint"},
-        {"target": "crates/jcode-serverless/src/gateway/metrics/host.rs", "kind": "static", "usage": "test", "evidence": "now_unix_s for checkpoint timestamp"},
-        {"target": "crates/jcode-serverless/src/gateway/session_usage.rs", "kind": "static", "usage": "test", "evidence": "session_usage.snapshot"},
-        {"target": "crates/jcode-serverless/src/gateway/startup.rs", "kind": "static", "usage": "test", "evidence": "scan_inflight_checkpoints"},
-        {"target": "crates/jcode-serverless/src/gateway/turn_types.rs", "kind": "static", "usage": "test", "evidence": "TurnRequest and TurnResult"},
-        {"target": "crates/jcode-serverless/src/gateway/turns.rs", "kind": "static", "usage": "test", "evidence": "handle_live_turn"},
-        {"target": "crates/jcode-serverless/src/gateway/turns/checkpoint.rs", "kind": "static", "usage": "test", "evidence": "load_transcript, store_checkpoint and resume_checkpoint"},
-        {"target": "crates/jcode-serverless/src/gateway/usage.rs", "kind": "static", "usage": "test", "evidence": "Exhausted and quota fixtures"},
-        {"target": "crates/jcode-serverless/src/lib.rs", "kind": "static", "usage": "test", "evidence": "TenantContext::remote and TenantId"},
-        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "anyhow::bail, anyhow::anyhow"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::json, serde_json::from_value, serde_json::to_value"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::sync::atomic::{AtomicUsize, Ordering}, std::path::Path, std::fs::remove_file, std::fs::create_dir, std::fs::create_dir_all"},
-        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"},
-        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::test, tokio::spawn"}
       ]
     },
     "crates/jcode-serverless/src/gateway/usage.rs": {
@@ -1536,46 +1425,6 @@
         {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono::{DateTime, Datelike, Timelike, Utc}"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path::{Path, PathBuf}, std::time::{Duration, SystemTime}, std::fs::create_dir_all, std::fs::write, std::os::unix::fs::PermissionsExt"},
         {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "uuid::Uuid::new_v4, uuid::Uuid::parse_str, uuid::Version::Random"}
-      ]
-    },
-    "crates/jcode-telemetry-core/src/tests.rs": {
-      "owner": "phase08-client-providers",
-      "kind": "first-party",
-      "role": "telemetry unit test entry points",
-      "build_identity": "jcode-telemetry-core",
-      "reusable": true,
-      "purpose": "Arrange isolated session, consent, attribution, ownership and desktop cases under their original test names.",
-      "invariants": "Hold the shared environment guard across each stateful case including its checks and cleanup.",
-      "public_api": [],
-      "tests": ["crates/jcode-telemetry-core/src/tests.rs"],
-      "registrations": ["crates/jcode-telemetry-core/src/lib.rs mod tests"],
-      "outbound": [
-        {"target": "crates/jcode-telemetry-core/src/tests/tokens.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "mod tokens"},
-        {"target": "crates/jcode-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "env::set_var and remove_var"},
-        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_dir for escaped path fixture"},
-        {"target": "crates/jcode-telemetry-core/src/activity.rs", "kind": "static", "usage": "test", "evidence": "record_turn"},
-        {"target": "crates/jcode-telemetry-core/src/concurrency.rs", "kind": "static", "usage": "test", "evidence": "begin_concurrency_session"},
-        {"target": "crates/jcode-telemetry-core/src/consent.rs", "kind": "static", "usage": "test", "evidence": "status"},
-        {"target": "crates/jcode-telemetry-core/src/delivery.rs", "kind": "static", "usage": "test", "evidence": "DeliveryMode"},
-        {"target": "crates/jcode-telemetry-core/src/desktop.rs", "kind": "static", "usage": "test", "evidence": "record_desktop_active_on and record_desktop_update"},
-        {"target": "crates/jcode-telemetry-core/src/http.rs", "kind": "static", "usage": "test", "evidence": "payload_is_breaker_exempt"},
-        {"target": "crates/jcode-telemetry-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SESSION_STATE and TEST_EMITTED_PAYLOADS"},
-        {"target": "crates/jcode-telemetry-core/src/preferences.rs", "kind": "static", "usage": "test", "evidence": "set_usage_telemetry_enabled"},
-        {"target": "crates/jcode-telemetry-core/src/session.rs", "kind": "static", "usage": "test", "evidence": "begin_session_with_mode, end_session and record_crash"},
-        {"target": "crates/jcode-telemetry-core/src/state_support.rs", "kind": "static", "usage": "test", "evidence": "telemetry_id_path, write_private_file, read_existing_id, is_ci and onboarding_step_milestone_key"},
-        {"target": "crates/jcode-telemetry-core/src/tests/account_consent.rs", "kind": "declaration", "usage": "test", "evidence": "mod account_consent", "relation": "module-declaration"},
-        {"target": "crates/jcode-telemetry-core/src/tests/activity.rs", "kind": "static", "usage": "test", "evidence": "mod activity and counter and lifecycle assertions"},
-        {"target": "crates/jcode-telemetry-core/src/tests/desktop_events.rs", "kind": "static", "usage": "test", "evidence": "mod desktop_events and desktop event checks"},
-        {"target": "crates/jcode-telemetry-core/src/tests/fixtures.rs", "kind": "static", "usage": "test", "evidence": "mod fixtures and locks, wire fixtures, reset_session and emitted_events"},
-        {"target": "crates/jcode-telemetry-core/src/tests/ownership.rs", "kind": "static", "usage": "test", "evidence": "mod ownership and runtime concurrency checks"},
-        {"target": "crates/jcode-telemetry-core/src/tests/preferences.rs", "kind": "static", "usage": "test", "evidence": "mod preferences and consent and install checks"},
-        {"target": "crates/jcode-telemetry-core/src/tests/reports.rs", "kind": "static", "usage": "test", "evidence": "mod reports and usage attribution and normalization checks"},
-        {"target": "crates/jcode-telemetry-core/src/tests/todos.rs", "kind": "static", "usage": "test", "evidence": "mod todos and todo and correlation checks"},
-        {"target": "crates/jcode-telemetry-core/src/tests_additional_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod additional_permanent_telemetry_statuses_trip_the_process_breaker", "relation": "module-declaration"},
-        {"target": "crates/jcode-telemetry-core/src/usage.rs", "kind": "static", "usage": "test", "evidence": "ProviderUsage"},
-        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SessionEndReason and sanitize_telemetry_label"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_value, serde_json::json"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs::read_to_string"}
       ]
     },
     "crates/jcode-telemetry-core/src/tests/account_consent.rs": {

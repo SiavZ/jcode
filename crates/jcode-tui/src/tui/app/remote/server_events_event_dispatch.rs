@@ -26,6 +26,7 @@
 // crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/effort/tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests/refresh_notices.rs
 // ├── crates/jcode-tui/src/tui/app/remote/latency.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/runtime_command_tests.rs

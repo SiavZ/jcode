@@ -25,7 +25,10 @@
 // ├── crates/jcode-base/src/sidecar/transport.rs
 // ├── crates/jcode-base/src/sidecar_part_01_tests.rs
 // ├── crates/jcode-base/src/sidecar_part_02_tests.rs
-// └── crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── src/bin/memory_recall_bench/judge.rs
+// ├── src/bin/memory_recall_bench/llm_rerank.rs
+// └── src/bin/memory_recall_bench/llm_scoring.rs
 //! Lightweight sidecar client for fast, cheap model calls.
 //!
 //! Used for memory relevance verification and other quick tasks that don't

@@ -37,7 +37,11 @@
 // ├── crates/jcode-provider-antigravity-runtime/src/transport.rs
 // ├── crates/jcode-tui/src/tui/app/auth/google_oauth.rs
 // ├── crates/jcode-tui/src/tui/app/auth_antigravity_cli.rs
-// └── crates/jcode-tui/src/tui/app/auth_login_exchange.rs
+// ├── crates/jcode-tui/src/tui/app/auth_login_exchange.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory/loading.rs
+// ├── src/cli/login/vendor_flows.rs
+// ├── src/cli/provider_init/auto_detection.rs
+// └── src/cli/provider_init/oauth_consent.rs
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 

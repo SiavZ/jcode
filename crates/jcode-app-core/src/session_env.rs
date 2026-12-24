@@ -55,7 +55,8 @@
 // ├── crates/jcode-app-core/src/tool/session_http/selection.rs
 // ├── crates/jcode-app-core/src/tool/session_http_tests.rs
 // ├── crates/jcode-app-core/src/tool/tests_part_05.rs
-// └── crates/jcode-app-core/src/tool/websearch/custom/tests.rs
+// ├── crates/jcode-app-core/src/tool/websearch/custom/tests.rs
+// └── src/cli/cloud_session_ops.rs
 //! Ephemeral per-session overrides for tool subprocesses.
 //!
 //! These values may be credentials. Never log or persist this registry. Each

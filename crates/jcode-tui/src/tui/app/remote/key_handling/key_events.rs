@@ -58,7 +58,8 @@
 // ├── crates/jcode-tui/src/tui/app/remote_tests/client_reload_safety.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/fallback_selection.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes_additional_tests.rs
-// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/panel_shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/panel_shortcuts.rs
+// └── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
 use super::*;
 
 mod overlays;

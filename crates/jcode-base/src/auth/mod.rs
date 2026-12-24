@@ -102,9 +102,17 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/{model_completion.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{out_of_credit_tests.rs, part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{test_environment.rs}
-// ├── ./crates/jcode-tui/src/tui/{login_picker.rs, panel_state.rs, render_state.rs}
-// ├── ./crates/jcode-tui/src/tui/login_picker/{tests.rs} ./src/cli/commands/report_info/{auth_status.rs, tests.rs}
-// └── ./src/cli/{commands_tests.rs, dispatch.rs} ./src/cli/dispatch/{default_launch.rs, login_command.rs, server_lifecycle.rs}
+// ├── ./crates/jcode-tui/src/tui/{login_picker.rs, panel_state.rs, render_state.rs, ui_header.rs}
+// ├── ./crates/jcode-tui/src/tui/login_picker/{tests.rs} ./crates/jcode-tui/src/tui/ui_header/{account_router_inventory.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/{account_router_tests.rs, header_tests.rs, persistent.rs, provider_label.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/{secondary.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/header_tests/{model_and_auth.rs} ./src/bin/tui_bench/{tui_state.rs}
+// ├── ./src/cli/auth_test/{run.rs} ./src/cli/cloud_move/transport/{credentials.rs}
+// ├── ./src/cli/commands/report_info/{auth_status.rs, tests.rs} ./src/cli/{commands_tests.rs, dispatch.rs, login.rs}
+// ├── ./src/cli/{provider_init.rs, startup.rs} ./src/cli/dispatch/{default_launch.rs, login_command.rs, server_lifecycle.rs}
+// ├── ./src/cli/login/{after_login.rs, scriptable.rs, vendor_flows.rs} ./src/cli/login/scriptable/{start.rs}
+// ├── ./src/cli/provider_init/{api_key_consent.rs, auto_detection.rs, oauth_consent.rs}
+// └── ./src/cli/provider_init/tests/{explicit_credentials.rs, external_auth_consent.rs}
 pub mod account_control;
 pub mod account_pins;
 pub mod account_pool;

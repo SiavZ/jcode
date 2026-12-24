@@ -25,7 +25,9 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/replay_live.rs
-// └── crates/jcode-tui/src/tui/app/replay.rs
+// ├── crates/jcode-tui/src/tui/app/replay.rs
+// ├── crates/jcode-tui/src/tui/app/replay_snapshot_tests.rs
+// └── crates/jcode-tui/src/tui/app/replay_snapshot_tests/dashboard_refresh.rs
 //! Read-only dashboard snapshots. Feed the live suffix through the same event
 //! handlers as ordinary replay, but do not synthesize a Done for that suffix.
 use super::{

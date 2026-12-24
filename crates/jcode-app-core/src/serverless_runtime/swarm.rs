@@ -31,6 +31,8 @@
 // ├── crates/jcode-app-core/src/serverless_runtime/swarm/hosted_tools.rs
 // ├── crates/jcode-app-core/src/serverless_runtime/swarm/status.rs
 // ├── crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm_tests/hosted_workers.rs
 // ├── crates/jcode-app-core/src/serverless_runtime/turn_handoff.rs
 // └── crates/jcode-app-core/src/tool/communicate/transport.rs
 //! Gateway-local swarm transport. Only an authenticated turn mints an endpoint.

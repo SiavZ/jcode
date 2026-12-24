@@ -23,6 +23,7 @@
 // ├── crates/jcode-tui/src/tui/app/auth/providers.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── src/cli/auth_test/live_verification.rs
 // └── src/cli/commands/report_info/auth_status.rs
 use anyhow::Result;
 use std::collections::BTreeMap;

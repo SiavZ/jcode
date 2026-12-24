@@ -11,6 +11,7 @@
 // ├── crates/jcode-provider-core/src/route_method.rs
 // ├── crates/jcode-provider-core/src/selection.rs
 // ├── crates/jcode-provider-core/src/selection/tests.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_remote_identity.rs

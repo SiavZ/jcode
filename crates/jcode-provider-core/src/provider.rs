@@ -109,6 +109,7 @@
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests.rs
 // ├── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
 // └── crates/jcode-tui/src/tui/app/usage_reset.rs
 use crate::{

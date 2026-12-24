@@ -18,7 +18,7 @@
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/dialog_actions.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
-// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter/slash_input.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
 // ├── crates/jcode-tui/src/tui/app/turn_memory.rs
 // ├── crates/jcode-tui/src/tui/dialog.rs

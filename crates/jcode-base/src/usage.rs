@@ -98,7 +98,7 @@
 // ├── crates/jcode-base/src/usage/disk_cache.rs
 // ├── crates/jcode-base/src/usage/display.rs
 // ├── crates/jcode-base/src/usage/flight_tests.rs
-// ├── crates/jcode-base/src/usage/local_activity.rs
+// ├── crates/jcode-base/src/usage/local_activity/tests.rs
 // ├── crates/jcode-base/src/usage/model.rs
 // ├── crates/jcode-base/src/usage/model/openai.rs
 // ├── crates/jcode-base/src/usage/provider_fetch.rs
@@ -108,6 +108,7 @@
 // ├── crates/jcode-base/src/usage/saved_accounts.rs
 // ├── crates/jcode-base/src/usage/subscription_cases_1_tests.rs
 // ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/account_credentials.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_usage.rs
 // ├── crates/jcode-tui/src/tui/app/remote_header_hint.rs
@@ -116,11 +117,21 @@
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/account_acknowledgements.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/serverless_live_identity.rs
 // ├── crates/jcode-tui/src/tui/backend/startup_connection.rs
 // ├── crates/jcode-tui/src/tui/backend_tests.rs
 // ├── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory/quota.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests/quota_rows.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests/router_inventory.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests/usage_status.rs
+// ├── src/cli/cloud_move/departure.rs
+// ├── src/cli/cloud_move/session_install.rs
 // ├── src/cli/commands/report_info/tests.rs
-// └── src/cli/commands/report_info/usage.rs
+// ├── src/cli/commands/report_info/usage.rs
+// └── src/cli/startup/provider_runtimes.rs
 //! Subscription usage tracking.
 //!
 //! Fetches usage information from Anthropic's OAuth usage endpoint and OpenAI's ChatGPT wham/usage endpoint.

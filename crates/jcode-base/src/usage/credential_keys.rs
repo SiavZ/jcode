@@ -37,7 +37,7 @@
 // ├── crates/jcode-base/src/usage/recovery.rs
 // ├── crates/jcode-base/src/usage/reports.rs
 // ├── crates/jcode-base/src/usage/tasks.rs
-// ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/account_credentials.rs
 // └── crates/jcode-base/src/usage/tests/accounts.rs
 //! Bind quota snapshots to exact credentials and invalidate stale publications.
 //! Credential identity for quota lookups; renderers only read this in-memory index.

@@ -50,7 +50,9 @@
 // ├── crates/jcode-tui/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history/session.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/session.rs
-// └── scripts/bench_selfdev_build.sh
+// ├── scripts/bench_selfdev_build.sh
+// ├── src/cli/hot_exec/source_update.rs
+// └── src/cli/terminal/session_crash.rs
 #![allow(
     unknown_lints,
     clippy::collapsible_match,

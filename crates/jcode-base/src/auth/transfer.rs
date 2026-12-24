@@ -25,7 +25,13 @@
 // ├── crates/jcode-base/src/auth/transfer/tests/local.rs
 // ├── crates/jcode-base/src/auth/transfer_cloud_lineage.rs
 // ├── crates/jcode-base/src/usage/claude_refresh_source_tests.rs
-// └── crates/jcode-tui/src/tui/app/auth_remote/command.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/command.rs
+// ├── src/cli/cloud_move.rs
+// ├── src/cli/cloud_move/credentials.rs
+// ├── src/cli/cloud_move/departure.rs
+// ├── src/cli/cloud_move/manifest.rs
+// ├── src/cli/cloud_move/transport.rs
+// └── src/cli/cloud_move/transport/credentials.rs
 //! Explicit, one-time transfer of one Jcode-owned OpenAI or Claude OAuth account.
 //!
 //! This is not credential discovery or synchronization. Only the selected/active

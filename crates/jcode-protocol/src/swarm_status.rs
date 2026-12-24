@@ -59,8 +59,13 @@
 // ├── crates/jcode-tui/src/tui/ui_input/live_status.rs
 // ├── crates/jcode-tui/src/tui/ui_input/status_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker/deep_idle_redraw.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/pinned_todo_regressions.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/prepare.rs
-// └── crates/jcode-tui/src/tui/ui_tests/prepare/swarm.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/prepare/swarm.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/swarm_buffer.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 
 use serde::{Deserialize, Serialize};
 

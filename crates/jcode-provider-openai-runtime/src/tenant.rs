@@ -31,6 +31,8 @@
 // crates/jcode-provider-openai-runtime/src/tenant.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant_native_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_persistent_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_persistent_tests/rejection.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant_tests.rs
 // └── crates/jcode-provider-openai-runtime/tests/tenant_wire.rs
 

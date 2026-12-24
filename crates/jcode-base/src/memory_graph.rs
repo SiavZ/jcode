@@ -12,7 +12,8 @@
 // ├── crates/jcode-base/src/memory/graph_store.rs
 // ├── crates/jcode-base/src/memory/pending.rs
 // ├── crates/jcode-base/src/memory/pending/scoped_tests.rs
-// └── crates/jcode-base/src/memory_jev/selection_tests.rs
+// ├── crates/jcode-base/src/memory_jev/selection_tests.rs
+// └── src/bin/memory_recall_bench/corpus.rs
 //! Compatibility re-export for graph-based memory storage.
 
 pub use crate::memory_types::{

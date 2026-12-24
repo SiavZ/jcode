@@ -16,7 +16,11 @@
 // ├── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
 // ├── crates/jcode-tui/src/tui/backend_cloud.rs
 // ├── crates/jcode-tui/src/tui/backend_screen.rs
-// └── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── src/cli/hot_exec.rs
+// ├── src/cli/hot_exec/install_update.rs
+// ├── src/cli/hot_exec/restart.rs
+// └── src/cli/startup.rs
 //! Process-local opt-in for experimental voice replies. Never inherited by daemons.
 use crate::protocol::{SessionToolConfig, SessionToolDefinition};
 use serde_json::json;

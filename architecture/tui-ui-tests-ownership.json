@@ -275,12 +275,13 @@
       "build_identity": "jcode-tui",
       "reusable": false,
       "purpose": "Assemble the diagram pane and Mermaid side panel test fragments into one module.",
-      "invariants": "Fragments share this module's namespace, so part_02 reuses constants defined in part_01.",
+      "invariants": "Fragments share this module's namespace, so part_02 reuses TEST_FONT from fitted_image.",
       "public_api": [],
       "tests": ["crates/jcode-tui/src/tui/ui_tests/diagrams.rs"],
       "registrations": ["ui_tests/mod.rs mod diagrams"],
       "outbound": [
-        {"target": "crates/jcode-tui/src/tui/ui_tests/diagrams/part_01.rs", "kind": "include", "usage": "test", "evidence": "include!(\"diagrams/part_01.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/ui_tests/diagrams/fitted_image.rs", "kind": "include", "usage": "test", "evidence": "include!(\"diagrams/fitted_image.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/ui_tests/diagrams/pane_sizing.rs", "kind": "include", "usage": "test", "evidence": "include!(\"diagrams/pane_sizing.rs\")"},
         {"target": "crates/jcode-tui/src/tui/ui_tests/diagrams/part_02.rs", "kind": "include", "usage": "test", "evidence": "include!(\"diagrams/part_02.rs\")"}
       ]
     },
@@ -299,7 +300,7 @@
         {"target": "crates/jcode-tui/src/tui/ui_diagram_pane.rs", "kind": "static", "usage": "test", "evidence": "estimate_pinned_diagram_pane_width_with_font, vcenter_fitted_image_with_font and debug_probe_pinned_diagram"},
         {"target": "crates/jcode-tui-mermaid/src/lib.rs", "kind": "static", "usage": "test", "evidence": "DiagramInfo via info_widget"},
         {"target": "crates/jcode-tui-mermaid/src/mermaid_runtime.rs", "kind": "static", "usage": "test", "evidence": "mermaid::get_font_size"},
-        {"target": "crates/jcode-tui/src/tui/ui_tests/diagrams/part_01.rs", "kind": "static", "usage": "test", "evidence": "TEST_FONT from the shared fragment namespace"},
+        {"target": "crates/jcode-tui/src/tui/ui_tests/diagrams/fitted_image.rs", "kind": "static", "usage": "test", "evidence": "TEST_FONT from the shared fragment namespace"},
         {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Rect"}
       ]
     },

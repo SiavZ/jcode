@@ -33,6 +33,7 @@
 // ├── crates/jcode-storage/src/env_file_tests.rs
 // ├── crates/jcode-storage/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/swarm_hint.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/disk_cache.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs

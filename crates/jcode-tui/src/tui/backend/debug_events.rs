@@ -7,9 +7,13 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/backend/debug_events.rs
 // ├── crates/jcode-tui/src/tui/app/session_fields.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_debug_socket.rs
+// ├── crates/jcode-tui/src/tui/app/tests/usage_snapshot_corrections.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests/accepted_prompts.rs
 // └── crates/jcode-tui/src/tui/backend.rs
 use crate::message::ToolCall;
 use serde::{Deserialize, Serialize};

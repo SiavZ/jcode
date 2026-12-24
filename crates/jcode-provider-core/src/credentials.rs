@@ -5,6 +5,7 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/credentials.rs
+// ├── crates/jcode-base/src/mobile_runner_local_tests/session_context.rs
 // ├── crates/jcode-protocol/src/wire/events/control_events.rs
 // ├── crates/jcode-protocol/src/wire/events/session_events.rs
 // ├── crates/jcode-provider-core/src/auth_mode.rs
@@ -22,6 +23,9 @@
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_reports.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/provider_usage.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_routing.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/call_settlement.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/receipt_history.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_effort_step/effort_preferences.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/credential_breaker.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/login_and_usage.rs
@@ -31,6 +35,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/fallback_selection.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/route_confirmation.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/credential_fallback.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs

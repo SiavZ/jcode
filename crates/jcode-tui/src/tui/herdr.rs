@@ -11,7 +11,8 @@
 // crates/jcode-tui/src/tui/herdr.rs
 // ├── crates/jcode-tui/src/tui/app/terminal_title/updates.rs
 // ├── crates/jcode-tui/src/tui/herdr/tests.rs
-// └── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── src/cli/tui_launch.rs
 //! Native agent-state reporting for the herdr terminal multiplexer.
 //!
 //! When jcode runs inside a herdr pane (`HERDR_ENV=1`), it reports its state

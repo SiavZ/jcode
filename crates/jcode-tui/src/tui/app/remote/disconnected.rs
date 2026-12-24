@@ -45,6 +45,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/recovery.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/korean_input.rs
 // ├── crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume/rejections.rs
 // └── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
 use super::*;
 

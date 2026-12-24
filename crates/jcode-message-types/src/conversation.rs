@@ -26,7 +26,7 @@
 // ├── crates/jcode-message-types/src/message_hash_tests.rs
 // ├── crates/jcode-message-types/src/message_metadata.rs
 // ├── crates/jcode-message-types/src/message_metadata_tests.rs
-// ├── crates/jcode-message-types/src/shared_content.rs
+// ├── crates/jcode-message-types/src/shared_content/tests.rs
 // ├── crates/jcode-tui/src/tui/app/cache_fingerprints.rs
 // ├── crates/jcode-tui/src/tui/app/cache_request.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state.rs
@@ -48,6 +48,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_integrity.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/image_draw.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03/history_anchors.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume/rejections.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/composer_keys.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/streaming_rate.rs
@@ -73,7 +75,10 @@
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
 // ├── crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests.rs
 // ├── crates/jcode-tui/src/tui/app/turn_system_reminder.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests/accepted_prompts.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/messages.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/tests/benchmarks.rs

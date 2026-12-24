@@ -19,7 +19,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/video_export.rs
-// └── crates/jcode-tui/src/lib.rs
+// ├── crates/jcode-tui/src/lib.rs
+// └── src/cli/tui_launch/replay_command.rs
 use anyhow::{Context, Result};
 use base64::Engine;
 use ratatui::buffer::Buffer;

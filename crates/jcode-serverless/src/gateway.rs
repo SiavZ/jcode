@@ -62,6 +62,8 @@
 //! ├── crates/jcode-app-core/src/serverless_client/handoff_tests.rs
 //! ├── crates/jcode-app-core/src/serverless_client/inference.rs
 //! ├── crates/jcode-app-core/src/serverless_client/interleaves.rs
+//! ├── crates/jcode-app-core/src/serverless_client/live_relay.rs
+//! ├── crates/jcode-app-core/src/serverless_client/live_relay/progress.rs
 //! ├── crates/jcode-app-core/src/serverless_client/progress_tests.rs
 //! ├── crates/jcode-app-core/src/serverless_client/routing_catalog.rs
 //! ├── crates/jcode-app-core/src/serverless_client_helpers_02.rs
@@ -69,6 +71,9 @@
 //! ├── crates/jcode-app-core/src/serverless_runtime.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/account_verifier.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/conversation.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/live_routes_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/live_routes_tests/account_selection.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/live_routes_tests/api_fallback.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/native_transport.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/rolling_handoff_tests.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/swarm.rs
@@ -79,6 +84,8 @@
 //! ├── crates/jcode-app-core/src/serverless_todos.rs
 //! ├── crates/jcode-serverless-tui/src/cost.rs
 //! ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+//! ├── crates/jcode-serverless-tui/src/dashboard_tests/accounting.rs
+//! ├── crates/jcode-serverless-tui/src/dashboard_tests/refresh.rs
 //! ├── crates/jcode-serverless-tui/src/demo.rs
 //! ├── crates/jcode-serverless-tui/src/history.rs
 //! ├── crates/jcode-serverless-tui/src/idle.rs
@@ -90,12 +97,14 @@
 //! ├── crates/jcode-serverless-tui/src/session_columns_part_02.rs
 //! ├── crates/jcode-serverless-tui/src/sources.rs
 //! ├── crates/jcode-serverless-tui/src/transcript.rs
+//! ├── crates/jcode-serverless-tui/src/transcript/attempts/tests.rs
 //! ├── crates/jcode-serverless/src/bin/jcode-serverless-gateway.rs
 //! ├── crates/jcode-serverless/src/gateway/admin.rs
 //! ├── crates/jcode-serverless/src/gateway/admin_reads.rs
 //! ├── crates/jcode-serverless/src/gateway/cancellation.rs
 //! ├── crates/jcode-serverless/src/gateway/cancellation/routes.rs
 //! ├── crates/jcode-serverless/src/gateway/exchange.rs
+//! ├── crates/jcode-serverless/src/gateway/handoff_tests.rs
 //! ├── crates/jcode-serverless/src/gateway/hardware.rs
 //! ├── crates/jcode-serverless/src/gateway/hardware_helpers_01.rs
 //! ├── crates/jcode-serverless/src/gateway/idle.rs
@@ -109,14 +118,17 @@
 //! ├── crates/jcode-serverless/src/gateway/sessions.rs
 //! ├── crates/jcode-serverless/src/gateway/startup.rs
 //! ├── crates/jcode-serverless/src/gateway/tests.rs
+//! ├── crates/jcode-serverless/src/gateway/tests/admin.rs
 //! ├── crates/jcode-serverless/src/gateway/tests/tenants.rs
 //! ├── crates/jcode-serverless/src/gateway/turn_types.rs
 //! ├── crates/jcode-serverless/src/gateway/turns.rs
 //! ├── crates/jcode-serverless/src/gateway/turns/checkpoint.rs
 //! ├── crates/jcode-serverless/src/gateway/turns/errors.rs
+//! ├── crates/jcode-serverless/src/gateway/turns/reply.rs
 //! ├── crates/jcode-serverless/src/gateway/turns_tests.rs
 //! ├── crates/jcode-serverless/src/gateway/usage_snapshot.rs
-//! └── crates/jcode-serverless/src/lib.rs
+//! ├── crates/jcode-serverless/src/lib.rs
+//! └── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 //! Authenticated multi-tenant HTTP gateway for Serverless Jcode.
 //!
 //! Session routes require a verified `X-Jcode-Tenant-Grant` and use a scoped

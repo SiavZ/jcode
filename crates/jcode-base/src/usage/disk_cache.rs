@@ -30,7 +30,7 @@
 // ├── crates/jcode-base/src/usage/flight.rs
 // ├── crates/jcode-base/src/usage/flight_tests.rs
 // ├── crates/jcode-base/src/usage/openai_reset/automatic.rs
-// └── crates/jcode-base/src/usage/tests.rs
+// └── crates/jcode-base/src/usage/tests/account_credentials.rs
 //! Cross-process Anthropic OAuth usage cache.
 //!
 //! `jcode usage --json` runs as a fresh process on every poll (Jcode Desktop

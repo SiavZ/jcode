@@ -5,7 +5,8 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-usage-types/src/telemetry.rs
-// └── crates/jcode-usage-types/src/lib.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// └── crates/jcode-usage-types/src/telemetry_helper_tests.rs
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TelemetryToolCategory {
     ReadSearch,

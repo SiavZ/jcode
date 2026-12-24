@@ -16,9 +16,11 @@
 // ├── crates/jcode-tui/src/tui/app/cache_request.rs
 // ├── crates/jcode-tui/src/tui/app/cache_usage.rs
 // ├── crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests/refresh_notices.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/cache_miss.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/progress.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_cache_details.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_attribution.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs

@@ -19,6 +19,7 @@
 // ├── crates/jcode-serverless/src/gateway/metrics.rs
 // ├── crates/jcode-serverless/src/gateway/metrics/host.rs
 // ├── crates/jcode-serverless/src/gateway/onboarding.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding/snapshot.rs
 // ├── crates/jcode-serverless/src/gateway/onboarding_helpers_01.rs
 // ├── crates/jcode-serverless/src/gateway/session_index.rs
 // ├── crates/jcode-serverless/src/gateway/session_usage.rs
@@ -26,8 +27,10 @@
 // ├── crates/jcode-serverless/src/gateway/sessions.rs
 // ├── crates/jcode-serverless/src/gateway/startup.rs
 // ├── crates/jcode-serverless/src/gateway/tests.rs
+// ├── crates/jcode-serverless/src/gateway/tests/admin.rs
 // ├── crates/jcode-serverless/src/gateway/turn_log.rs
 // ├── crates/jcode-serverless/src/gateway/turns.rs
+// ├── crates/jcode-serverless/src/gateway/turns/reply.rs
 // ├── crates/jcode-serverless/src/gateway/usage.rs
 // └── crates/jcode-serverless/src/gateway/usage_snapshot.rs
 //! Purpose: In-memory operator log: the gateway's recent stderr lines, served to

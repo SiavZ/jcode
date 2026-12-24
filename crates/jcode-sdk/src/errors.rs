@@ -10,6 +10,7 @@
 // ├── crates/jcode-sdk/src/auth/callback.rs
 // ├── crates/jcode-sdk/src/auth/response.rs
 // ├── crates/jcode-sdk/src/client.rs
+// ├── crates/jcode-sdk/src/client/event_stream.rs
 // ├── crates/jcode-sdk/src/cloud.rs
 // ├── crates/jcode-sdk/src/cloud/timing.rs
 // ├── crates/jcode-sdk/src/cloud/transport.rs

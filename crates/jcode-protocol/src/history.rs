@@ -20,8 +20,10 @@
 //! ├── crates/jcode-tui/src/tui/app/remote/server_events/history_fingerprint.rs
 //! ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
 //! ├── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
+//! ├── crates/jcode-tui/src/tui/app/serverless_recovery/continuation.rs
 //! ├── crates/jcode-tui/src/tui/app/state_ui_history_marker.rs
 //! ├── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
+//! ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/receipt_history.rs
 //! ├── crates/jcode-tui/src/tui/app/tui_lifecycle_history.rs
 //! └── crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs
 

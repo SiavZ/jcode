@@ -14,33 +14,6 @@
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "env::args and Instant deadline"}
       ]
     },
-    "crates/jcode-sdk/src/client.rs": {
-      "owner": "phase01-command-kernel", "kind": "first-party", "role": "connection lifecycle and request router",
-      "build_identity": "jcode-sdk", "reusable": true,
-      "purpose": "Own the transport, correlate replies and manage cloned client handles and filtered subscriptions.",
-      "invariants": "Requests use odd IDs and notifications use even IDs. The last client handle initiates shutdown.",
-      "public_api": ["JcodeClient", "Transport", "UnixTransport", "EventStream", "connect_ssh", "shared_ssh_transport", "request", "notify", "events", "supports", "ping", "socket_path", "disconnect_reason", "is_closed"],
-      "tests": ["crates/jcode-sdk/tests/client_behavior.rs", "crates/jcode-sdk/tests/client_behavior/protocol_disconnect.rs", "crates/jcode-sdk/tests/client_behavior/protocol_partial_disconnect.rs", "crates/jcode-sdk/tests/client_behavior/additional_tests.rs", "crates/jcode-sdk/src/sdk_tests/parity.rs"], "registrations": ["lib.rs mod client"],
-      "outbound": [
-        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ApiRequest, ApiEvent, ServerFrame and write_frame"},
-        {"target": "crates/jcode-sdk/src/client/connect.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod connect", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/client/controls.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod controls", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/client/events.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod events", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/client/reader.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod reader", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/client/rewind.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod rewind", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/client/runtime.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod runtime", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/client/session_tools.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod session_tools", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/client/sessions.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod sessions", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/client/turn.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod turn", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/client/types.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod types", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "ErrorKind, Error and Result for connection and frame failures"},
-        {"target": "crates/jcode-sdk/src/launch.rs", "kind": "static", "usage": "runtime", "evidence": "LaunchedInstance retained across clones"},
-        {"target": "crates/jcode-sdk/src/ssh.rs", "kind": "static", "usage": "runtime", "evidence": "SshTransport::spawn, SshProcess::startup_deadline and process diagnostics"},
-        {"target": "crates/jcode-transport/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SyncStream backs UnixTransport on Unix and Windows"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "request_name reads the serialized req field"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "BufRead and Write halves, atomic handles, request map and channels"}
-      ]
-    },
     "crates/jcode-sdk/src/client/connect.rs": {
       "owner": "phase01-command-kernel", "kind": "first-party", "role": "transport handshake",
       "build_identity": "jcode-sdk", "reusable": true,

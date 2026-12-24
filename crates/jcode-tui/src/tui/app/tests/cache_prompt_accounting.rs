@@ -42,7 +42,12 @@
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/provider_usage.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_retention_routes.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_usage.rs
-// └── crates/jcode-tui/src/tui/app/tests/retained_cache_warning_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/call_settlement.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/receipt_history.rs
+// ├── crates/jcode-tui/src/tui/app/tests/retained_cache_warning_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/usage_snapshot_corrections.rs
+// └── crates/jcode-tui/src/tui/app/tests/usage_snapshot_corrections/attempt_retries.rs
 // These fixtures set counters directly for readability, then feed them through
 // the same report API that marks a provider request's usage as fresh.
 fn record_reported_test_cache_usage(app: &mut App) -> bool {

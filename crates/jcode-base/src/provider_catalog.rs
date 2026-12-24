@@ -30,8 +30,7 @@
 // ├── ./crates/jcode-base/src/auth/lifecycle_tests/{activation_matrix.rs, mod.rs}
 // ├── ./crates/jcode-base/src/auth/lifecycle_tests/ranking/{providers.rs}
 // ├── ./crates/jcode-base/src/auth/tests/{login_sources.rs, provider_status.rs} ./crates/jcode-base/src/{embedding_backend.rs}
-// ├── ./crates/jcode-base/src/{lib.rs, provider_activity.rs, provider_catalog_tests.rs}
-// ├── ./crates/jcode-base/src/{provider_catalog_tests_additional_tests.rs}
+// ├── ./crates/jcode-base/src/{lib.rs, provider_catalog_tests.rs, provider_catalog_tests_additional_tests.rs}
 // ├── ./crates/jcode-base/src/external_auth/{validation.rs} ./crates/jcode-base/src/jev/{laya.rs, route_resolution.rs}
 // ├── ./crates/jcode-base/src/live_tests/{roster.rs} ./crates/jcode-base/src/model_pricing/{lookup.rs}
 // ├── ./crates/jcode-base/src/provider/{anthropic.rs, auth_change.rs, catalog_memo.rs, catalog_remote_routes.rs}
@@ -44,7 +43,7 @@
 // ├── ./crates/jcode-base/src/provider/startup/{bootstrap.rs, session_pool.rs}
 // ├── ./crates/jcode-base/src/provider/tests/{auth_refresh.rs, catalog_discovery.rs, compatible_identity.rs, environment.rs}
 // ├── ./crates/jcode-base/src/provider/tests/{model_resolution.rs, profile_catalog.rs, profile_refresh.rs}
-// ├── ./crates/jcode-base/src/provider/tests/{route_transitions.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{route_transitions.rs} ./crates/jcode-base/src/provider_activity/{source_keys.rs}
 // ├── ./crates/jcode-base/src/provider_catalog/{model_ranking.rs, profile_credentials.rs, profile_env.rs}
 // ├── ./crates/jcode-base/src/provider_catalog_tests/{models.rs} ./crates/jcode-base/src/usage/{tasks.rs}
 // ├── ./crates/jcode-provider-doctor/src/{lifecycle_driver.rs, provider_e2e.rs}
@@ -79,9 +78,17 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{login_and_usage.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/{model_completion.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{cerebras_login.rs, login_preview.rs}
-// ├── ./crates/jcode-tui/src/tui/login_picker/{tests.rs} ./src/cli/commands/{provider_setup.rs}
+// ├── ./crates/jcode-tui/src/tui/login_picker/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/account_router_inventory/{loading.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/{provider_label.rs} ./src/bin/memory_recall_bench/{embedding_backends.rs}
+// ├── ./src/cli/auth_test/{choice.rs, context_audit.rs, post_login.rs, run.rs} ./src/cli/commands/{provider_setup.rs}
 // ├── ./src/cli/commands/report_info/{auth_status.rs, providers.rs, tests.rs} ./src/cli/commands/tests/{auth_test_planning.rs}
-// └── ./src/cli/{dispatch.rs} ./src/cli/dispatch/{server_lifecycle.rs}
+// ├── ./src/cli/{dispatch.rs, login.rs, provider_init.rs, startup.rs} ./src/cli/dispatch/{server_lifecycle.rs}
+// ├── ./src/cli/login/{after_login.rs, azure.rs, openai_compatible.rs, scriptable.rs, tests.rs}
+// ├── ./src/cli/login/google/{transactional_tests.rs} ./src/cli/login/scriptable/{start.rs}
+// ├── ./src/cli/login/tests/{pending_login.rs} ./src/cli/provider_init/{api_key_consent.rs, auto_detection.rs}
+// ├── ./src/cli/provider_init/{login_bootstrap.rs, login_mapping.rs} ./src/cli/provider_init/tests/{choice_mapping.rs}
+// └── ./src/cli/provider_init/tests/{explicit_credentials.rs, external_auth_consent.rs, login_menu.rs, profile_env.rs}
 pub use jcode_provider_env::{
     load_api_key_from_env_or_config, load_env_value_from_config_file,
     load_env_value_from_env_or_config, register_api_key_fallback_resolver,

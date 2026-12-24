@@ -19,7 +19,9 @@
 // ├── crates/jcode-tui/src/tui/ui_prepare/body_incremental.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/prompt_lines.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
-// └── crates/jcode-tui/src/tui/ui_prepare/wrapping.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/wrapping.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache/incremental_prepare.rs
+// └── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker.rs
 #[derive(Clone, Copy, Debug)]
 pub struct WrappedLineMap {
     pub raw_line: usize,

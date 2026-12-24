@@ -19,7 +19,8 @@
 // crates/jcode-app-core/src/session_rebuild.rs
 // ├── crates/jcode-app-core/src/lib.rs
 // ├── crates/jcode-app-core/src/server/runtime_ssh_host.rs
-// └── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
+// └── src/cli/hot_exec.rs
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, ExitStatus};

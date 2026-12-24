@@ -27,6 +27,7 @@
 // ├── crates/jcode-tui/src/tui/ui/copy_viewport.rs
 // ├── crates/jcode-tui/src/tui/ui_input/composer_rendering.rs
 // ├── crates/jcode-tui/src/tui/ui_overlays.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 // └── crates/jcode-tui/src/tui/ui_viewport/line_effects.rs
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopySelectionPane {

@@ -22,6 +22,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
 // ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery/continuation.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/plugin_commands.rs

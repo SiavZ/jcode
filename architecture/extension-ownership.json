@@ -154,36 +154,6 @@
         {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "isolated plugin fixtures"}
       ]
     },
-    "crates/jcode-base/src/mcp/client.rs": {
-      "owner": "phase04-extensions", "kind": "first-party", "role": "MCP child connection and JSON-RPC client lifecycle", "build_identity": "jcode-base", "reusable": true,
-      "purpose": "Select and initialize MCP transports, route channel notifications and own backend shutdown.", "invariants": "MCP children receive the effective filtered environment and process cleanup remains owned by the client backend.",
-      "public_api": ["McpClient", "McpHandle", "interactive_connect", "request_timeout_for", "DEFAULT_MCP_REQUEST_TIMEOUT"], "tests": ["crates/jcode-base/src/mcp/process_isolation_tests.rs", "crates/jcode-base/src/mcp/client_unit_tests.rs", "crates/jcode-base/src/mcp/client_pagination_tests.rs", "crates/jcode-base/src/mcp/remote_tests.rs", "crates/jcode-base/src/mcp/channel_project_tests.rs"], "registrations": ["configured MCP server launch"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/mcp/client/shared_stdio.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod shared_stdio"},
-        {"target": "crates/jcode-base/src/mcp/client/handle.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod handle"},
-        {"target": "crates/jcode-base/src/mcp/client/stdio.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod stdio"},
-        {"target": "external: jcode_build_meta", "kind": "static", "usage": "runtime", "evidence": "pkg_version for initialize"},
-        {"target": "external: jcode_sys", "kind": "conditional", "usage": "runtime", "evidence": "Unix process group cleanup"},
-        {"target": "crates/jcode-base/src/mcp/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "JSON-RPC types and reexports of DEFAULT_MCP_REQUEST_TIMEOUT and request_timeout_for"},
-        {"target": "crates/jcode-base/src/mcp/child_env.rs", "kind": "static", "usage": "runtime", "evidence": "effective child environment filtering"},
-        {"target": "crates/jcode-base/src/mcp/protocol/rpc.rs", "kind": "static", "usage": "runtime", "evidence": "JsonRpcNotification::new and pending JsonRpcResponse channels"},
-        {"target": "crates/jcode-base/src/mcp/remote/connection.rs", "kind": "static", "usage": "runtime", "evidence": "remote::start and RemoteConnection shutdown"},
-        {"target": "crates/jcode-base/src/mcp/protocol/load.rs", "kind": "static", "usage": "runtime", "evidence": "McpConfig::load_for_dir in channel consent checks"},
-        {"target": "crates/jcode-base/src/mcp/project_approval.rs", "kind": "static", "usage": "runtime", "evidence": "McpConfig::project_server_state for live channel messages"},
-        {"target": "crates/jcode-base/src/mcp/remote.rs", "kind": "static", "usage": "runtime", "evidence": "remote::start and RemoteConnection reexport"},
-        {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "runtime", "evidence": "client state publication"},
-        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "MCP logs"},
-        {"target": "crates/jcode-base/src/mcp/process_isolation_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(all(test, unix)) path process_isolation_tests.rs"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "connection error context"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "RPC serialization"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "process, collections and atomics"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "child lifetime, handshake deadline and request channels"},
-        {"target": "external: libc", "kind": "conditional", "usage": "runtime", "evidence": "Unix owned child cleanup"},
-        {"target":"crates/jcode-base/src/mcp/client_pagination_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(all(test, unix)) path client_pagination_tests.rs","relation":"module-declaration"},
-        {"target":"crates/jcode-base/src/mcp/client_unit_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(all(test, unix)) path client_unit_tests.rs mod tests","relation":"module-declaration"},
-        {"target":"crates/jcode-base/src/mcp/channel_project_tests.rs","kind":"declaration","relation":"module-declaration","usage":"test","evidence":"cfg(test) path channel_project_tests.rs mod channel_project_tests verifies incoming and queued channel revocation"}
-      ]
-    },
     "crates/jcode-base/src/mcp/client/handle.rs": {
       "owner": "phase04-extensions", "kind": "first-party", "role": "shared MCP request and catalog operations", "build_identity": "jcode-base", "reusable": false,
       "purpose": "Correlate concurrent requests, deliver channel messages and refresh the shared tool catalog.",

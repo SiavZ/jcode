@@ -13,6 +13,7 @@
 # └── external: tar [build]
 # Inbound consuming file tree:
 # scripts/install_justrust_ci.sh
+# ├── .github/scripts/ci_release_automation.sh
 # ├── .github/workflows/ci.yml
 # └── scripts/build_linux_compat.sh
 # Noninteractive CI install. Update this literal only after inspecting published assets.

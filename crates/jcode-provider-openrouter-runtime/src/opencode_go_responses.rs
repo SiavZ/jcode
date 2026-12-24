@@ -14,7 +14,7 @@
 // crates/jcode-provider-openrouter-runtime/src/opencode_go_responses.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/opencode_go_responses/tests.rs
-// └── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// └── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/attempt.rs
 //! OpenCode Go's model-specific OpenAI Responses API adapter.
 //!
 //! OpenCode Go exposes a small set of models through `/responses` while the

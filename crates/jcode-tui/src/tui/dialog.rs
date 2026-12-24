@@ -58,7 +58,9 @@
 // ├── crates/jcode-tui/src/tui/dialog_tasks_tests.rs
 // ├── crates/jcode-tui/src/tui/dialog_tests.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
-// └── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 //! Claude Code-style stacked dialogs for `/mcp` and `/skills`: a bordered box
 //! with a title, subtitle, info rows and a navigable list. Enter opens the
 //! selected entry, Esc steps back one level, typing filters searchable lists.

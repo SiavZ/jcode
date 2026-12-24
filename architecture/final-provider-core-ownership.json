@@ -264,28 +264,6 @@
         {"target": "crates/jcode-provider-core/src/failover.rs", "kind": "static", "usage": "test", "evidence": "classify_failover_error_message, parse_http_status_message, exhaustion checks and ProviderFailoverPrompt"}
       ]
     },
-    "crates/jcode-provider-core/src/fallback_pick.rs": {
-      "owner": "phase08-client-providers",
-      "kind": "first-party",
-      "role": "fallback ranking",
-      "build_identity": "jcode-provider-core",
-      "reusable": true,
-      "purpose": "Choose viable model routes and rank pool members by generation, affinity and credential preference.",
-      "invariants": "The active route is excluded. Failed credentials can disqualify siblings while separately labeled accounts remain eligible.",
-      "public_api": ["model_generation_rank", "FallbackPickOptions", "error_looks_like_credential_failure", "pick_next_fallback_route", "pick_next_fallback_route_with_options", "route_pool_key", "route_pool_key_for_provider", "rank_fallback_routes"],
-      "tests": ["crates/jcode-provider-core/src/fallback_pick.rs", "crates/jcode-provider-core/src/fallback_pick/tests.rs", "crates/jcode-provider-core/src/fallback_pick/unified_rank_tests.rs", "crates/jcode-provider-core/src/fallback_pick/unified_rank_account_tests.rs"],
-      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
-      "outbound": [
-        {"target": "crates/jcode-provider-core/src/fallback_pick/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
-        {"target": "crates/jcode-provider-core/src/fallback_pick/unified_rank_account_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod unified_rank_account_tests"},
-        {"target": "crates/jcode-provider-core/src/fallback_pick/unified_rank_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod unified_rank_tests"},
-        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute candidate rows"},
-        {"target": "crates/jcode-provider-core/src/model_id.rs", "kind": "static", "usage": "runtime", "evidence": "canonical, slash_base and strip_date_suffix"},
-        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "runtime", "evidence": "DEFAULT_OPENAI_MODEL and curated Claude and OpenAI generation order"},
-        {"target": "crates/jcode-provider-core/src/route_labels.rs", "kind": "static", "usage": "runtime", "evidence": "model_route_provider_labels_match and ModelRoute::api_method_kind"},
-        {"target": "crates/jcode-provider-core/src/route_method.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRouteApiMethod parsing and oauth_account_label"}
-      ]
-    },
     "crates/jcode-provider-core/src/fallback_pick/tests.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",

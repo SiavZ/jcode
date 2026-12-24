@@ -38,6 +38,7 @@
 // ├── crates/jcode-telemetry-core/src/tests/preferences.rs
 // ├── crates/jcode-telemetry-core/src/tests/reports.rs
 // ├── crates/jcode-telemetry-core/src/tests/todos.rs
+// ├── crates/jcode-telemetry-core/src/tests/usage_reports.rs
 // ├── crates/jcode-telemetry-core/src/tests_additional_tests.rs
 // └── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
 #![deny(unsafe_code)]

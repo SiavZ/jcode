@@ -25,6 +25,9 @@
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/response.rs
 // ├── crates/jcode-app-core/src/agent_tests/network_disconnect_recovery/usage_history.rs
 // ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests/response_receipts.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests/accepted_prompts.rs
 // ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
 // ├── crates/jcode-tui/src/tui/session_picker/preview_chrome.rs
 // ├── crates/jcode-tui/src/tui/session_picker/preview_chrome_tests.rs

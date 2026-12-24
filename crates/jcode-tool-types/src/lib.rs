@@ -85,9 +85,12 @@
 // ├── crates/jcode-base/src/config/tools.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs
 // ├── crates/jcode-provider-core/src/native_tool.rs
+// ├── crates/jcode-serverless/src/gateway/turns_tests/streaming.rs
 // ├── crates/jcode-tool-core/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
-// └── crates/jcode-tui/src/tui/app/turn/execute.rs
+// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests.rs
+// └── crates/jcode-tui/src/tui/app/turn_recovery_tests/tool_receipts.rs
 #![deny(unsafe_code)]
 
 pub mod failure;

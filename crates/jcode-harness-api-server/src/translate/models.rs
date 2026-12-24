@@ -10,7 +10,7 @@
 // Inbound consuming file tree:
 // crates/jcode-harness-api-server/src/translate/models.rs
 // ├── crates/jcode-harness-api-server/src/translate.rs
-// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/events/admitted_event.rs
 // ├── crates/jcode-harness-api-server/src/translate/history.rs
 // ├── crates/jcode-harness-api-server/src/translate/requests.rs
 // └── crates/jcode-harness-api-server/src/translate_tests/model_identity.rs

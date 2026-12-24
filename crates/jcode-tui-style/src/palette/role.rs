@@ -5,7 +5,8 @@
 // └── none
 // Inbound consuming file tree:
 // crates/jcode-tui-style/src/palette/role.rs
-// └── crates/jcode-tui-style/src/palette.rs
+// ├── crates/jcode-tui-style/src/palette.rs
+// └── crates/jcode-tui/src/tui/ui_tests/rendering.rs
 //! The semantic color roles: their names, config keys and built-in defaults.
 
 /// A semantic color slot in the TUI.

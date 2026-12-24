@@ -20,7 +20,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/smoothness_benchmark.rs
 // ├── crates/jcode-tui/src/tui/app/turn_fields.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
-// └── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/panel_state.rs
+// └── crates/jcode-tui/src/tui/ui_diagram_pane.rs
 #![deny(unsafe_code)]
 pub mod copy_selection;
 pub mod graph_topology;

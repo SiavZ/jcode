@@ -8,7 +8,8 @@
 // ├── crates/jcode-app-core/src/server/client_settings.rs
 // ├── crates/jcode-app-core/src/server/session_metadata.rs
 // ├── crates/jcode-base/src/import/claude.rs
-// └── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── src/cli/startup.rs
 //! Cross-layer invalidation signal for the cached session list.
 //!
 //! The session list cache itself is a TUI session-picker implementation detail,

@@ -956,26 +956,6 @@
         {"target": "crates/jcode-tui-messages/src/wrapped_line_map.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod wrapped_line_map", "relation": "module-declaration"}
       ]
     },
-    "crates/jcode-tui-messages/src/message.rs": {
-      "owner": "phase00-crate-jcode-tui-messages",
-      "kind": "first-party",
-      "role": "display rows and render cache identity",
-      "build_identity": "jcode-tui-messages",
-      "reusable": true,
-      "purpose": "Build typed transcript rows, parse tool timing and hash render inputs.",
-      "invariants": "Read timing only from a leading runner header and include duration in the cache hash only for tool rows.",
-      "public_api": ["display_messages_from_rendered_messages", "DisplayMessage", "error", "system", "background_task", "usage", "overnight", "todos", "memory", "swarm", "user", "assistant", "assistant_with_duration", "tool", "tool_text", "meta", "spacer", "reasoning", "tool_with_title", "with_tool_calls", "with_title", "tool_duration_from_output", "stable_cache_hash", "TranscriptPreviewLabels", "DESKTOP", "transcript_preview_line", "transcript_preview_lines", "latest_user_transcript_preview", "normalize_transcript_preview_text", "truncate_transcript_preview"],
-      "tests": ["crates/jcode-tui-messages/src/cache.rs", "crates/jcode-tui-messages/src/jarvis.rs", "crates/jcode-tui-messages/src/message/tests.rs"],
-      "registrations": ["crates/jcode-tui-messages/src/lib.rs mod message"],
-      "outbound": [
-        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolCall in tool_data and tool constructors"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value variants in recursive hash_json_value"},
-        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "debug for rejected timing number conversions"},
-        {"target": "crates/jcode-tui-messages/src/message/preview.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod preview", "relation": "module-declaration"},
-        {"target": "crates/jcode-tui-messages/src/message/rendered.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod rendered", "relation": "module-declaration"},
-        {"target": "crates/jcode-tui-messages/src/message/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
-      ]
-    },
     "crates/jcode-tui-messages/src/message/preview.rs": {
       "owner": "phase00-crate-jcode-tui-messages",
       "kind": "first-party",

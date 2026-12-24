@@ -43,7 +43,10 @@
 // ├── crates/jcode-tui/src/tui/app/remote/turn_identity_tests/rejections.rs
 // ├── crates/jcode-tui/src/tui/app/remote/watchdog.rs
 // ├── crates/jcode-tui/src/tui/app/rewind/local.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage/open_call.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost.rs
 // ├── crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_anchors.rs
 // ├── crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_integrity.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/streaming_rate.rs

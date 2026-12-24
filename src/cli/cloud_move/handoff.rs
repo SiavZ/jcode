@@ -10,7 +10,7 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! src/cli/cloud_move/handoff.rs
-//! └── none
+//! └── src/cli/cloud_move.rs
 
 use crate::storage;
 use anyhow::{Result, bail};

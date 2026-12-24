@@ -75,6 +75,7 @@
 // ├── crates/jcode-tui-permissions/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/chatgpt_web_efforts.rs
 // ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_debug_socket.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_reload_input.rs

@@ -45,6 +45,8 @@
 // ├── crates/jcode-provider-doctor/src/provider_e2e/tests.rs
 // ├── crates/jcode-provider-doctor/src/provider_e2e/wiring.rs
 // ├── crates/jcode-tui/src/tui/app/commands/help.rs
+// ├── src/cli/auth_test/live_verification.rs
+// ├── src/cli/auth_test/run.rs
 // └── src/cli/dispatch/provider_commands.rs
 use serde::Serialize;
 use serde_json::{Value, json};

@@ -59,7 +59,12 @@
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
 // ├── crates/jcode-tui/src/tui/app/local.rs
-// └── crates/jcode-tui/src/tui/app/model_context_compaction_retry.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_compaction_retry.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests/response_receipts.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests/tool_receipts.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests.rs
+// └── crates/jcode-tui/src/tui/app/turn_usage_tests/accepted_prompts.rs
 #[path = "turn_system_reminder.rs"]
 pub(super) mod system_reminder;
 use super::*;

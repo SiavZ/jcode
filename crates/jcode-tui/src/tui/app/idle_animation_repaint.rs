@@ -9,7 +9,8 @@
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
-// └── crates/jcode-tui/src/tui/app/run_shell_tests.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell_tests.rs
+// └── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial.rs
 //! Policy for the decorative idle-animation partial repaint.
 //!
 //! Split out of `run_shell.rs` so the pure "may this tick be served cheaply?"

@@ -19,6 +19,9 @@
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/redraw_schedule.rs
 // ├── crates/jcode-tui/src/tui/redraw_schedule/tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker/deep_idle_redraw.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker/notification_row.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial/animation_cadence.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/redraw_cadence.rs
 // └── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
 use super::*;

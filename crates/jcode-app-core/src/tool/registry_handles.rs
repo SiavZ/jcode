@@ -43,7 +43,8 @@
 // ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
 // ├── crates/jcode-app-core/src/tool/tests/sdk.rs
 // ├── crates/jcode-app-core/src/tool/tests_additional_tests.rs
-// └── crates/jcode-app-core/src/tool/user_response.rs
+// ├── crates/jcode-app-core/src/tool/user_response.rs
+// └── crates/jcode-tui/src/tui/app/turn_recovery_tests.rs
 use super::*;
 
 /// Registry of available tools (Arc-wrapped for sharing)

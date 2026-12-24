@@ -28,7 +28,7 @@
 // ├── crates/jcode-base/src/usage/anthropic_fetch.rs
 // ├── crates/jcode-base/src/usage/claude_code.rs
 // ├── crates/jcode-base/src/usage/provider_fetch.rs
-// ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/account_credentials.rs
 // └── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
 //! Successful live quota probes, kept separate from cached display snapshots.
 use std::collections::HashMap;

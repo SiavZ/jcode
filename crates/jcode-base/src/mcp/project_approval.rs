@@ -15,7 +15,7 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/mcp/project_approval.rs
 // ├── crates/jcode-base/src/mcp/channel_project_tests.rs
-// ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/client/channel.rs
 // ├── crates/jcode-base/src/mcp/manager.rs
 // ├── crates/jcode-base/src/mcp/mod.rs
 // ├── crates/jcode-base/src/mcp/plugin_config_tests.rs

@@ -91,7 +91,8 @@
 // ├── ./crates/jcode-app-core/src/serverless_client/inference/{tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/byok/{completion.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/conversation/{native_history_tests.rs}
-// ├── ./crates/jcode-app-core/src/serverless_runtime/{conversation_part_01.rs, gateway_process.rs, rolling_handoff_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{conversation_part_01.rs, gateway_process.rs, live_routes_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{rolling_handoff_tests.rs}
 // ├── ./crates/jcode-app-core/src/session_launch/{runtime_context_tests.rs, windows.rs}
 // ├── ./crates/jcode-app-core/src/tool/ambient/{schedule_tests.rs} ./crates/jcode-app-core/src/tool/{applet_tests.rs}
 // ├── ./crates/jcode-app-core/src/tool/{apply_patch_tests.rs, bash.rs, bash_destructive_gate.rs, bash_tests.rs}
@@ -148,10 +149,12 @@
 // ├── ./crates/jcode-base/src/external_auth/{rerun_safety_tests.rs}
 // ├── ./crates/jcode-base/src/file_history_tests/{permissions.rs} ./crates/jcode-base/src/import/{takeover_tests.rs}
 // ├── ./crates/jcode-base/src/jev/{route_resolution.rs, transport_tests.rs} ./crates/jcode-base/src/live_tests/{ledger.rs}
-// ├── ./crates/jcode-base/src/live_tests/{roster.rs, tests.rs} ./crates/jcode-base/src/memory/{extraction_tests.rs}
+// ├── ./crates/jcode-base/src/live_tests/{roster.rs, tests.rs}
+// ├── ./crates/jcode-base/src/mcp/schema_cache/{shared_snapshot_tests.rs} ./crates/jcode-base/src/memory/{extraction_tests.rs}
 // ├── ./crates/jcode-base/src/memory/pending/{scoped_tests.rs} ./crates/jcode-base/src/memory_jev/{selection_tests.rs}
 // ├── ./crates/jcode-base/src/message/{redaction.rs} ./crates/jcode-base/src/message/tests/{redaction.rs}
-// ├── ./crates/jcode-base/src/mobile_runner/{cloud.rs} ./crates/jcode-base/src/mobile_sync/{host.rs}
+// ├── ./crates/jcode-base/src/mobile_runner/{cloud.rs} ./crates/jcode-base/src/mobile_runner_local_tests/{session_actions.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/{background_tests.rs, host.rs}
 // ├── ./crates/jcode-base/src/model_pricing/{parsing_tests.rs, tests.rs} ./crates/jcode-base/src/model_usage/{tests.rs}
 // ├── ./crates/jcode-base/src/opencode_db/{wal_tests.rs} ./crates/jcode-base/src/power_inhibit/{tests.rs}
 // ├── ./crates/jcode-base/src/process_memory/{retention.rs} ./crates/jcode-base/src/prompt/{session.rs}
@@ -184,20 +187,20 @@
 // ├── ./crates/jcode-base/src/todo/{lane_sync_tests.rs} ./crates/jcode-base/src/todo/persistence/{tests.rs}
 // ├── ./crates/jcode-base/src/usage/{anthropic_response.rs, antigravity.rs, cache_snapshot_tests.rs}
 // ├── ./crates/jcode-base/src/usage/{claude_refresh_source_tests.rs, compatible_reports.rs, credential_cache_tests.rs}
-// ├── ./crates/jcode-base/src/usage/{flight_tests.rs, local_activity.rs, tests.rs}
-// ├── ./crates/jcode-base/src/usage/cache/{account_snapshot_tests.rs} ./crates/jcode-base/src/usage/disk_cache/{tests.rs}
-// ├── ./crates/jcode-base/src/usage/tests/{accounts.rs} ./crates/jcode-base/tests/{claude_import_integration.rs}
-// ├── ./crates/jcode-base/tests/{login_qr_integration.rs, mcp_stdio_collision_integration.rs, mobile_http_startup_probe.rs}
-// ├── ./crates/jcode-base/tests/{mobile_local_backend_acceptance.rs, prompt_guidance_integration.rs}
-// ├── ./crates/jcode-build-meta/src/{lib.rs} ./crates/jcode-build-support/src/{launcher.rs, lib.rs, linux_prerelease.rs}
-// ├── ./crates/jcode-build-support/src/{overlay_tests.rs, paths.rs, prune.rs, publication.rs, server_smoke.rs}
-// ├── ./crates/jcode-build-support/src/{source_state.rs, storage_helpers.rs, store_lock.rs, tests.rs, validation.rs}
-// ├── ./crates/jcode-build-support/src/{version_gc.rs} ./crates/jcode-build-support/src/publication/tests/{processes.rs}
-// ├── ./crates/jcode-build-support/src/tests/{activation.rs} ./crates/jcode-command-risk/src/{model.rs}
-// ├── ./crates/jcode-companion/src/{jarvis_launch.rs, jarvis_target.rs, screen.rs, voice.rs}
-// ├── ./crates/jcode-companion/src/lid_override/{backend.rs} ./crates/jcode-companion/src/voice/{capture.rs}
-// ├── ./crates/jcode-config-types/src/{claude_code.rs} ./crates/jcode-core/src/{env.rs, fs_windows_tests.rs}
-// ├── ./crates/jcode-core/src/{stdin_detect_tests.rs} ./crates/jcode-desktop-open/src/{lib.rs}
+// ├── ./crates/jcode-base/src/usage/{flight_tests.rs} ./crates/jcode-base/src/usage/cache/{account_snapshot_tests.rs}
+// ├── ./crates/jcode-base/src/usage/disk_cache/{tests.rs} ./crates/jcode-base/src/usage/local_activity/{tests.rs}
+// ├── ./crates/jcode-base/src/usage/tests/{account_credentials.rs, accounts.rs}
+// ├── ./crates/jcode-base/tests/{claude_import_integration.rs, login_qr_integration.rs, mcp_stdio_collision_integration.rs}
+// ├── ./crates/jcode-base/tests/{mobile_http_startup_probe.rs, mobile_local_backend_acceptance.rs}
+// ├── ./crates/jcode-base/tests/{prompt_guidance_integration.rs} ./crates/jcode-build-meta/src/{lib.rs}
+// ├── ./crates/jcode-build-support/src/{launcher.rs, lib.rs, linux_prerelease.rs, overlay_tests.rs, paths.rs, prune.rs}
+// ├── ./crates/jcode-build-support/src/{publication.rs, server_smoke.rs, source_state.rs, storage_helpers.rs, store_lock.rs}
+// ├── ./crates/jcode-build-support/src/{tests.rs, validation.rs, version_gc.rs}
+// ├── ./crates/jcode-build-support/src/publication/tests/{processes.rs} ./crates/jcode-build-support/src/tests/{activation.rs}
+// ├── ./crates/jcode-command-risk/src/{model.rs} ./crates/jcode-companion/src/{jarvis_launch.rs, jarvis_target.rs, screen.rs}
+// ├── ./crates/jcode-companion/src/{voice.rs} ./crates/jcode-companion/src/lid_override/{backend.rs}
+// ├── ./crates/jcode-companion/src/voice/{capture.rs} ./crates/jcode-config-types/src/{claude_code.rs}
+// ├── ./crates/jcode-core/src/{env.rs, fs_windows_tests.rs, stdin_detect_tests.rs} ./crates/jcode-desktop-open/src/{lib.rs}
 // ├── ./crates/jcode-embedding/src/{tests.rs} ./crates/jcode-embedding/tests/{embed_latency_probe.rs}
 // ├── ./crates/jcode-env/src/{tests.rs} ./crates/jcode-harness-api-server/src/{allocator.rs, public_acceptance_tests.rs}
 // ├── ./crates/jcode-harness-api-server/src/{translate_tests.rs}
@@ -338,6 +341,9 @@
 // ├── ./crates/jcode-tui/src/tui/session_picker/transcript_search/tests/{selection.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{onboarding.rs, ranking.rs, scrolling.rs}
 // ├── ./crates/jcode-tui/src/tui/terminal_events/{background.rs} ./crates/jcode-tui/src/tui/test_harness/{bundle.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/{account_router_inventory.rs, header_tests.rs, provider_label.rs, secondary.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/account_router_inventory/{location.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/header_tests/{model_and_auth.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_messages/{system_message_tests.rs, system_notice.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/basic/{cache_equivalence_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs} ./crates/jcode-tui/src/{video_export.rs}
@@ -346,14 +352,33 @@
 // ├── ./crates/jcode-voice/src/{tests.rs, timing.rs} ./crates/jcode-voice/src/continuous/{gate_eval.rs}
 // ├── ./crates/jcode-voice/src/continuous/tests/{live.rs} ./crates/jcode-voice/src/dictation/{window.rs}
 // ├── ./crates/jcode-voice/src/global/{hotkey.rs, session.rs} ./crates/jcode-voice/src/speech/{http.rs}
-// ├── ./crates/jcode-voice/src/speech/http/{tests.rs} ./src/cli/cloud_move/{handoff.rs}
+// ├── ./crates/jcode-voice/src/speech/http/{tests.rs} ./src/bin/{memory_recall_bench.rs, tui_bench.rs}
+// ├── ./src/bin/memory_recall_bench/{embedding_backends.rs} ./src/cli/acp/tests/{session_attach.rs}
+// ├── ./src/cli/acp/{wake_relay_tests.rs} ./src/cli/auth_test/{choice.rs, live_verification.rs, report_output.rs}
+// ├── ./src/cli/{cloud_env.rs, cloud_move.rs, cloud_replace.rs, cloud_session_ops.rs, dispatch.rs, dispatch_tests.rs}
+// ├── ./src/cli/{hot_exec.rs, provider_init.rs, provider_init_tests.rs, startup.rs, terminal.rs, tui_launch.rs}
+// ├── ./src/cli/cloud_env/{private_transport.rs, tests.rs} ./src/cli/cloud_managed/{host_prepare.rs, ssh_config.rs, tests.rs}
+// ├── ./src/cli/cloud_managed_tests/{shell.rs} ./src/cli/cloud_managed_tests/shell/{published_release.rs}
+// ├── ./src/cli/cloud_move/{archive.rs, cli.rs, departure.rs, handoff.rs, machine_facts.rs, repo_snapshot.rs, return_merge.rs}
+// ├── ./src/cli/cloud_move/{session_install.rs, transport.rs} ./src/cli/cloud_move/transport/{development_binary.rs}
+// ├── ./src/cli/cloud_move/transport/{preflight.rs} ./src/cli/cloud_replace/{tests.rs} ./src/cli/cloud_session_ops/{tests.rs}
 // ├── ./src/cli/commands/cloud_sessions/{config.rs, jade_helper.rs, sync.rs} ./src/cli/commands/menubar/{helper_process.rs}
 // ├── ./src/cli/commands/menubar/{sandbox.rs} ./src/cli/commands/provider_setup/{tests.rs}
 // ├── ./src/cli/commands/{run_mcp_wait.rs, todo_followup.rs} ./src/cli/commands/tests/{auth_test_planning.rs}
-// ├── ./src/cli/commands/tests/{auto_poke_followups.rs, fixtures.rs, session_routing.rs} ./src/cli/{dispatch.rs}
-// ├── ./src/cli/{dispatch_tests.rs} ./src/cli/dispatch/{default_launch.rs, provider_commands.rs, server_commands.rs}
-// ├── ./src/cli/dispatch/{server_lifecycle.rs, serverless_launch.rs} ./src/cli/dispatch/server_lifecycle/{spawn.rs}
-// └── ./src/cli/dispatch/tests/{server_lifecycle.rs}
+// ├── ./src/cli/commands/tests/{auto_poke_followups.rs, fixtures.rs, session_routing.rs}
+// ├── ./src/cli/dispatch/{default_launch.rs, provider_commands.rs, server_commands.rs, server_lifecycle.rs}
+// ├── ./src/cli/dispatch/{serverless_launch.rs} ./src/cli/dispatch/server_lifecycle/{spawn.rs}
+// ├── ./src/cli/dispatch/tests/{server_lifecycle.rs} ./src/cli/hot_exec/{restart.rs} ./src/cli/login/{claude_code_instance.rs}
+// ├── ./src/cli/login/{google.rs, tests.rs} ./src/cli/login/google/{client_setup.rs, transactional_tests.rs}
+// ├── ./src/cli/login/tests/{claude_code_reuse.rs, muse_login.rs, pending_login.rs}
+// ├── ./src/cli/provider_init/{api_key_consent.rs, auto_detection.rs, serverless_gateway.rs}
+// ├── ./src/cli/provider_init/tests/{explicit_credentials.rs, external_auth_consent.rs, profile_env.rs, runtime_init.rs}
+// ├── ./src/cli/ssh_transport/{options.rs, tests.rs} ./src/cli/ssh_transport/tests/{ssh_command.rs}
+// ├── ./src/cli/startup/{provider_runtimes.rs, tests.rs} ./src/cli/terminal/{session_crash.rs}
+// ├── ./src/cli/tui_launch/{cloud_resume.rs} ./tests/auth_login_flow/{test_env.rs} ./tests/e2e/{binary_integration.rs}
+// ├── ./tests/e2e/binary_integration/{selfdev_reload.rs} ./tests/e2e/provider_behavior/{session_resume.rs}
+// ├── ./tests/e2e/test_support/{test_env.rs, transport_scenarios.rs} ./tests/{provider_matrix.rs}
+// └── ./tests/provider_matrix/{openai_compatible_state_space.rs, profile_fixtures.rs, test_env.rs}
 #![deny(unsafe_code)]
 //! In-process environment overlay.
 //!

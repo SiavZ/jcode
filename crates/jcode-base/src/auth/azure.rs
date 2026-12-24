@@ -25,7 +25,8 @@
 // ├── crates/jcode-provider-openrouter-runtime/src/reasoning.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
 // ├── crates/jcode-tui/src/tui/app/auth/azure.rs
-// └── crates/jcode-tui/src/tui/app/auth/logout.rs
+// ├── crates/jcode-tui/src/tui/app/auth/logout.rs
+// └── src/cli/login/azure.rs
 use anyhow::Result;
 
 use crate::provider_catalog::{

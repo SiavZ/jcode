@@ -24,7 +24,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
-// └── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 #![deny(unsafe_code)]
 use serde::{Deserialize, Serialize};
 

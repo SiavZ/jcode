@@ -78,6 +78,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http/events.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
@@ -94,8 +95,10 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/overload_retry.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/payloads.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_budget_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_cancellation.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix_fixture.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_terminal.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/reasoning_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/request_options.rs
@@ -121,7 +124,8 @@
 // ├── crates/jcode-provider-openai-runtime/src/transport_scope_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/ws_keepalive.rs
 // ├── crates/jcode-provider-openai-runtime/tests/chatgpt_web_live.rs
-// └── crates/jcode-provider-openai-runtime/tests/tenant_wire.rs
+// ├── crates/jcode-provider-openai-runtime/tests/tenant_wire.rs
+// └── src/cli/startup/provider_runtimes.rs
 //! Purpose: execute native OpenAI requests with endpoint-scoped catalog validation.
 //! Inbound: provider model selection, refresh, and account binding operations.
 //! Outbound: Responses transport, credential storage, and scoped catalog services.

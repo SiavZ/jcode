@@ -473,30 +473,6 @@
         {"target": "sdk/typescript/src/launch.ts", "kind": "static", "usage": "test", "evidence": "launch_source and sdk_covers directory checks"}
       ]
     },
-    "crates/jcode-harness-api/src/harness_api_tests/schema_snapshot.rs": {
-      "owner": "phase01-command-kernel",
-      "kind": "first-party",
-      "role": "harness frame snapshots",
-      "build_identity": "jcode-harness-api",
-      "reusable": false,
-      "purpose": "Pin versioned frame shapes, checkpoint and interrupt compatibility, request round trips and client hello.",
-      "invariants": "Accept legacy defaults and unknown fields and keep opt-in request data absent unless supplied.",
-      "public_api": [],
-      "tests": ["crates/jcode-harness-api/src/harness_api_tests/schema_snapshot.rs"],
-      "registrations": ["lib.rs mod schema_snapshot_tests"],
-      "outbound": [
-        {"target": "crates/jcode-harness-api/src/client.rs", "kind": "static", "usage": "test", "evidence": "HarnessClient::hello on in-memory IO"},
-        {"target": "crates/jcode-harness-api/src/events.rs", "kind": "static", "usage": "test", "evidence": "ApiEvent wire assertions"},
-        {"target": "crates/jcode-harness-api/src/harness_api_tests/sdk_parity.rs", "kind": "declaration", "usage": "test", "evidence": "mod sdk_parity", "relation": "module-declaration"},
-        {"target": "crates/jcode-harness-api/src/harness_api_tests/session_frames.rs", "kind": "declaration", "usage": "test", "evidence": "mod session_frames", "relation": "module-declaration"},
-        {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "frame constructors and version"},
-        {"target": "crates/jcode-harness-api/src/requests.rs", "kind": "static", "usage": "test", "evidence": "ApiRequest and PermissionDecision"},
-        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "rewind modes, checkpoints and targets"},
-        {"target": "crates/jcode-todo-policy/src/lib.rs", "kind": "static", "usage": "test", "evidence": "TodoEffects fixture"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "legacy and current frame assertions"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "BufReader and output buffer"}
-      ]
-    },
     "crates/jcode-harness-api/src/harness_api_tests/sdk_parity.rs": {
       "owner": "phase01-command-kernel",
       "kind": "first-party",
@@ -1309,31 +1285,6 @@
         {"target": "crates/jcode-serverless-tui/src/widgets.rs", "kind": "static", "usage": "test", "evidence": "ordinal and text colors"}
       ]
     },
-    "crates/jcode-serverless-tui/src/dashboard_tests.rs": {
-      "owner": "phase00-crate-jcode-serverless-tui",
-      "kind": "first-party",
-      "role": "operator dashboard rendering tests",
-      "build_identity": "jcode-serverless-tui",
-      "reusable": false,
-      "purpose": "Exercise tenant labels, status colors, keyboard focus, accounting and layout at multiple widths.",
-      "invariants": "Keep missing usage distinct from zero and never display opaque tenant IDs in place of email.",
-      "public_api": [],
-      "tests": ["crates/jcode-serverless-tui/src/dashboard_tests.rs"],
-      "registrations": ["main.rs cfg(test) mod tests via dashboard_tests.rs"],
-      "outbound": [
-        {"target": "crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs", "kind": "include", "usage": "test", "evidence": "include! dashboard_part_01_tests.rs"},
-        {"target": "crates/jcode-serverless-tui/src/demo.rs", "kind": "static", "usage": "test", "evidence": "demo_snapshot"},
-        {"target": "crates/jcode-serverless-tui/src/main.rs", "kind": "static", "usage": "test", "evidence": "View, DashboardState, tenant_email and keyboard handling"},
-        {"target": "crates/jcode-serverless-tui/src/panel.rs", "kind": "static", "usage": "test", "evidence": "Panel tabs"},
-        {"target": "crates/jcode-serverless-tui/src/panels.rs", "kind": "static", "usage": "test", "evidence": "dump with standard and narrow widths"},
-        {"target": "crates/jcode-serverless-tui/src/session_columns.rs", "kind": "static", "usage": "test", "evidence": "closed_status_color"},
-        {"target": "crates/jcode-serverless-tui/src/session_columns_part_02.rs", "kind": "static", "usage": "test", "evidence": "session_lines, account_lines and environment rendering"},
-        {"target": "crates/jcode-serverless-tui/src/widgets.rs", "kind": "static", "usage": "test", "evidence": "provider_color and palette"},
-        {"target": "crates/jcode-serverless/src/gateway.rs", "kind": "static", "usage": "test", "evidence": "GatewayStatusSnapshot and SessionUsageSnapshot fixtures"},
-        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode and KeyModifiers"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "legacy snapshots"}
-      ]
-    },
     "crates/jcode-serverless-tui/src/history.rs": {
       "owner": "phase00-crate-jcode-serverless-tui",
       "kind": "first-party",
@@ -1397,29 +1348,6 @@
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Reverse for recency"}
       ]
     },
-    "crates/jcode-serverless-tui/src/onboarding_dash.rs": {
-      "owner": "phase00-crate-jcode-serverless-tui",
-      "kind": "first-party",
-      "role": "onboarding dashboard",
-      "build_identity": "jcode-serverless-tui",
-      "reusable": true,
-      "purpose": "Select the onboarding mode and handle filtering, navigation, timeline drawing and text dumps.",
-      "invariants": "Keep the selected person and timeline offsets distinct and resolve Enter against the latest onboarding session.",
-      "public_api": ["FILTERS", "HELP", "requested", "people", "selected_session", "on_key", "draw", "dump"],
-      "tests": ["crates/jcode-serverless-tui/src/onboarding_dash.rs"],
-      "registrations": ["main.rs mod onboarding_dash"],
-      "outbound": [
-        {"target": "crates/jcode-serverless-tui/src/demo.rs", "kind": "static", "usage": "test", "evidence": "demo_snapshot"},
-        {"target": "crates/jcode-serverless-tui/src/main.rs", "kind": "static", "usage": "runtime", "evidence": "View, DashboardState, now_unix_s and tenant_email"},
-        {"target": "crates/jcode-serverless-tui/src/panel.rs", "kind": "static", "usage": "runtime", "evidence": "panel focus"},
-        {"target": "crates/jcode-serverless-tui/src/widgets.rs", "kind": "static", "usage": "runtime", "evidence": "palette, fit_line and uptime"},
-        {"target": "crates/jcode-serverless/src/gateway.rs", "kind": "static", "usage": "runtime", "evidence": "onboarding and gateway snapshots"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "dump result"},
-        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "key codes and modifiers"},
-        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Frame, Layout, Block and TestBackend"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "launcher name and activity sort"}
-      ]
-    },
     "crates/jcode-serverless-tui/src/panel.rs": {
       "owner": "phase00-crate-jcode-serverless-tui",
       "kind": "first-party",
@@ -1449,41 +1377,6 @@
         {"target": "crates/jcode-serverless-tui/src/main.rs", "kind": "static", "usage": "runtime", "evidence": "View encoding and restoration"},
         {"target": "crates/jcode-serverless-tui/src/panel.rs", "kind": "static", "usage": "runtime", "evidence": "Panel::ALL and tabs"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "MetadataExt, CommandExt, environment and monotonic clock"}
-      ]
-    },
-    "crates/jcode-serverless-tui/src/runtime.rs": {
-      "owner": "phase00-crate-jcode-serverless-tui",
-      "kind": "first-party",
-      "role": "dashboard process lifecycle",
-      "build_identity": "jcode-serverless-tui",
-      "reusable": false,
-      "purpose": "Select the dashboard mode, poll gateway state and coordinate input, drawing, transcript replay and terminal restoration.",
-      "invariants": "Keep background work out of dump mode, recover poisoned state and leave raw mode on errors or before handing off the terminal.",
-      "public_api": ["run"],
-      "tests": ["crates/jcode-serverless-tui/src/runtime.rs", "crates/jcode-serverless-tui/src/dashboard_tests.rs", "crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs"],
-      "registrations": ["main.rs mod runtime and use runtime::run as main"],
-      "outbound": [
-        {"target": "crates/jcode-serverless-tui/src/runtime/status.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod status"},
-        {"target": "crates/jcode-serverless-tui/src/runtime/open.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod open"},
-        {"target": "crates/jcode-serverless-tui/src/runtime/job.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod job"},
-        {"target": "crates/jcode-serverless-tui/src/runtime/input.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod input"},
-        {"target": "crates/jcode-serverless-tui/src/billing.rs", "kind": "static", "usage": "runtime", "evidence": "start with report publication callback"},
-        {"target": "crates/jcode-serverless-tui/src/demo.rs", "kind": "static", "usage": "runtime", "evidence": "demo_snapshot"},
-        {"target": "crates/jcode-serverless-tui/src/history.rs", "kind": "static", "usage": "runtime", "evidence": "start gateway session poller"},
-        {"target": "crates/jcode-serverless-tui/src/main.rs", "kind": "static", "usage": "runtime", "evidence": "shared View, DashboardState, help, clock and tenant_email"},
-        {"target": "crates/jcode-serverless-tui/src/onboarding_dash.rs", "kind": "static", "usage": "runtime", "evidence": "requested, draw, dump, on_key and selected_session"},
-        {"target": "crates/jcode-serverless-tui/src/panel.rs", "kind": "static", "usage": "runtime", "evidence": "Panel::Workers and tab navigation"},
-        {"target": "crates/jcode-serverless-tui/src/panels.rs", "kind": "static", "usage": "runtime", "evidence": "draw and dump"},
-        {"target": "crates/jcode-serverless-tui/src/replacement.rs", "kind": "conditional", "usage": "runtime", "evidence": "Linux Watch and saved_view"},
-        {"target": "crates/jcode-serverless-tui/src/session_columns_part_02.rs", "kind": "static", "usage": "runtime", "evidence": "selected_session for Enter"},
-        {"target": "crates/jcode-serverless-tui/src/sources.rs", "kind": "static", "usage": "runtime", "evidence": "fetch_status, fetch_aws_host, admin_get and load_admin_token"},
-        {"target": "crates/jcode-serverless-tui/src/transcript.rs", "kind": "static", "usage": "runtime", "evidence": "fetch, to_session, apply_live_metadata and replay"},
-        {"target": "crates/jcode-serverless/src/gateway/oplog.rs", "kind": "static", "usage": "runtime", "evidence": "LogLine decoding"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "dump dimensions and poller errors"},
-        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "raw mode, alternate screen and key events"},
-        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Terminal on CrosstermBackend"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "log response decoding"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "threads, shared Mutex, terminal IO and channels"}
       ]
     },
     "crates/jcode-serverless-tui/src/session_columns.rs": {

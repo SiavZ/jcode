@@ -16,7 +16,9 @@
 // crates/jcode-app-core/src/session_window.rs
 // ├── crates/jcode-app-core/src/lib.rs
 // ├── crates/jcode-app-core/src/session_window/tests.rs
-// └── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
+// ├── src/cli/terminal/signals.rs
+// └── src/cli/tui_launch/session_picker.rs
 //! Acting on a session that another local client window already shows.
 //!
 //! Resume consults `display.resume_open_elsewhere` before attaching: `move`

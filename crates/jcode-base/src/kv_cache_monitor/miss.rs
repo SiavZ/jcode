@@ -7,6 +7,7 @@
 // crates/jcode-base/src/kv_cache_monitor/miss.rs
 // ├── crates/jcode-base/src/kv_cache_monitor.rs
 // ├── crates/jcode-base/src/kv_cache_monitor/tests.rs
+// ├── crates/jcode-base/src/kv_cache_monitor/tests/compaction.rs
 // └── crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs
 use super::WireDiagnostics;
 

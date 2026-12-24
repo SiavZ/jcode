@@ -26,6 +26,8 @@
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/transcript_pane.rs
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/widget_pass.rs
 // ├── crates/jcode-tui/src/tui/ui_debug_capture.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/input_layout/badge_margins.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/swarm_buffer.rs
 // ├── crates/jcode-tui/src/tui/ui_viewport.rs
 // ├── crates/jcode-tui/src/tui/ui_viewport/badges.rs
 // ├── crates/jcode-tui/src/tui/ui_viewport/chrome.rs

@@ -18,7 +18,10 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/justrust_status/tests.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
-// └── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/pinned_todo_regressions.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 //! Nonblocking consumer of justrust's public `status --json` interface.
 //! This is UI-only telemetry: missing justrust or a failed query never affects
 //! a tool invocation, and an SSH client must not show the laptop's builds.

@@ -12,6 +12,8 @@
 //! ├── src/cli/acp/control_edge_tests.rs
 //! ├── src/cli/acp/control_routes.rs
 //! ├── src/cli/acp/control_tests.rs
+//! ├── src/cli/acp/jcode_ext.rs
+//! ├── src/cli/acp/jcode_ext/worker_history.rs
 //! └── src/cli/acp/session_wire.rs
 use super::*;
 use std::collections::VecDeque;

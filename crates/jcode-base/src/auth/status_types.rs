@@ -62,7 +62,17 @@
 // ├── crates/jcode-tui/src/tui/app/window_account.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/local.rs
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
-// └── crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs
+// ├── crates/jcode-tui/src/tui/ui_header.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests/router_inventory.rs
+// ├── crates/jcode-tui/src/tui/ui_header/header_tests/model_and_auth.rs
+// ├── crates/jcode-tui/src/tui/ui_header/persistent.rs
+// ├── crates/jcode-tui/src/tui/ui_header/provider_label.rs
+// ├── crates/jcode-tui/src/tui/ui_header/secondary.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 pub use jcode_auth_types::{
     AuthCredentialSource, AuthExpiryConfidence, AuthReadinessLevel, AuthRefreshSupport, AuthState,
     AuthValidationMethod,

@@ -18,7 +18,8 @@
 // ├── crates/jcode-tui/src/tui/info_widget.rs
 // ├── crates/jcode-tui/src/tui/info_widget_model.rs
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/info_dock.rs
-// └── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
+// └── crates/jcode-tui/src/tui/ui_tests/swarm_buffer/status_line.rs
 //! Docked info column: the info box as a fixed panel on the right of the chat.
 //!
 //! The floating layout (`info_widget_layout`) fits boxes into the gaps between

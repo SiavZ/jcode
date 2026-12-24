@@ -36,7 +36,8 @@
 // ├── crates/jcode-tui/src/tui/session_picker/loading/opencode_db.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/pi_sessions.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading_opencode.rs
-// └── crates/jcode-tui/src/tui/ui_tests/compact_agent_dms.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/compact_agent_dms.rs
+// └── crates/jcode-tui/src/tui/ui_tests/tools.rs
 /// Truncate a string at a valid UTF-8 character boundary.
 ///
 /// Returns a slice of at most `max_bytes` bytes, ending at a valid char boundary.

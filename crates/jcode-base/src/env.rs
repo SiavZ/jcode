@@ -155,10 +155,11 @@
 // ├── ./crates/jcode-base/src/storage/{tests.rs} ./crates/jcode-base/src/subscription_catalog/{runtime_env.rs, tests.rs}
 // ├── ./crates/jcode-base/src/todo/{lane_sync_tests.rs} ./crates/jcode-base/src/todo/persistence/{tests.rs}
 // ├── ./crates/jcode-base/src/usage/{anthropic_response.rs, cache_snapshot_tests.rs, claude_refresh_source_tests.rs}
-// ├── ./crates/jcode-base/src/usage/{credential_cache_tests.rs, flight_tests.rs, local_activity.rs, tests.rs}
+// ├── ./crates/jcode-base/src/usage/{credential_cache_tests.rs, flight_tests.rs}
 // ├── ./crates/jcode-base/src/usage/cache/{account_snapshot_tests.rs} ./crates/jcode-base/src/usage/disk_cache/{tests.rs}
-// ├── ./crates/jcode-base/src/usage/tests/{accounts.rs} ./crates/jcode-base/tests/{claude_import_integration.rs}
-// ├── ./crates/jcode-companion/src/{server.rs} ./crates/jcode-provider-copilot-runtime/src/{enterprise_tests.rs}
+// ├── ./crates/jcode-base/src/usage/tests/{account_credentials.rs, accounts.rs}
+// ├── ./crates/jcode-base/tests/{claude_import_integration.rs} ./crates/jcode-companion/src/{server.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/{enterprise_tests.rs}
 // ├── ./crates/jcode-provider-cursor-runtime/src/agent_transport/{tests.rs}
 // ├── ./crates/jcode-provider-cursor-runtime/src/{cursor_tests.rs} ./crates/jcode-provider-doctor/src/{lifecycle_driver.rs}
 // ├── ./crates/jcode-provider-doctor/src/provider_e2e/{providers.rs}
@@ -188,6 +189,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{compacted_windows.rs, part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{restored_session_state.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{connection_header.rs, login_and_usage.rs, token_cost.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/{serverless_live_identity.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{picker_route_priority.rs, spawn_restoration.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{part_01.rs, provider_route_picker_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{subscription_routes.rs}
@@ -198,10 +200,18 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{login_activation.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{test_environment.rs}
-// ├── ./crates/jcode-tui/src/tui/{focus_carryover.rs} ./crates/jcode-tui/src/tui/ui_messages/{system_message_tests.rs}
-// ├── ./crates/jcode-voice/src/{tests.rs} ./src/cli/commands/provider_setup/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/{focus_carryover.rs} ./crates/jcode-tui/src/tui/ui_header/{header_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/header_tests/{model_and_auth.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{system_message_tests.rs} ./crates/jcode-voice/src/{tests.rs}
+// ├── ./src/cli/acp/tests/{session_attach.rs} ./src/cli/auth_test/{report_output.rs} ./src/cli/cloud_env/{tests.rs}
+// ├── ./src/cli/cloud_managed/{tests.rs} ./src/cli/commands/provider_setup/{tests.rs}
 // ├── ./src/cli/commands/report_info/{tests.rs} ./src/cli/commands/tests/{auth_test_planning.rs, auto_poke_followups.rs}
 // ├── ./src/cli/commands/tests/{background_completions.rs, fixtures.rs, one_shot_sessions.rs} ./src/cli/{dispatch.rs}
-// ├── ./src/cli/{dispatch_tests.rs} ./src/cli/dispatch/{api_bridge.rs, default_launch.rs, server_commands.rs}
-// └── ./src/cli/dispatch/tests/{server_lifecycle.rs}
+// ├── ./src/cli/{dispatch_tests.rs, hot_exec.rs, provider_init.rs, provider_init_tests.rs, startup.rs, terminal.rs}
+// ├── ./src/cli/dispatch/{api_bridge.rs, default_launch.rs, server_commands.rs} ./src/cli/dispatch/tests/{server_lifecycle.rs}
+// ├── ./src/cli/hot_exec/{install_update.rs, restart.rs} ./src/cli/login/google/{transactional_tests.rs}
+// ├── ./src/cli/login/{tests.rs} ./src/cli/login/tests/{claude_code_reuse.rs, muse_login.rs, pending_login.rs}
+// ├── ./src/cli/provider_init/{auto_detection.rs, login_bootstrap.rs} ./src/cli/provider_init/tests/{explicit_credentials.rs}
+// ├── ./src/cli/provider_init/tests/{external_auth_consent.rs, profile_env.rs, runtime_init.rs}
+// └── ./src/cli/tui_launch/{cloud_resume.rs}
 pub use jcode_core::env::*;

@@ -29,6 +29,9 @@
 // ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
 // ├── crates/jcode-tui/src/tui/redraw_schedule/tests.rs
 // ├── crates/jcode-tui/src/tui/ui/draw_frame/chrome_rows.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker/deep_idle_redraw.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker/notification_row.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial/animation_cadence.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/redraw_cadence.rs
 // └── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
 //! Redraw scheduling: how often the TUI repaints, and whether a periodic tick

@@ -12,7 +12,8 @@
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/network_retry/classification.rs
 // ├── crates/jcode-app-core/src/network_retry.rs
-// └── crates/jcode-app-core/src/network_retry/tests.rs
+// ├── crates/jcode-app-core/src/network_retry/tests.rs
+// └── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 /// True when the provider stream was already established and timed out waiting
 /// for the model/upstream to emit the next event, rather than failing due to a
 /// local network disconnect.

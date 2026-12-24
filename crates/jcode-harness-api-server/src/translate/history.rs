@@ -12,7 +12,7 @@
 // Inbound consuming file tree:
 // crates/jcode-harness-api-server/src/translate/history.rs
 // ├── crates/jcode-harness-api-server/src/translate.rs
-// └── crates/jcode-harness-api-server/src/translate/events.rs
+// └── crates/jcode-harness-api-server/src/translate/events/admitted_event.rs
 
 use super::*;
 

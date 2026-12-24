@@ -10,7 +10,8 @@
 // Inbound consuming file tree:
 // crates/jcode-serverless/src/gateway/turn_stream.rs
 // ├── crates/jcode-serverless/src/gateway.rs
-// └── crates/jcode-serverless/src/gateway/turns.rs
+// ├── crates/jcode-serverless/src/gateway/turns.rs
+// └── crates/jcode-serverless/src/gateway/turns/reply.rs
 //! Purpose: Server-sent events for a streaming turn response (`x-jcode-stream-turn: 1`).
 //!
 //! Wire format, one `data:` line per event:

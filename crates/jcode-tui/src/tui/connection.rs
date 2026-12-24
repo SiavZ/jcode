@@ -49,6 +49,7 @@
 // ├── crates/jcode-tui/src/tui/app/navigation_repository_links.rs
 // ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
@@ -59,6 +60,7 @@
 // ├── crates/jcode-tui/src/tui/app/subscribe_nudge.rs
 // ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
@@ -73,7 +75,8 @@
 // ├── crates/jcode-tui/src/tui/cloud_status.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
-// └── crates/jcode-tui/src/tui/tests.rs
+// ├── crates/jcode-tui/src/tui/tests.rs
+// └── crates/jcode-tui/src/tui/ui_header/secondary.rs
 use super::*;
 
 /// An SSH-backed socket is not a shared-filesystem local daemon. Keep this

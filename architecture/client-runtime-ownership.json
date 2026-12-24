@@ -101,7 +101,7 @@
       "purpose": "Read bounded native SSH handshakes and verify daemon protocol support.",
       "invariants": "Frames stop at the first newline within 8192 bytes. The daemon must return a matching pong and protocol version before timeout.",
       "public_api": ["NativeHandshake", "PROTOCOL", "HANDSHAKE_LIMIT", "read_handshake", "verify_daemon_protocol"],
-      "tests": ["src/cli/ssh_transport.rs"],
+      "tests": ["src/cli/ssh_transport/tests/bridge.rs"],
       "registrations": ["src/cli/ssh_transport.rs mod handshake and NativeHandshake re-export"],
       "outbound": [
         {"target": "src/cli/ssh_transport.rs", "kind": "static", "usage": "runtime", "evidence": "super::STARTUP_TIMEOUT for daemon capability negotiation"},

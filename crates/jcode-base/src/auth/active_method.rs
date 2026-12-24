@@ -9,7 +9,11 @@
 // crates/jcode-base/src/auth/active_method.rs
 // ├── crates/jcode-base/src/auth/mod.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
-// └── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests/router_inventory.rs
+// └── crates/jcode-tui/src/tui/ui_header/provider_label.rs
 //! Single source of truth for "which credential will this provider actually
 //! use right now?".
 //!

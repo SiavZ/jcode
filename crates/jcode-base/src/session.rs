@@ -135,6 +135,7 @@
 // ├── ./crates/jcode-app-core/src/server/turn_failover/tests/{claude_code.rs, message_turns.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/exact_route/{tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/{interleaves.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/worker_callback_tests/{worker_rpcs.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/{conversation.rs, swarm_part_01.rs, turn_handoff.rs}
 // ├── ./crates/jcode-app-core/src/session_commands/{export.rs, lookup.rs, metadata.rs, service_tests.rs, services.rs}
 // ├── ./crates/jcode-app-core/src/session_commands/{tests.rs} ./crates/jcode-app-core/src/tool/agentgrep/{history.rs}
@@ -157,8 +158,10 @@
 // ├── ./crates/jcode-base/src/file_history_tests/{recovery.rs, transcript.rs} ./crates/jcode-base/src/import/{claude.rs}
 // ├── ./crates/jcode-base/src/import/{claude_tests.rs, history.rs, opencode.rs, sqlite_resume_tests.rs, takeover_tests.rs}
 // ├── ./crates/jcode-base/src/import/{transcript_tests.rs, transcripts.rs} ./crates/jcode-base/src/memory/{extraction.rs}
-// ├── ./crates/jcode-base/src/mobile_sync/{wire_payload.rs} ./crates/jcode-base/src/mobile_sync_tests/{bounded_wire_tests.rs}
-// ├── ./crates/jcode-base/src/mobile_sync_tests/{images.rs, notifications.rs, structured.rs}
+// ├── ./crates/jcode-base/src/mobile_runner_local_tests/{session_actions.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/{background_tests.rs, wire_payload.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/background_tests/{sidecar_refresh.rs, uploads.rs}
+// ├── ./crates/jcode-base/src/mobile_sync_tests/{bounded_wire_tests.rs, images.rs, notifications.rs, structured.rs}
 // ├── ./crates/jcode-base/src/opencode_db/{wal_tests.rs} ./crates/jcode-base/src/provider/selection/{session.rs}
 // ├── ./crates/jcode-base/src/recent_session_index/{resume_tests.rs} ./crates/jcode-base/src/session/{agent_models.rs}
 // ├── ./crates/jcode-base/src/session/{clone_policy.rs, clone_policy_tests.rs, crash.rs, creation.rs, initial_context.rs}
@@ -205,7 +208,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/{session_catchup.rs, session_picker_actions.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{improvement_commands.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{part_02.rs, remote_loop_commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{remote_live_status.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{interrupt_delivery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{compacted_windows.rs, history_panel_authority.rs}
@@ -229,10 +232,15 @@
 // ├── ./crates/jcode-tui/src/tui/session_picker/cloud_preview/{projection_tests.rs, tests.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/loading/{native.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{ranking.rs} ./crates/jcode-tui/src/tui/ui_prepare/{body_incremental.rs}
-// ├── ./crates/jcode-tui/src/{video_export.rs} ./src/cli/{commands.rs, dispatch.rs} ./src/cli/commands/{live_session.rs}
+// ├── ./crates/jcode-tui/src/{video_export.rs} ./src/bin/memory_recall_bench/{query_replay.rs, topic_gate.rs}
+// ├── ./src/bin/tui_bench/{session_import.rs, tui_state.rs} ./src/cli/acp/jcode_ext/{worker_history.rs}
+// ├── ./src/cli/acp/tests/{session_attach.rs} ./src/cli/auth_test/{tool_smoke.rs} ./src/cli/{cloud_move.rs}
+// ├── ./src/cli/{cloud_session_ops.rs, commands.rs, dispatch.rs, startup.rs} ./src/cli/cloud_move/{cli.rs, departure.rs}
+// ├── ./src/cli/cloud_move/{export.rs, receive.rs, return_session.rs, session_install.rs} ./src/cli/commands/{live_session.rs}
 // ├── ./src/cli/commands/{menubar.rs} ./src/cli/commands/menubar/{macos.rs}
 // ├── ./src/cli/commands/tests/{background_completions.rs, one_shot_sessions.rs, session_routing.rs}
-// └── ./src/cli/dispatch/{default_launch.rs, server_commands.rs} ./src/cli/dispatch/tests/{server_lifecycle.rs}
+// ├── ./src/cli/dispatch/{default_launch.rs, server_commands.rs} ./src/cli/dispatch/tests/{server_lifecycle.rs}
+// └── ./src/cli/terminal/{session_crash.rs} ./src/cli/tui_launch/{session_picker.rs}
 //! Canonical session records, identity, history and focused lifecycle modules.
 //!
 //! Inbound tree: Agent, TUI and storage adapters -> Session and session modules.

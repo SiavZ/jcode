@@ -25,7 +25,9 @@
 // ├── crates/jcode-base/src/provider/tests/profile_refresh.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
-// └── src/cli/dispatch/server_lifecycle.rs
+// ├── src/cli/dispatch/server_lifecycle.rs
+// ├── src/cli/provider_init/api_key_consent.rs
+// └── src/cli/provider_init/auto_detection.rs
 
 //! OpenRouter / OpenAI-compatible provider shared helpers (compatibility shim).
 //!

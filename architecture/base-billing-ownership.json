@@ -188,50 +188,6 @@
         {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir"}
       ]
     },
-    "crates/jcode-base/src/provider_activity.rs": {
-      "owner": "phase00-crate-jcode-base",
-      "kind": "first-party",
-      "role": "Activity ledger",
-      "build_identity": "jcode-base",
-      "reusable": true,
-      "purpose": "Track last use and API spend by credential source for provider displays.",
-      "invariants": "Read fresh state under the ledger lock before updating totals and roll day and month independently.",
-      "public_api": ["pub use oauth_usage::{ anthropic_oauth_usage_summary, openai_oauth_usage_summary, record_anthropic_oauth_usage, record_openai_oauth_usage, record_openai_oauth_usage_with_writes, }", "ProviderSpend", "ProviderActivityEntry", "ProviderActivityStore", "record_use", "record_spend", "record_call_spend", "last_used_unix_secs", "spend_snapshot", "all_entries", "display_name_for_source_key", "format_relative_age", "source_key_for_provider_label", "pub use response::{AttemptUsage, ResponseUsage, UsageDestination, anthropic_credential_label}", "profile_source_key", "subscription_profile", "record_unpriced_spend"],
-      "tests": ["crates/jcode-base/src/provider_activity/tests.rs"],
-      "registrations": ["lib.rs pub mod provider_activity"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/provider_activity_response.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path provider_activity_response.rs mod response"},
-        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn"},
-        {"target": "crates/jcode-base/src/provider_activity/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/provider_activity_oauth.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod oauth_usage and re-exports", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "openai_compatible_profile_by_id"},
-        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_dir, read_json, write_json"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result"},
-        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Datelike, Utc"},
-        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "de::DeserializeOwned, Deserialize, Serialize"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "collections::HashMap, fs, path, sync::Mutex"}
-      ]
-    },
-    "crates/jcode-base/src/provider_activity_oauth/tests.rs": {
-      "owner": "phase00-crate-jcode-base",
-      "kind": "first-party",
-      "role": "OAuth ledger tests",
-      "build_identity": "jcode-base",
-      "reusable": false,
-      "purpose": "Exercise equivalent pricing, calendar boundaries and concurrent subscription writers.",
-      "invariants": "Keep unpriced tokens visible and reject overwrites of malformed ledgers.",
-      "public_api": [],
-      "tests": ["crates/jcode-base/src/provider_activity_oauth/tests.rs"],
-      "registrations": ["provider_activity_oauth.rs mod tests"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/provider_activity_oauth.rs", "kind": "static", "usage": "test", "evidence": "anthropic_priced_usage, path, update, load"},
-        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "var_os, command"},
-        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "TimeZone"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "to_value"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "fs::read_to_string, thread::scope, env::current_exe, process::Stdio::null"},
-        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir"}
-      ]
-    },
     "crates/jcode-base/src/provider_activity_oauth.rs": {
       "owner": "phase00-crate-jcode-base",
       "kind": "first-party",
@@ -1589,32 +1545,6 @@
         {"target": "external: url", "kind": "static", "usage": "runtime", "evidence": "Url::parse"}
       ]
     },
-    "crates/jcode-base/src/usage/local_activity.rs": {
-      "owner": "phase00-crate-jcode-base",
-      "kind": "first-party",
-      "role": "Local usage enrichment",
-      "build_identity": "jcode-base",
-      "reusable": true,
-      "purpose": "Attach activity timestamps and OAuth totals to fresh or cached provider reports.",
-      "invariants": "Replace prior local details by source key without waiting for quota expiry.",
-      "public_api": ["is_local_usage_detail"],
-      "tests": ["crates/jcode-base/src/usage/local_activity.rs", "crates/jcode-base/src/usage/tests/accounts.rs", "crates/jcode-base/src/usage/tests/subscriptions.rs"],
-      "registrations": ["usage.rs mod local_activity"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "set_var, remove_var"},
-        {"target": "crates/jcode-base/src/provider_activity.rs", "kind": "static", "usage": "runtime", "evidence": "activity_snapshot_or_warn, ProviderActivityStore, ProviderSpend, format_relative_age, display_name_for_source_key and subscription_profile"},
-        {"target": "crates/jcode-base/src/provider_activity_oauth.rs", "kind": "static", "usage": "runtime", "evidence": "openai_oauth_usage_summary and anthropic_oauth_usage_summary"},
-        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env"},
-        {"target": "crates/jcode-base/src/usage.rs", "kind": "static", "usage": "test", "evidence": "PROVIDER_USAGE_CACHE"},
-        {"target": "crates/jcode-base/src/usage/accessors.rs", "kind": "static", "usage": "test", "evidence": "get, current_anthropic_usage_key"},
-        {"target": "crates/jcode-base/src/usage/reports.rs", "kind": "static", "usage": "test", "evidence": "fetch_all_provider_usage, fetch_all_provider_usage_progressive"},
-        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "var_os"},
-        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ProviderUsage, UsageLimit"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "sync::Mutex::new, ffi::OsString, mem::take, HashMap"},
-        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir"},
-        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "runtime::Builder::new_current_thread"}
-      ]
-    },
     "crates/jcode-base/src/usage/model.rs": {
       "owner": "phase00-crate-jcode-base",
       "kind": "first-party",
@@ -1671,26 +1601,6 @@
         {"target": "crates/jcode-base/src/usage/snapshots.rs", "kind": "static", "usage": "test", "evidence": "provider_report_from_usage_data, usage_data_from_provider_report"},
         {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "from_str"},
         {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant, Duration"}
-      ]
-    },
-    "crates/jcode-base/src/usage/openai_helpers.rs": {
-      "owner": "phase00-crate-jcode-base",
-      "kind": "first-party",
-      "role": "OpenAI window parsing",
-      "build_identity": "jcode-base",
-      "reusable": true,
-      "purpose": "Normalize WHAM and nested usage payloads into ordinary and additional windows.",
-      "invariants": "Keep low percentages intact and distinguish a hard denial from unrelated flags.",
-      "public_api": [],
-      "tests": ["crates/jcode-base/src/usage/cache.rs", "crates/jcode-base/src/usage/cache_snapshot_tests.rs", "crates/jcode-base/src/usage/reset_hint_tests.rs", "crates/jcode-base/src/usage/tests/windows.rs"],
-      "registrations": ["usage.rs mod openai_helpers"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/usage/display.rs", "kind": "static", "usage": "runtime", "evidence": "humanize_key"},
-        {"target": "crates/jcode-base/src/usage/model.rs", "kind": "static", "usage": "runtime", "evidence": "OpenAIUsageWindow, OpenAIUsageData"},
-        {"target": "crates/jcode-base/src/usage/reset_hint_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod reset_hint_tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "UsageLimit"},
-        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime::from_timestamp"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value, Map, Value::as_u64, Value::as_bool"}
       ]
     },
     "crates/jcode-base/src/usage/openai_reset/automatic.rs": {
@@ -2217,50 +2127,6 @@
         {"target": "crates/jcode-base/src/usage/snapshots.rs", "kind": "static", "usage": "test", "evidence": "usage_data_from_provider_report, openai_usage_data_from_provider_report, openai_snapshot_from_usage"},
         {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "UsageLimit, ProviderUsage"},
         {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "Map::new, json!"}
-      ]
-    },
-    "crates/jcode-base/src/usage/tests.rs": {
-      "owner": "phase00-crate-jcode-base",
-      "kind": "first-party",
-      "role": "Usage integration tests",
-      "build_identity": "jcode-base",
-      "reusable": false,
-      "purpose": "Exercise targeted account requests, rollover, formatting and verified token rotation.",
-      "invariants": "Keep active credentials stable during saved-account checks and separate masked email collisions.",
-      "public_api": [],
-      "tests": ["crates/jcode-base/src/usage/model_scoped_tests.rs", "crates/jcode-base/src/usage/provider_quota_tests.rs", "crates/jcode-base/src/usage/subscription_cases_1_tests.rs", "crates/jcode-base/src/usage/tests.rs", "crates/jcode-base/src/usage/tests/accounts.rs", "crates/jcode-base/src/usage/tests/subscriptions.rs", "crates/jcode-base/src/usage/tests/windows.rs", "crates/jcode-base/src/usage/tests_additional_tests.rs"],
-      "registrations": ["usage.rs mod tests"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/auth/account_store/display.rs", "kind": "static", "usage": "test", "evidence": "mask_email"},
-        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "test", "evidence": "set_active_account_override, get_active_account_override, OpenAiAccount, JcodeOpenAiAuthFile"},
-        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "set_var, remove_var"},
-        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env"},
-        {"target": "crates/jcode-base/src/usage.rs", "kind": "static", "usage": "test", "evidence": "override_openai_usage_url_for_tests, RATE_LIMIT_BACKOFF, ERROR_BACKOFF"},
-        {"target": "crates/jcode-base/src/usage/accessors.rs", "kind": "static", "usage": "test", "evidence": "get_sync, get_openai_usage_sync, set_active_usage_key"},
-        {"target": "crates/jcode-base/src/usage/anthropic_reset.rs", "kind": "static", "usage": "test", "evidence": "invalidate_anthropic_usage_reset_state"},
-        {"target": "crates/jcode-base/src/usage/cache.rs", "kind": "static", "usage": "test", "evidence": "store_anthropic_usage, cached_anthropic_usage"},
-        {"target": "crates/jcode-base/src/usage/credential_keys.rs", "kind": "static", "usage": "test", "evidence": "anthropic_usage_cache_key, carry_anthropic_usage_across_token_refresh"},
-        {"target": "crates/jcode-base/src/usage/disk_cache.rs", "kind": "static", "usage": "test", "evidence": "store_success and fresh"},
-        {"target": "crates/jcode-base/src/usage/display.rs", "kind": "static", "usage": "test", "evidence": "provider_usage_cache_is_fresh, format_usage_bar, format_reset_time"},
-        {"target": "crates/jcode-base/src/usage/model.rs", "kind": "static", "usage": "test", "evidence": "UsageData, ModelScopedUsageWindow, OpenAIUsageData, OpenAIUsageWindow"},
-        {"target": "crates/jcode-base/src/usage/model_scoped_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod model_scoped", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/usage/provider_quota_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod provider_quota_tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/usage/recovery.rs", "kind": "static", "usage": "test", "evidence": "confirmed_available_at"},
-        {"target": "crates/jcode-base/src/usage/reports.rs", "kind": "static", "usage": "test", "evidence": "upsert_provider_usage"},
-        {"target": "crates/jcode-base/src/usage/saved_accounts.rs", "kind": "static", "usage": "test", "evidence": "fetch_saved_account_usage"},
-        {"target": "crates/jcode-base/src/usage/subscription_cases_1_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod subscription_cases_1", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/usage/tests/accounts.rs", "kind": "declaration", "usage": "test", "evidence": "mod accounts", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/usage/tests/subscriptions.rs", "kind": "declaration", "usage": "test", "evidence": "mod subscriptions", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/usage/tests/windows.rs", "kind": "declaration", "usage": "test", "evidence": "mod windows", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/usage/tests_additional_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod additional_test_usage_data_default", "relation": "module-declaration"},
-        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "var_os"},
-        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ProviderUsage, UsageLimit"},
-        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "Utc::now, TimeDelta::seconds, TimeDelta::hours, TimeDelta::minutes"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "to_value, json!"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "ffi::OsString, panic::catch_unwind, Duration, Instant"},
-        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir"},
-        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "test, io, net::TcpListener::bind, spawn"},
-        {"target": "external: uuid", "kind": "static", "usage": "test", "evidence": "Uuid::new_v4"}
       ]
     },
     "crates/jcode-base/src/usage/tests_additional_tests.rs": {

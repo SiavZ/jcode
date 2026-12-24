@@ -30,7 +30,7 @@
 // ├── crates/jcode-serverless/src/gateway/session_usage.rs
 // ├── crates/jcode-serverless/src/gateway/session_usage/backfill.rs
 // ├── crates/jcode-serverless/src/gateway/session_usage/tests.rs
-// ├── crates/jcode-serverless/src/gateway/tests.rs
+// ├── crates/jcode-serverless/src/gateway/tests/admin.rs
 // ├── crates/jcode-setup-hints/src/macos_launcher.rs
 // ├── crates/jcode-setup-hints/src/macos_launcher_tests.rs
 // ├── crates/jcode-telemetry-core/src/state_support.rs
@@ -38,15 +38,23 @@
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
 // ├── crates/jcode-tui/src/tui/app/debug_script/assertions.rs
 // ├── crates/jcode-tui/src/tui/app/remote/debug.rs
-// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/runtime_reload.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/runtime_identity.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
 // ├── crates/jcode-tui/src/tui/app/support.rs
 // ├── crates/jcode-tui/src/tui/app/tests/skill_startup.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
 // ├── crates/jcode-tui/src/tui/app/update_sim/progress.rs
+// ├── crates/jcode-tui/src/tui/ui_header/header_tests/versions.rs
+// ├── crates/jcode-tui/src/tui/ui_header/persistent.rs
 // ├── src/cli/args.rs
-// └── src/cli/commands/report_info.rs
+// ├── src/cli/cloud_managed/host_prepare.rs
+// ├── src/cli/cloud_move/transport/preflight.rs
+// ├── src/cli/commands/report_info.rs
+// ├── src/cli/hot_exec/install_update.rs
+// ├── src/cli/ssh_transport/stdio_bridge.rs
+// ├── src/cli/startup.rs
+// └── src/cli/startup/update_check.rs
 //! Build and runtime version metadata for jcode.
 //!
 //! The build script (`build.rs`) computes git- and version-derived values and

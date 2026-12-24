@@ -25,7 +25,6 @@
 // ├── crates/jcode-tui/src/tui/app/jarvis.rs
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
-// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/session.rs
 // ├── crates/jcode-tui/src/tui/app/remote/tick.rs
 // └── crates/jcode-tui/src/tui/app/remote_followups.rs

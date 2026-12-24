@@ -14,6 +14,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_full_replay_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http/events.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/handshake.rs
 

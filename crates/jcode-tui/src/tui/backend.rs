@@ -54,13 +54,15 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/{server_event_handlers.rs, server_events.rs, server_events_event_dispatch.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{ssh_sessions.rs, ssh_sessions_tests.rs, terminal.rs, tick.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{turn_identity_tests.rs, watchdog.rs, workspace.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/effort/{tests.rs} ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{split.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{ssh_slash_tests.rs, transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/effort/{tests.rs} ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{send.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{split.rs, ssh_slash_tests.rs, transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{accounts.rs, client_commands.rs, enter.rs, key_events.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{model_commands.rs, planning_commands.rs, review_commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{rewind.rs, session_commands.rs, tiers.rs, update.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{workflow_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/enter/{slash_input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/key_events/{overlays.rs, shortcuts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests/{refresh_notices.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{attach.rs, connect.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{errors.rs, history.rs, progress.rs, runtime_command_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{session.rs, stream.rs, terminal.rs}
@@ -70,7 +72,9 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote_followups/{idle_send.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote_tests/{client_reload_safety.rs, history.rs, korean_input.rs, prepared_command.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote_tests/{recall_cancellation.rs, reload.rs, submission.rs, swarm_delivery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery/{agent_completion.rs}
 // ├── ./crates/jcode-tui/src/tui/app/replay/{events.rs, tests.rs} ./crates/jcode-tui/src/tui/app/run_shell/{execution.rs}
+// ├── ./crates/jcode-tui/src/tui/app/serverless_recovery/{continuation.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tasks_dialog_stop/{tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{agent_profile_commands.rs, attachment_redirect.rs, cache_prompt_accounting.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{chatgpt_web_efforts.rs, clear_runtime_state.rs, credentials_changed_resend.rs}
@@ -79,19 +83,20 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/{input_image_selection.rs, interleave_images_guard.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{issue_1685_bounded_auto_resume.rs, issue_497_copy_ctrl_c.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{issue_699_ctrl_d_delete.rs, issue_832_remote_ctrl_k.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{issue_998_model_status_overlay.rs, jump_to_bottom.rs, merge_command.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{native_citations.rs, plugin_commands.rs, prompt_history_peer_owner.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{queued_commands.rs, recent_history.rs, reload_recovery_replay.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_events_reload_04.rs, remote_events_reload_04_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{issue_998_model_status_overlay.rs, jump_to_bottom.rs, live_api_cost.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{merge_command.rs, native_citations.rs, plugin_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{prompt_history_peer_owner.rs, queued_commands.rs, recent_history.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{reload_recovery_replay.rs, remote_events_reload_04.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_events_reload_04_additional_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{remote_events_reload_04_helpers_01.rs, remote_events_reload_05.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{remote_failover_routes.rs, remote_failover_routes_additional_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{remote_failover_routes_helpers_01.rs, remote_feedback_roles.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{remote_header_hint_facts.rs, remote_model_picker_hotkeys.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_startup_input_04.rs, rewind_checkpoint.rs, service_tier_dedup.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{skill_startup.rs, smoothness_benchmark.rs, ssh_remote.rs, state_model_poke_03.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{swarm_plan_graph_inline.rs, swarm_plan_no_inline_graph.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_startup_input_04.rs, rewind_checkpoint.rs, serverless_local_resume.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{service_tier_dedup.rs, skill_startup.rs, smoothness_benchmark.rs, ssh_remote.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{state_model_poke_03.rs, swarm_plan_graph_inline.rs, swarm_plan_no_inline_graph.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{swarm_plan_reset_tests.rs, todo_card.rs, tool_duration.rs, usage_limit_resume.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{voice_input.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{usage_snapshot_corrections.rs, voice_input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/agent_profile_commands/{profile_picker.rs, profile_sources.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/attachment_redirect/{redirect_recovery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/{cache_yield.rs, provider_usage.rs}
@@ -102,9 +107,11 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel/{clear_ack.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/input_image_provenance/{image_dispatch.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/input_text_selection/{remote_selection.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/live_api_cost/{call_settlement.rs, receipt_history.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/reasoning_region/{reasoning_anchors.rs, reasoning_integrity.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/{reload_delivery.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{history_previews.rs, interrupted_followups.rs, part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{connection_phases.rs, history_previews.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{interrupted_followups.rs, part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{part_01_additional_tests.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{post_connect_recovery.rs, remote_live_status.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{remote_rewind.rs, token_usage_streaming.rs}
@@ -119,6 +126,9 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{remote_retry_policy.rs, split_requests.rs, token_cost.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_05/{completion_gates.rs, ownership_followups.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_failover_routes/{fallback_offers.rs, route_confirmation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/{account_acknowledgements.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/{serverless_identity_lifecycle.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/{serverless_live_identity.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{catalog_activity.rs, detailed_catalog.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{pending_model_switch.rs, picker_catalog_updates.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{spawn_restoration.rs}
@@ -130,6 +140,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/{draft_undo.rs, remote_prompt_keys.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/{edit_expansion.rs, panel_close.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_03/{reasoning_scroll.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/serverless_local_resume/{rejections.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/{panel_image_preview.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{command_navigation.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{prompt_history_keys.rs}
@@ -137,6 +148,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_clear.rs, plan_events.rs, plan_margin.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_registry.rs, plan_replacement.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{todo_snapshots.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/usage_snapshot_corrections/{attempt_retries.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/voice_input/{voice_history.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/window_accounts_local/{account_preview.rs, account_responses.rs}
 // ├── ./crates/jcode-tui/src/tui/app/window_account/{remote.rs} ./crates/jcode-tui/src/tui/backend/{connection_state.rs}
@@ -146,7 +158,7 @@
 // ├── ./crates/jcode-tui/src/tui/backend/tests/{controls.rs, frames.rs} ./crates/jcode-tui/src/tui/{backend_accounts.rs}
 // ├── ./crates/jcode-tui/src/tui/{backend_auth.rs, backend_cloud.rs, backend_planning.rs, backend_planning_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/{backend_poll_policy.rs, backend_protocol_io.rs, backend_screen.rs, backend_tests.rs, mod.rs}
-// └── ./src/cli/{dispatch.rs}
+// └── ./src/cli/{dispatch.rs} ./src/cli/tui_launch/{plain_client.rs}
 //! Backend abstraction for TUI runtime transports.
 //!
 //! This module provides a unified interface for message processing across

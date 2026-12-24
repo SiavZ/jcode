@@ -20,6 +20,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/support_failover/part_01/provider_fixtures.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/token_cost.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_02.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/model_completion.rs

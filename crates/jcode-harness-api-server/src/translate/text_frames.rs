@@ -8,7 +8,7 @@
 // Inbound consuming file tree:
 // crates/jcode-harness-api-server/src/translate/text_frames.rs
 // ├── crates/jcode-harness-api-server/src/translate.rs
-// ├── crates/jcode-harness-api-server/src/translate/events.rs
+// ├── crates/jcode-harness-api-server/src/translate/events/admitted_event.rs
 // ├── crates/jcode-harness-api-server/src/translate/messages.rs
 // ├── crates/jcode-harness-api-server/src/translate/terminals.rs
 // └── crates/jcode-harness-api-server/src/translate/tool_events.rs

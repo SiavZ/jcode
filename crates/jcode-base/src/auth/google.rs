@@ -27,7 +27,15 @@
 // ├── crates/jcode-base/src/gmail.rs
 // ├── crates/jcode-base/src/gmail/transport.rs
 // ├── crates/jcode-base/src/google_calendar.rs
-// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_routing.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_routing.rs
+// ├── src/cli/login.rs
+// ├── src/cli/login/google.rs
+// ├── src/cli/login/google/transactional_tests.rs
+// ├── src/cli/login/options.rs
+// ├── src/cli/login/scriptable.rs
+// ├── src/cli/login/scriptable/complete_oauth.rs
+// ├── src/cli/login/scriptable/pending.rs
+// └── src/cli/login/scriptable/start.rs
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 

@@ -39,6 +39,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/issue_497_copy_ctrl_c.rs
 // ├── crates/jcode-tui/src/tui/app/tests/issue_832_remote_ctrl_k.rs
 // ├── crates/jcode-tui/src/tui/app/tests/jump_to_bottom.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost.rs
 // ├── crates/jcode-tui/src/tui/app/tests/long_session_todo_mouse.rs
 // ├── crates/jcode-tui/src/tui/app/tests/long_transcript_scroll_perf.rs
 // ├── crates/jcode-tui/src/tui/app/tests/oauth_login_link_tests.rs
@@ -82,6 +83,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03/scroll_notches.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03/transcript_overlays.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
 // ├── crates/jcode-tui/src/tui/app/tests/smoothness_benchmark.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/diagram_layout.rs

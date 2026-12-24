@@ -39,7 +39,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/picker_providers.rs
 // ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
-// └── crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-tui/src/tui/app/turn_memory.rs
+// └── crates/jcode-tui/src/tui/app/turn_recovery_tests.rs
 //! Count prompt-visible tool JSON without cloning schemas.
 use serde_json::Value;
 

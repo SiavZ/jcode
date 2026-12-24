@@ -59,10 +59,11 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{history_dedup_tests.rs, history_fingerprint.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{resume_selection_intent.rs} ./crates/jcode-tui/src/tui/{session_picker.rs}
-// ├── ./crates/jcode-tui/src/tui/{session_picker_presence.rs, session_picker_scope_tests.rs, session_picker_search_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/{session_picker_selection_intent_tests.rs, session_picker_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/{session_picker_tests_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{resume_selection_intent.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/serverless_local_resume/{rejections.rs}
+// ├── ./crates/jcode-tui/src/tui/{session_picker.rs, session_picker_presence.rs, session_picker_scope_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/{session_picker_search_tests.rs, session_picker_selection_intent_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/{session_picker_tests.rs, session_picker_tests_additional_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/{access.rs, benchmark_io.rs, canvas.rs, list.rs, list_layout_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/{loading.rs, loading_opencode.rs, loading_scope_tests.rs, loading_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/{loading_tests_additional_tests.rs, memory.rs, performance_tests.rs}
@@ -81,9 +82,9 @@
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{onboarding.rs, ranking.rs, refresh_keys.rs, resume_canvas.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{scrolling.rs, search_keys.rs, search_refresh.rs, visibility.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_inline_image/{anchored_items.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_inline_image_tests/{anchors.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/basic/{image_regions.rs}
-// └── ./crates/jcode-tui/src/tui/ui_tests/{preview_redraw_schedule.rs, resume_parity.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_inline_image_tests/{anchors.rs} ./crates/jcode-tui/src/tui/ui_tests/basic/{body_cache.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/basic/{image_regions.rs} ./crates/jcode-tui/src/tui/ui_tests/{mod.rs}
+// └── ./crates/jcode-tui/src/tui/ui_tests/{preview_redraw_schedule.rs, resume_parity.rs, test_state.rs}
 #![cfg_attr(not(test), deny(unsafe_code))]
 use chrono::{DateTime, Utc};
 use jcode_message_types::{ContentBlock, Message, Role, SharedContent, ToolCall};

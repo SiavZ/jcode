@@ -44,7 +44,9 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/part_02.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/route_confirmation.rs
-// └── crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
+// └── crates/jcode-tui/src/tui/app/tests/serverless_local_resume/rejections.rs
 use super::*;
 
 pub(super) fn handle_todos(

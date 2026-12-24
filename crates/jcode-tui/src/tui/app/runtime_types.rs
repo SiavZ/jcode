@@ -28,8 +28,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_remote_startup.rs, tui_lifecycle_runtime.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_runtime_session.rs, tui_lifecycle_startup.rs, tui_state.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{tui_state_remote_identity.rs, tui_state_session.rs, tui_state_widget.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{tui_state_widget_usage.rs, turn_fields.rs, usage_limit_notice.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{usage_remote_recovery.rs, window_fields.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_state_widget_usage.rs, turn_fields.rs, turn_recovery_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{usage_limit_notice.rs, usage_remote_recovery.rs, window_fields.rs}
 // ├── ./crates/jcode-tui/src/tui/app/commands/{help.rs, poke.rs}
 // ├── ./crates/jcode-tui/src/tui/app/commands_cloud_tests/{destinations.rs, queue.rs}
 // ├── ./crates/jcode-tui/src/tui/app/commands_improve/{prompts.rs}
@@ -44,7 +44,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/onboarding_flow_control/{projects.rs} ./crates/jcode-tui/src/tui/app/remote/{dispatch.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{input_dispatch.rs, reconnect.rs, reconnect_helpers_01.rs, retry.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{server_event_handlers.rs, server_events_event_dispatch.rs, watchdog.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{split.rs, transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{send.rs, split.rs, transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{enter.rs, key_events.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/key_events/{shortcuts.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{attach.rs, connect.rs, recovery.rs}
@@ -62,6 +62,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/{session_catchup.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/input_image_provenance/{image_dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/live_api_cost/{receipt_history.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/reasoning_region/{reasoning_anchors.rs, reasoning_integrity.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{interrupted_followups.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{post_connect_recovery.rs, remote_live_status.rs}
@@ -88,9 +89,12 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{wheel_routing.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{pinned_layout.rs, todo_hit_testing.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/{preview_render.rs, session_view.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_input/{composer_mode.rs} ./crates/jcode-tui/src/tui/ui_tests/basic/{redraw_cadence.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/{codemode_preview.rs, info_dock.rs, prepare_additional_tests.rs}
-// └── ./crates/jcode-tui/src/tui/ui_viewport/{badges.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_input/{composer_mode.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial/{animation_cadence.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/basic/{input_layout.rs, redraw_cadence.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/basic/input_layout/{badge_margins.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{codemode_preview.rs, info_dock.rs, mod.rs, prepare_additional_tests.rs}
+// └── ./crates/jcode-tui/src/tui/ui_tests/{test_state.rs} ./crates/jcode-tui/src/tui/ui_viewport/{badges.rs}
 use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

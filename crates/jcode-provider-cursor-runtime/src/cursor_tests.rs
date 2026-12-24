@@ -10,6 +10,7 @@
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-cursor-runtime/src/agent_transport.rs
 // ├── crates/jcode-provider-cursor-runtime/src/catalog.rs
+// ├── crates/jcode-provider-cursor-runtime/src/catalog_cache.rs
 // ├── crates/jcode-provider-cursor-runtime/src/cursor_tests/execution.rs
 // ├── crates/jcode-provider-cursor-runtime/src/cursor_tests/mcp.rs
 // ├── crates/jcode-provider-cursor-runtime/src/lib.rs

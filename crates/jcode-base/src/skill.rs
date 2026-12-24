@@ -59,7 +59,9 @@
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_startup.rs
 // ├── crates/jcode-tui/src/tui/app/turn_fields.rs
-// └── src/cli/acp/session_wire.rs
+// ├── src/cli/acp/session_wire.rs
+// ├── src/cli/acp/tests/slash_commands.rs
+// └── src/cli/startup.rs
 use anyhow::Result;
 use chrono::Utc;
 use serde::Deserialize;

@@ -21,7 +21,9 @@
 // ├── crates/jcode-tui/src/tui/app/auth/activation.rs
 // ├── crates/jcode-tui/src/tui/app/auth/azure.rs
 // ├── crates/jcode-tui/src/tui/app/auth/key_detection.rs
-// └── crates/jcode-tui/src/tui/app/auth/profile_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth/profile_input.rs
+// ├── src/cli/provider_init.rs
+// └── src/cli/provider_init/login_bootstrap.rs
 
 use anyhow::Result;
 use jcode_provider_core::{ActiveProvider, provider_key};

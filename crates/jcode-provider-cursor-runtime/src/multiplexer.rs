@@ -7,6 +7,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-cursor-runtime/src/multiplexer.rs
+// ├── crates/jcode-provider-cursor-runtime/src/agent_transport/turn_tests.rs
+// ├── crates/jcode-provider-cursor-runtime/src/agent_transport/turn_tests/lifetime.rs
 // ├── crates/jcode-provider-cursor-runtime/src/cursor_tests.rs
 // └── crates/jcode-provider-cursor-runtime/src/lib.rs
 use anyhow::{Context, Result};

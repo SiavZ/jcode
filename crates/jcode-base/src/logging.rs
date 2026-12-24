@@ -86,7 +86,8 @@
 // ├── ./crates/jcode-app-core/src/server/usage_limit_resume/{driver.rs, tickets.rs, turn.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/{cancellation.rs, completion.rs, credential_lifecycle.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/{gateway_provider.rs, handoff.rs, interactive.rs, interleaves.rs}
-// ├── ./crates/jcode-app-core/src/serverless_client/{routing_catalog.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{live_relay.rs, routing_catalog.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/live_relay/{progress.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/{gateway_process.rs, routing.rs, swarm.rs, swarm_part_01.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/swarm/{status.rs}
 // ├── ./crates/jcode-app-core/src/session_accounts/{pin_updates.rs} ./crates/jcode-app-core/src/tool/{agentgrep.rs}
@@ -105,13 +106,13 @@
 // ├── ./crates/jcode-app-core/src/tool/todo/{execution.rs} ./crates/jcode-app-core/src/update/{checks.rs, install.rs}
 // ├── ./crates/jcode-base/src/account_login/{local_identity.rs} ./crates/jcode-base/src/{agent_def.rs, agent_profile_tools.rs}
 // ├── ./crates/jcode-base/src/{applets.rs, background.rs, browser.rs, browser_chromium_diag.rs, browser_native_host.rs}
-// ├── ./crates/jcode-base/src/{browser_session.rs, browser_update.rs, bus.rs, cache_invalidation.rs, client_focus.rs}
-// ├── ./crates/jcode-base/src/{embedding.rs, embedding_backend.rs, embedding_stub.rs, file_history_link_count.rs}
-// ├── ./crates/jcode-base/src/{file_history_load.rs, hooks.rs, import.rs, inherited_children.rs, lib.rs, memory.rs}
-// ├── ./crates/jcode-base/src/{memory_agent.rs, memory_jev.rs, memory_judge_metrics.rs, memory_log.rs, memory_rerank.rs}
-// ├── ./crates/jcode-base/src/{mobile_runner.rs, mobile_runner_local.rs, mobile_runner_process.rs, mobile_sync.rs}
-// ├── ./crates/jcode-base/src/{mobile_sync_helpers_01.rs, mobile_sync_thumbnail_cache.rs, model_pricing.rs, model_usage.rs}
-// ├── ./crates/jcode-base/src/{platform.rs, power_inhibit.rs, process_memory.rs, project_trust.rs, provider_activity.rs}
+// ├── ./crates/jcode-base/src/{browser_session.rs, browser_update.rs, cache_invalidation.rs, client_focus.rs, embedding.rs}
+// ├── ./crates/jcode-base/src/{embedding_backend.rs, embedding_stub.rs, file_history_link_count.rs, file_history_load.rs}
+// ├── ./crates/jcode-base/src/{hooks.rs, import.rs, inherited_children.rs, lib.rs, memory.rs, memory_agent.rs, memory_jev.rs}
+// ├── ./crates/jcode-base/src/{memory_judge_metrics.rs, memory_log.rs, memory_rerank.rs, mobile_runner.rs}
+// ├── ./crates/jcode-base/src/{mobile_runner_local.rs, mobile_runner_process.rs, mobile_sync.rs, mobile_sync_helpers_01.rs}
+// ├── ./crates/jcode-base/src/{mobile_sync_thumbnail_cache.rs, model_pricing.rs, model_usage.rs, platform.rs}
+// ├── ./crates/jcode-base/src/{power_inhibit.rs, process_memory.rs, project_trust.rs, provider_activity.rs}
 // ├── ./crates/jcode-base/src/{provider_activity_oauth.rs, recent_session_index.rs, safety.rs, scratch_maintenance.rs}
 // ├── ./crates/jcode-base/src/{session_telemetry.rs, skill.rs, storage.rs, subscription_notice.rs, telegram.rs}
 // ├── ./crates/jcode-base/src/{terminal_launch.rs, todo.rs} ./crates/jcode-base/src/auth/{account_pool.rs}
@@ -124,7 +125,7 @@
 // ├── ./crates/jcode-base/src/auth/status_cache/{invalidation.rs} ./crates/jcode-base/src/auth/transfer/{files.rs}
 // ├── ./crates/jcode-base/src/background/{adoption.rs, cancellation.rs, elapsed_review.rs, handoff.rs, reconciliation.rs}
 // ├── ./crates/jcode-base/src/background/{registration.rs, reload.rs, status.rs}
-// ├── ./crates/jcode-base/src/browser/{bridge_cli.rs, readiness.rs}
+// ├── ./crates/jcode-base/src/browser/{bridge_cli.rs, readiness.rs} ./crates/jcode-base/src/bus/{models_updated.rs}
 // ├── ./crates/jcode-base/src/cloud_environment/{private_files.rs} ./crates/jcode-base/src/compaction/{accounting.rs}
 // ├── ./crates/jcode-base/src/compaction/{background.rs, recovery.rs, strategy.rs, summary_generation.rs}
 // ├── ./crates/jcode-base/src/config/{cache.rs, config_file.rs, config_hotkeys.rs, config_migrations.rs}
@@ -135,12 +136,13 @@
 // ├── ./crates/jcode-base/src/hooks/{plugin_hooks.rs} ./crates/jcode-base/src/hooks/plugin_hooks/{observers.rs}
 // ├── ./crates/jcode-base/src/import/{claude.rs, discovery.rs, history.rs} ./crates/jcode-base/src/jev/{transport.rs}
 // ├── ./crates/jcode-base/src/mcp/{client.rs, oauth.rs, plugin_source.rs, pool.rs, project_approval.rs, protocol.rs}
-// ├── ./crates/jcode-base/src/mcp/{remote.rs, schema_cache.rs, trust.rs} ./crates/jcode-base/src/mcp/client/{stdio.rs}
-// ├── ./crates/jcode-base/src/mcp/manager/{connect.rs, tools.rs} ./crates/jcode-base/src/mcp/oauth/{login.rs}
-// ├── ./crates/jcode-base/src/mcp/pool/{sessions.rs} ./crates/jcode-base/src/mcp/protocol/{config.rs, load.rs, sources.rs}
-// ├── ./crates/jcode-base/src/mcp/remote/{connection.rs, sse.rs} ./crates/jcode-base/src/memory/{activity.rs, extraction.rs}
-// ├── ./crates/jcode-base/src/memory/{graph_store.rs, pending.rs, retrieval.rs, similarity.rs}
-// ├── ./crates/jcode-base/src/message/{images.rs, redaction.rs} ./crates/jcode-base/src/mobile_runner/{cloud.rs}
+// ├── ./crates/jcode-base/src/mcp/{remote.rs, schema_cache.rs, trust.rs} ./crates/jcode-base/src/mcp/client/{channel.rs}
+// ├── ./crates/jcode-base/src/mcp/client/{stdio.rs} ./crates/jcode-base/src/mcp/manager/{connect.rs, tools.rs}
+// ├── ./crates/jcode-base/src/mcp/oauth/{login.rs} ./crates/jcode-base/src/mcp/pool/{sessions.rs}
+// ├── ./crates/jcode-base/src/mcp/protocol/{config.rs, load.rs, sources.rs} ./crates/jcode-base/src/mcp/remote/{connection.rs}
+// ├── ./crates/jcode-base/src/mcp/remote/{sse.rs} ./crates/jcode-base/src/memory/{activity.rs, extraction.rs, graph_store.rs}
+// ├── ./crates/jcode-base/src/memory/{pending.rs, retrieval.rs, similarity.rs} ./crates/jcode-base/src/message/{images.rs}
+// ├── ./crates/jcode-base/src/message/{redaction.rs} ./crates/jcode-base/src/mobile_runner/{cloud.rs}
 // ├── ./crates/jcode-base/src/mobile_sync/{auto_enable.rs, background.rs, host.rs, state.rs, thumbnail.rs, tools.rs}
 // ├── ./crates/jcode-base/src/plugin/{activation.rs} ./crates/jcode-base/src/process_memory/{allocator.rs, retention.rs}
 // ├── ./crates/jcode-base/src/provider/{accessors.rs, account_selection.rs, activation.rs, antigravity.rs, auth_change.rs}
@@ -166,7 +168,7 @@
 // ├── ./crates/jcode-base/src/usage/disk_cache/{transfer.rs} ./crates/jcode-base/src/usage/openai_reset/{automatic.rs}
 // ├── ./crates/jcode-companion/src/{jarvis_launch.rs, jarvis_target.rs, lid_override.rs, server.rs, voice.rs}
 // ├── ./crates/jcode-companion/src/voice/{capture.rs} ./crates/jcode-provider-cursor-runtime/src/agent_transport/{endpoint.rs}
-// ├── ./crates/jcode-provider-cursor-runtime/src/{catalog.rs, command.rs, lib.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/{catalog.rs, catalog_cache.rs, command.rs, lib.rs}
 // ├── ./crates/jcode-provider-cursor-runtime/src/wire/{inbound.rs, replies.rs}
 // ├── ./crates/jcode-provider-gemini-runtime/src/{catalog.rs, generate.rs, http.rs, interactions.rs, lib_provider_impl.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/{account_binding.rs, browser_catalog_refresh.rs, model_options.rs}
@@ -178,12 +180,14 @@
 // ├── ./crates/jcode-provider-openai-runtime/src/{tenant.rs, ws_idle_policy.rs, ws_input.rs, ws_keepalive.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/chatgpt_web/{network.rs, page.rs, turn.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_provider_impl/{completion.rs, provider.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_http/{events.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{continuation.rs, continuation_response.rs, fresh.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{handshake.rs, http_recovery.rs, replay.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{background_refresh.rs, chat_completion.rs, model_catalog.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{ollama_context.rs, openrouter_sse_stream.rs, profile_config.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{profile_refresh.rs, reasoning.rs, request_options.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{runtime_construction.rs, runtime_flags.rs, runtime_identity.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/{attempt.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth.rs, auth_account_picker_saved_accounts.rs, auth_antigravity_cli.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth_login_exchange.rs, binary_watch.rs, cloud_environment.rs, commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{commands_manual_subagent.rs, conversation_state.rs, handterm_native_scroll.rs}
@@ -216,13 +220,13 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/{disconnected.rs, dispatch.rs, input_dispatch.rs, login_completion.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{queue_recovery.rs, queued.rs, reconnect.rs, reconnect_helpers_01.rs, retry.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{server_event_handlers.rs, server_events.rs, tick.rs, watchdog.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{restore.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{restore.rs, send.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{session_commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/queue_recovery/{continuation.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{attach.rs, connect.rs, recovery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{catalog.rs, collaboration.rs, errors.rs, history.rs, injections.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{progress.rs, session.rs, terminal.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{session.rs, transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{runtime_reload.rs, session.rs, transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/tick/{idle.rs} ./crates/jcode-tui/src/tui/app/remote_followups/{idle_send.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote_notifications/{content.rs} ./crates/jcode-tui/src/tui/app/replay_export/{todos.rs}
 // ├── ./crates/jcode-tui/src/tui/app/run_shell/{execution.rs} ./crates/jcode-tui/src/tui/app/todo_completion/{report.rs}
@@ -232,19 +236,30 @@
 // ├── ./crates/jcode-tui/src/tui/{cloud_git.rs, cloud_git_stderr.rs, cloud_latency.rs, cloud_status.rs, connection.rs}
 // ├── ./crates/jcode-tui/src/tui/{focus_carryover.rs, herdr.rs, justrust_status.rs, keybind.rs, markdown.rs, mermaid.rs}
 // ├── ./crates/jcode-tui/src/tui/{screenshot.rs, terminal_modes.rs, terminal_setup.rs, theme_detect.rs, ui_frame_metrics.rs}
-// ├── ./crates/jcode-tui/src/tui/{window_visibility.rs} ./crates/jcode-tui/src/tui/backend/{startup_connection.rs, writer.rs}
-// ├── ./crates/jcode-tui/src/tui/dialog/{task_output.rs} ./crates/jcode-tui/src/tui/terminal_events/{background.rs, report.rs}
+// ├── ./crates/jcode-tui/src/tui/{ui_todo_changes.rs, window_visibility.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{startup_connection.rs, writer.rs} ./crates/jcode-tui/src/tui/dialog/{task_output.rs}
+// ├── ./crates/jcode-tui/src/tui/terminal_events/{background.rs, report.rs}
 // ├── ./crates/jcode-tui/src/tui/ui/draw_frame/{capture.rs} ./crates/jcode-tui/src/tui/ui_frame_metrics/{draw_calls.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_frame_metrics/{flicker.rs} ./crates/jcode-tui/src/tui/ui_messages/{swarm_await.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_messages/{swarm_notification.rs, todo_completion.rs, usage_provider_card.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_messages/{usage_report.rs} ./crates/jcode-tui/src/tui/ui_prepare/{body_builder.rs}
-// ├── ./crates/jcode-voice/src/{command_capture.rs, continuous.rs, continuous_capture_loop.rs, dictation.rs, speech.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_frame_metrics/{flicker.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/account_router_inventory/{loading.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{swarm_await.rs, swarm_notification.rs, todo_completion.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{usage_provider_card.rs, usage_report.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_prepare/{body_builder.rs} ./crates/jcode-voice/src/{command_capture.rs, continuous.rs}
+// ├── ./crates/jcode-voice/src/{continuous_capture_loop.rs, dictation.rs, speech.rs}
 // ├── ./crates/jcode-voice/src/dictation/{clients.rs, window.rs} ./crates/jcode-voice/src/global/{hotkey.rs}
-// ├── ./src/cli/commands/menubar/{macos.rs} ./src/cli/commands/provider_setup/{toml_edit.rs}
-// ├── ./src/cli/commands/{run_mcp_wait.rs, server_control.rs, todo_followup.rs}
-// ├── ./src/cli/commands/todo_followup/{gate_review.rs, todo_state.rs} ./src/cli/{dispatch.rs}
+// ├── ./src/bin/{tui_bench.rs} ./src/cli/acp/jcode_ext/{usage_windows.rs, worker_history.rs} ./src/cli/auth_test/{choice.rs}
+// ├── ./src/cli/auth_test/{context_audit.rs, live_verification.rs, post_login.rs} ./src/cli/cloud_env/{private_transport.rs}
+// ├── ./src/cli/cloud_managed/{connect.rs, proxy.rs} ./src/cli/cloud_move/{credentials.rs, departure.rs, repo_snapshot.rs}
+// ├── ./src/cli/cloud_move/{return_session.rs, transport.rs} ./src/cli/cloud_move/transport/{bounded_output.rs}
+// ├── ./src/cli/cloud_move/transport/{credentials.rs, preflight.rs} ./src/cli/{cloud_session_ops.rs, dispatch.rs, hot_exec.rs}
+// ├── ./src/cli/{login.rs, startup.rs, terminal.rs, tui_launch.rs} ./src/cli/commands/menubar/{macos.rs}
+// ├── ./src/cli/commands/provider_setup/{toml_edit.rs} ./src/cli/commands/{run_mcp_wait.rs, server_control.rs}
+// ├── ./src/cli/commands/{todo_followup.rs} ./src/cli/commands/todo_followup/{gate_review.rs, todo_state.rs}
 // ├── ./src/cli/dispatch/{default_launch.rs, server_commands.rs, server_lifecycle.rs, serverless_launch.rs}
-// └── ./src/cli/dispatch/server_lifecycle/{spawn.rs}
+// ├── ./src/cli/dispatch/server_lifecycle/{spawn.rs} ./src/cli/hot_exec/{install_update.rs, restart.rs, source_update.rs}
+// ├── ./src/cli/login/{after_login.rs} ./src/cli/provider_init/{api_key_consent.rs, oauth_consent.rs}
+// ├── ./src/cli/ssh_transport/{accept.rs} ./src/cli/startup/{update_check.rs} ./src/cli/terminal/{session_crash.rs}
+// └── ./src/cli/terminal/{signals.rs} ./src/cli/tui_launch/{replay_command.rs}
 //! Logging infrastructure for jcode
 //!
 //! Logs to ~/.jcode/logs/ with automatic rotation

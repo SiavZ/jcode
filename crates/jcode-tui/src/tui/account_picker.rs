@@ -18,7 +18,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/usage_details.rs
 // ├── crates/jcode-tui/src/tui/app/window_fields.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
-// └── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/panel_state.rs
+// └── src/bin/tui_bench/tui_state.rs
 pub use jcode_tui_account_picker::{
     AccountPicker, AccountPickerCommand, AccountPickerItem, AccountPickerSummary,
     AccountProviderKind, OverlayAction,

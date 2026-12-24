@@ -16,7 +16,8 @@
 // ├── crates/jcode-tui/src/tui/app/replay.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
 // ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
-// └── crates/jcode-tui/src/tui/ui_animations.rs
+// ├── crates/jcode-tui/src/tui/ui_animations.rs
+// └── crates/jcode-tui/src/tui/ui_tests/rendering.rs
 //! Light/dark terminal theme support.
 //!
 //! jcode's palette (`theme.rs` and the many ad hoc `rgb(...)` call sites) is

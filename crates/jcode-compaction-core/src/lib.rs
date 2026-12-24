@@ -37,7 +37,10 @@
 // ├── crates/jcode-tui/src/tui/app/model_context_budget.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_compaction_retry.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/call_settlement.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests/accepted_prompts.rs
 // ├── crates/jcode-tui/src/tui/info_widget_content.rs
 // └── crates/jcode-tui/src/tui/info_widget_snapshots.rs
 #![deny(unsafe_code)]

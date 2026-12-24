@@ -24,6 +24,7 @@
 // ├── crates/jcode-provider-core/src/catalog_refresh.rs
 // ├── crates/jcode-provider-core/src/catalog_snapshot_tests.rs
 // ├── crates/jcode-provider-core/src/fallback_pick.rs
+// ├── crates/jcode-provider-core/src/fallback_pick/serverless_default_account_routing_tests.rs
 // ├── crates/jcode-provider-core/src/fallback_pick/tests.rs
 // ├── crates/jcode-provider-core/src/fallback_pick/unified_rank_account_tests.rs
 // ├── crates/jcode-provider-core/src/fallback_pick/unified_rank_tests.rs

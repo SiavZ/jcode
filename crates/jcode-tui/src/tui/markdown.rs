@@ -8,12 +8,12 @@
 // └── crates/jcode-tui-markdown/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/markdown.rs
-// ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
 // ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/shared_names.rs
 // ├── crates/jcode-tui/src/tui/app/tests/latex_command.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/badge_partial_selection.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/markdown_clicks.rs
@@ -23,6 +23,7 @@
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/session_picker.rs
 // ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_file_diff.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/assistant_message.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/assistant_message_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/background_progress.rs
@@ -48,7 +49,15 @@
 // ├── crates/jcode-tui/src/tui/ui_messages_tool_rendering.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned/image_paths.rs
-// └── crates/jcode-tui/src/tui/ui_pinned/render.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/render.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages_tests/live_status.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages_tests/phases.rs
+// ├── src/bin/tui_bench.rs
+// ├── src/bin/tui_bench/frame_run.rs
+// ├── src/bin/tui_bench/report.rs
+// ├── src/bin/tui_bench/tui_state.rs
+// └── src/cli/terminal.rs
 pub use jcode_tui_markdown::{
     CopyTargetKind, IncrementalMarkdownRenderer, MERMAID_PENDING_PLACEHOLDER_TEXT,
     MarkdownDebugStats, MarkdownMemoryProfile, RawCopyTarget, center_code_blocks,

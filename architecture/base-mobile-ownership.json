@@ -502,25 +502,6 @@
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::spawn, tokio::time::sleep"}
       ]
     },
-    "crates/jcode-base/src/mobile_runner_local_tests.rs": {
-      "owner": "phase07-connected",
-      "kind": "first-party",
-      "role": "local delivery tests",
-      "build_identity": "jcode-base",
-      "reusable": false,
-      "purpose": "Compare claim request bytes and drive a stub session host against loopback command responses.",
-      "invariants": "Check exact delivery counts and completion errors, including unsupported photos and stale session IDs.",
-      "public_api": [],
-      "tests": ["crates/jcode-base/src/mobile_runner_local_tests.rs"],
-      "registrations": ["mobile_runner_local.rs mod tests"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/mobile_runner_local.rs", "kind": "static", "usage": "test", "evidence": "LocalSessionHost fixture, claim_local, report and run_local_once"},
-        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "anyhow::Result via super::*"},
-        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "reqwest::Client::new"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::Value, serde_json::from_slice, serde_json::json!"},
-        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::io::{AsyncReadExt, AsyncWriteExt}, tokio::task::JoinHandle, tokio::net::TcpListener::bind"}
-      ]
-    },
     "crates/jcode-base/src/mobile_runner_poll_tests.rs": {
       "owner": "phase00-crate-jcode-base",
       "kind": "first-party",

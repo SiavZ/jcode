@@ -31,7 +31,8 @@
 // ├── crates/jcode-tui/src/tui/ui_prepare/body_prepended.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/history_preview.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
-// └── crates/jcode-tui/src/tui/ui_tests/prepare/batch_tools.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/prepare/batch_tools.rs
+// └── crates/jcode-tui/src/tui/ui_tests/rendering/swarm_messages.rs
 use crate::{DiagramDisplayMode, MarkdownSpacingMode, mermaid};
 use std::cell::Cell;
 use std::sync::{LazyLock, Mutex};

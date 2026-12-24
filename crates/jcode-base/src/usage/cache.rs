@@ -44,7 +44,7 @@
 // ├── crates/jcode-base/src/usage/reports.rs
 // ├── crates/jcode-base/src/usage/saved_accounts.rs
 // ├── crates/jcode-base/src/usage/subscription_cases_1_tests.rs
-// ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/account_credentials.rs
 // ├── crates/jcode-base/src/usage/tests/accounts.rs
 // └── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
 use super::active::{ANTHROPIC_USAGE_CACHE, OPENAI_ACCOUNT_USAGE_CACHE};

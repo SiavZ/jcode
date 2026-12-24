@@ -14,7 +14,7 @@
 // ├── crates/jcode-tui/src/tui/app/idle_hibernation/lifecycle.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
 // ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
-// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/send.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/collaboration.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history/session.rs

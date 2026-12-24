@@ -29,8 +29,11 @@
 // ├── crates/jcode-tui/src/tui/terminal_events/tests.rs
 // ├── crates/jcode-tui/src/tui/terminal_events_pty_tests.rs
 // ├── crates/jcode-tui/src/tui/theme_detect.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/swarm_completion_lanes.rs
-// └── crates/jcode-tui/src/tui/ui_messages/todo_completion_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/todo_completion_tests.rs
+// ├── src/cli/terminal.rs
+// └── src/cli/terminal/session_crash.rs
 #![deny(unsafe_code)]
 pub mod color;
 pub mod harmony;

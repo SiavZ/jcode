@@ -47,7 +47,8 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/host_file_rewind.rs
-// └── crates/jcode-provider-claude-code-runtime/tests/sidecar.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/sidecar.rs
+// └── src/cli/startup/provider_runtimes.rs
 //! Claude Code provider runtime for jcode.
 //!
 //! Claude turns run through the user's installed `claude` CLI over the Agent

@@ -30,6 +30,7 @@
 // ├── crates/jcode-tui/src/tui/ui/idle_caches.rs
 // ├── crates/jcode-tui/src/tui/ui/last_frame.rs
 // ├── crates/jcode-tui/src/tui/ui/secondary_render.rs
+// ├── crates/jcode-tui/src/tui/ui_file_diff.rs
 // ├── crates/jcode-tui/src/tui/ui_frame_metrics/perf_stats.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_image.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_image/sections.rs
@@ -47,10 +48,16 @@
 // ├── crates/jcode-tui/src/tui/ui_prepare/mermaid_pending.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/wrapping.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache/anchored_images.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache/full_prep_cache.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache/incremental_prepare.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/cache_equivalence_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/image_regions.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/interaction_links.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/compact_agent_dms.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/pinned_todo_regressions/hidden_todo_updates.rs
 // ├── crates/jcode-tui/src/tui/ui_viewport.rs
 // ├── crates/jcode-tui/src/tui/ui_viewport/images.rs
 // ├── crates/jcode-tui/src/tui/ui_viewport/line_effects.rs

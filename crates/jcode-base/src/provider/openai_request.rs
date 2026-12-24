@@ -20,12 +20,16 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_budget_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix_fixture.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/responses_input.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/terminal_recovery.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/tool_schemas.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_request.rs
-// └── crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_persistent_tests.rs
+// └── crates/jcode-provider-openai-runtime/src/tenant_persistent_tests/rejection.rs
 
 pub use jcode_provider_openai::{
     OPENAI_ENCRYPTED_CONTENT_SAFE_MAX_CHARS, build_tools, insert_additional_tools,

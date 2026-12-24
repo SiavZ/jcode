@@ -57,7 +57,9 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/spawn_restoration.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_02.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs
-// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/remote_prompt_keys.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/remote_prompt_keys.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
+// └── crates/jcode-tui/src/tui/app/tests/serverless_local_resume/rejections.rs
 //! Remote follow-up processing.
 
 use super::*;

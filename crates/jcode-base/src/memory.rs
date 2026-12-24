@@ -65,7 +65,13 @@
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests.rs
 // ├── crates/jcode-tui/src/tui/app/turn_memory.rs
-// └── src/cli/commands.rs
+// ├── src/bin/memory_recall_bench/embedding_backends.rs
+// ├── src/bin/memory_recall_bench/query_replay.rs
+// ├── src/bin/memory_recall_bench/topic_gate.rs
+// ├── src/cli/cloud_move/departure.rs
+// ├── src/cli/cloud_move/session_install.rs
+// ├── src/cli/commands.rs
+// └── src/cli/startup.rs
 //! Memory system for cross-session learning
 //!
 //! Provides persistent memory that survives across sessions, organized by:

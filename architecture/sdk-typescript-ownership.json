@@ -66,7 +66,7 @@
       "purpose": "Connect to a bridge, manage private instances and expose typed session, runtime, tool and turn operations.",
       "invariants": "Complete the version handshake before returning a client. Subscribe before sending a turn and shut down owned instances on connection failure or close.",
       "public_api": ["JcodeClient", "HarnessError", "unixSocketTransport", "ConnectOptions", "Transport", "GlobalEventsOptions", "CreateSessionOptions", "FileContent", "FileStatus", "RuntimeInfo", "RunOptions", "RunStructuredOptions", "SendMessageOptions", "StructuredTurnResult", "TurnResult", "AssistantTextMessage"],
-      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/launch.test.ts", "sdk/typescript/test/runtime-commands.test.ts", "sdk/typescript/test/session-env.test.ts", "sdk/typescript/test/session-presence.test.ts", "sdk/typescript/test/structured.test.ts", "sdk/typescript/test/system-prompt.test.ts", "sdk/typescript/test/text-framing.test.ts", "sdk/typescript/test/tools.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/user-response-capability.test.ts", "sdk/typescript/test/error-docs.test.ts", "crates/jcode-sdk/src/sdk_tests/parity.rs"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-turns.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/launch.test.ts", "sdk/typescript/test/runtime-commands.test.ts", "sdk/typescript/test/session-env.test.ts", "sdk/typescript/test/session-presence.test.ts", "sdk/typescript/test/structured.test.ts", "sdk/typescript/test/system-prompt.test.ts", "sdk/typescript/test/text-framing.test.ts", "sdk/typescript/test/tools.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/user-response-capability.test.ts", "sdk/typescript/test/error-docs.test.ts", "crates/jcode-sdk/src/sdk_tests/parity.rs"],
       "registrations": ["src/index.ts exports the client, socket transport and public contracts", "Rust ts_public_methods reads JcodeClient declarations in this file"],
       "outbound": [
         {"target": "external: node:events", "kind": "static", "usage": "runtime", "evidence": "JcodeClient extends EventEmitter for generic, per-kind and close notifications"},
@@ -205,7 +205,7 @@
       "purpose": "Validate session creation options and map harness replies to runtime, file status and background tool results.",
       "invariants": "Validate tool policy before creating a session. Preserve optional file metadata and report legacy background acknowledgements as moved false.",
       "public_api": ["RuntimeInfo", "FileContent", "FileStatus", "CreateSessionOptions", "runtimeInfo", "backgroundResult", "requireSessionTools", "sessionRequest", "fileStatus"],
-      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/tools.test.ts", "sdk/typescript/test/system-prompt.test.ts", "sdk/typescript/test/error-docs.test.ts"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-turns.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/tools.test.ts", "sdk/typescript/test/system-prompt.test.ts", "sdk/typescript/test/error-docs.test.ts"],
       "registrations": ["JcodeClient maps session requests and responses and re-exports public option and result types"],
       "outbound": [
         {"target": "sdk/typescript/src/protocol.ts", "kind": "static", "usage": "runtime", "evidence": "Read API_VERSION_MAJOR and constrain request and reply shapes with the wire unions"},
@@ -246,7 +246,7 @@
       "purpose": "Collect text, reasoning, tool output and usage and validate structured replies across bounded retries.",
       "invariants": "Keep message corrections keyed by ID and fall back to aggregate text without framing. Stopped structured turns fail before validation or retry.",
       "public_api": ["RunOptions", "RunStructuredOptions", "TurnResult", "AssistantTextMessage", "StructuredTurnResult", "collectTurn", "structuredTurn"],
-      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/structured.test.ts", "sdk/typescript/test/text-framing.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/error-docs.test.ts"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-turns.test.ts", "sdk/typescript/test/structured.test.ts", "sdk/typescript/test/text-framing.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/error-docs.test.ts"],
       "registrations": ["JcodeClient.run collects events and runStructured supplies the single-turn callback"],
       "outbound": [
         {"target": "sdk/typescript/src/errors.ts", "kind": "static", "usage": "runtime", "evidence": "Report harness errors, disconnection before completion and abnormal structured stops"},
@@ -270,16 +270,16 @@
       ]
     },
     "sdk/typescript/test/client.test.ts": {
-      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "client transport and turn regression",
+      "owner": "phase00-sdk-@1jehuang/jcode-sdk", "kind": "first-party", "role": "client transport regression",
       "build_identity": "@1jehuang/jcode-sdk", "reusable": false,
-      "purpose": "Exercise framing, handshakes, correlated replies, turns, checkpoints and interrupt handling over local sockets.",
+      "purpose": "Exercise framing, handshakes, correlated replies, checkpoints, message sends and event streams over local sockets.",
       "invariants": "Preserve byte-split Unicode, isolate session events and retain legacy request shapes when optional fields are absent.",
       "public_api": [],
       "tests": ["sdk/typescript/test/client.test.ts"],
       "registrations": ["sdk/typescript/package.json runs node --test over test/*.test.ts"],
       "outbound": [
-        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers client transport and turn regression cases"},
-        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Compare decoded frames, replies, streamed turns and connection failures"},
+        {"target": "external: node:test", "kind": "static", "usage": "test", "evidence": "test registers client transport regression cases"},
+        {"target": "external: node:assert/strict", "kind": "static", "usage": "test", "evidence": "Compare decoded frames, replies, streamed events and connection failures"},
         {"target": "sdk/typescript/src/index.ts", "kind": "static", "usage": "test", "evidence": "../dist/index.js exports JcodeClient, HarnessError, NdjsonDecoder and rewind types"},
         {"target": "sdk/typescript/test/mock-harness.ts", "kind": "static", "usage": "test", "evidence": "startMockHarness provides replies, interleaved events and disconnects"},
         {"target": "external: node:os", "kind": "static", "usage": "test", "evidence": "tmpdir supplies the missing and stale socket fixtures"},
@@ -504,7 +504,7 @@
       "purpose": "Serve a temporary NDJSON socket for SDK tests with customizable replies and broadcast events.",
       "invariants": "Each connection gets its own decoder. Handle hello before delegating requests and destroy connected sockets on close.",
       "public_api": ["MockOptions", "MockServer", "startMockHarness"],
-      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/tools.test.ts"],
+      "tests": ["sdk/typescript/test/client.test.ts", "sdk/typescript/test/client-turns.test.ts", "sdk/typescript/test/client-sessions.test.ts", "sdk/typescript/test/turn-parity.test.ts", "sdk/typescript/test/tools.test.ts"],
       "registrations": ["SDK tests import startMockHarness from ./mock-harness.ts"],
       "outbound": [
         {"target": "external: node:net", "kind": "static", "usage": "test", "evidence": "createServer accepts SDK connections and Socket tracks connected clients"},

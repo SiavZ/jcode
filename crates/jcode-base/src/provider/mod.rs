@@ -174,14 +174,16 @@
 // ├── ./crates/jcode-app-core/src/server/usage_limit_resume/{tickets.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/{completion.rs, exact_route.rs, exec_worker_part_01.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/{gateway_provider.rs, handoff_tests.rs, inference.rs}
-// ├── ./crates/jcode-app-core/src/serverless_client/{inference_routing_tests.rs, routing_catalog.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{inference_routing_tests.rs, live_relay.rs, routing_catalog.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{worker_callback_tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/conversation/{tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/exact_route/{tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/exec_worker/{drain_tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/inference/{tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/routing_catalog/{refresh.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/{byok.rs, conversation_part_01.rs, native_transport.rs}
-// ├── ./crates/jcode-app-core/src/serverless_runtime/{route_restore_tests.rs, swarm.rs, swarm_part_01.rs, worker_inference.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{route_restore_tests.rs, swarm.rs, swarm_part_01.rs, swarm_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{worker_inference.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/byok/{completion.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/swarm/{registry.rs, status.rs}
 // ├── ./crates/jcode-app-core/src/session_accounts/{metadata_tests.rs, migrate_pin_identity_tests.rs}
@@ -189,7 +191,9 @@
 // ├── ./crates/jcode-app-core/src/tool/{communicate_tests.rs, creation_policy_tests.rs, mod.rs, remote_exec.rs}
 // ├── ./crates/jcode-app-core/src/tool/{session_http.rs, skill_generation_tests.rs, tests_part_01.rs}
 // ├── ./crates/jcode-app-core/src/tool/communicate_tests/{end_to_end.rs}
-// ├── ./crates/jcode-app-core/src/tool/policy/{guard_tests.rs} ./crates/jcode-app-core/src/tool/remote_exec/{inference.rs}
+// ├── ./crates/jcode-app-core/src/tool/policy/{guard_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/remote_exec/{delivery_tests.rs, inference.rs}
+// ├── ./crates/jcode-app-core/src/tool/remote_exec/delivery_tests/{callbacks.rs}
 // ├── ./crates/jcode-base/src/auth/account_pool/{routes.rs} ./crates/jcode-base/src/auth/{api_key_login.rs, lifecycle.rs}
 // ├── ./crates/jcode-base/src/auth/{provider_keys_1_tests.rs, test_sandbox.rs}
 // ├── ./crates/jcode-base/src/auth/lifecycle/{preferences.rs, selection.rs}
@@ -235,7 +239,7 @@
 // ├── ./crates/jcode-provider-openai-runtime/src/{openai_stream_http.rs, openai_ws_connect.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{web_catalog_notification.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{model_capabilities.rs, openrouter_provider_impl.rs}
-// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_sse_stream.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/{attempt.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{context_limits.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth.rs, auth_claude_cli.rs, cache_baseline.rs, cache_misses.rs, cache_usage.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{commands.rs, commands_compact_tests.rs, commands_overnight.rs}
@@ -256,8 +260,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/onboarding_flow_control/{validation.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{workflow_commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{catalog.rs, errors.rs, terminal.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/{watchdog.rs} ./crates/jcode-tui/src/tui/app/tests/{cache_retention_routes.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{chatgpt_web_efforts.rs, kv_cache_provider_identity.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{watchdog.rs} ./crates/jcode-tui/src/tui/app/serverless_recovery/{continuation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{cache_retention_routes.rs, chatgpt_web_efforts.rs, kv_cache_provider_identity.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{local_account_route_pins.rs, model_picker_startup_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{onboarding_quality_first_fixture.rs, remote_events_reload_04.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{remote_failover_routes.rs, remote_failover_routes_helpers_01.rs}
@@ -272,9 +276,15 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{out_of_credit_tests.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_02/{failover_recovery.rs}
 // ├── ./crates/jcode-tui/src/tui/{app_helpers_01.rs, app_kv_cache_summary.rs, backend_tests.rs, status_rows.rs}
-// ├── ./crates/jcode-tui/src/tui/backend/{controls.rs} ./src/cli/{args.rs, commands_json_output.rs, commands_tests.rs}
-// ├── ./src/cli/{dispatch.rs} ./src/cli/commands/{run_agent.rs, run_ndjson.rs, run_output.rs}
-// └── ./src/cli/commands/tests/{provider_listing.rs} ./src/cli/dispatch/{default_launch.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{controls.rs} ./crates/jcode-tui/src/tui/ui_header/{header_tests.rs, persistent.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/{secondary.rs} ./src/bin/tui_bench/{tui_state.rs}
+// ├── ./src/cli/acp/tests/{model_catalog.rs} ./src/cli/{args.rs, commands_json_output.rs, commands_tests.rs, dispatch.rs}
+// ├── ./src/cli/{provider_init.rs} ./src/cli/auth_test/{choice.rs, context_audit.rs} ./src/cli/commands/{run_agent.rs}
+// ├── ./src/cli/commands/{run_ndjson.rs, run_output.rs} ./src/cli/commands/tests/{provider_listing.rs}
+// ├── ./src/cli/dispatch/{default_launch.rs} ./src/cli/login/{after_login.rs, vendor_flows.rs}
+// ├── ./src/cli/login/scriptable/{complete_device.rs, start.rs} ./src/cli/provider_init/{api_key_consent.rs}
+// ├── ./src/cli/provider_init/{auto_detection.rs, login_bootstrap.rs, serverless_gateway.rs}
+// └── ./src/cli/startup/{provider_runtimes.rs}
 mod accessors;
 pub(crate) mod account_failover;
 mod account_selection;

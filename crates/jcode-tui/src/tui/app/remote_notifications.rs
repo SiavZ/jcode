@@ -19,6 +19,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote_notifications/file_activity_tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote_notifications/tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery/agent_completion.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_storage.rs
 // └── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/spawn_restoration.rs

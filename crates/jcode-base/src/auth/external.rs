@@ -33,7 +33,11 @@
 // ├── crates/jcode-base/src/external_auth.rs
 // ├── crates/jcode-base/src/external_auth/import.rs
 // ├── crates/jcode-base/src/external_auth/validation.rs
-// └── crates/jcode-provider-env/src/lib.rs
+// ├── crates/jcode-provider-env/src/lib.rs
+// ├── src/cli/provider_init/api_key_consent.rs
+// ├── src/cli/provider_init/oauth_consent.rs
+// ├── src/cli/provider_init/tests/external_auth_consent.rs
+// └── src/cli/startup.rs
 use anyhow::Result;
 use serde_json::Value;
 

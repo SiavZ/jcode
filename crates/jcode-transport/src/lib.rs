@@ -11,6 +11,7 @@
 // ├── crates/jcode-base/src/companion_client.rs
 // ├── crates/jcode-base/src/transport/mod.rs
 // ├── crates/jcode-companion/src/server.rs
+// ├── crates/jcode-companion/src/server/socket.rs
 // ├── crates/jcode-companion/src/server/tests.rs
 // ├── crates/jcode-harness-api-server/src/connection.rs
 // ├── crates/jcode-harness-api-server/src/lib.rs

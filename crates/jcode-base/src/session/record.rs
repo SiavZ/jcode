@@ -60,7 +60,13 @@
 // ├── crates/jcode-base/src/session/resume_cache.rs
 // ├── crates/jcode-base/src/session/rewind.rs
 // ├── crates/jcode-base/src/session_redaction.rs
-// └── crates/jcode-tui/src/tui/app/input/session_save.rs
+// ├── crates/jcode-tui/src/tui/app/input/session_save.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume/rejections.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests/response_receipts.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests/tool_receipts.rs
+// └── crates/jcode-tui/src/tui/app/turn_usage_tests/accepted_prompts.rs
 use super::*;
 use serde::Serialize;
 

@@ -7,7 +7,8 @@
 // Inbound consuming file tree:
 // crates/jcode-tui-render/src/memory_tiles/grid.rs
 // ├── crates/jcode-tui-render/src/memory_tiles.rs
-// └── crates/jcode-tui/src/tui/ui_messages/tool_memory_cards.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/tool_memory_cards.rs
+// └── crates/jcode-tui/src/tui/ui_tests/rendering/memory_tiles.rs
 use super::{MemoryTile, MemoryTilePlan, choose_memory_tile_span};
 use ratatui::prelude::*;
 

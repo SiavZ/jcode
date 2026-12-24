@@ -70,6 +70,7 @@
 // ├── crates/jcode-app-core/src/serverless_client/inference.rs
 // ├── crates/jcode-app-core/src/serverless_client/interactive.rs
 // ├── crates/jcode-app-core/src/serverless_client/interleaves.rs
+// ├── crates/jcode-app-core/src/serverless_client/live_relay.rs
 // ├── crates/jcode-app-core/src/serverless_client/routing_manifest.rs
 // ├── crates/jcode-app-core/src/serverless_client_helpers_01.rs
 // ├── crates/jcode-app-core/src/serverless_client_helpers_02.rs
@@ -77,10 +78,15 @@
 // ├── crates/jcode-app-core/src/session_rebuild.rs
 // ├── crates/jcode-tui/src/tui/app/commands_desktop.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory/location.rs
 // ├── src/cli/dispatch.rs
 // ├── src/cli/dispatch/server_commands.rs
 // ├── src/cli/dispatch/server_lifecycle/spawn.rs
-// └── src/cli/dispatch/serverless_launch.rs
+// ├── src/cli/dispatch/serverless_launch.rs
+// ├── src/cli/hot_exec.rs
+// ├── src/cli/hot_exec/restart.rs
+// └── src/cli/provider_init/serverless_gateway.rs
 //! SSH-free HTTPS client for connecting any Jcode account user to the shared
 //! multi-tenant `ServerlessGateway` (`jcode --serverless`).
 //!

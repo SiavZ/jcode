@@ -13,9 +13,17 @@
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache/full_prep_cache.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/codemode_preview.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/diagrams/fitted_image.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/expanded_diff.rs
-// └── crates/jcode-tui/src/tui/ui_tests/todo_blocker_notes.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/rendering/swarm_messages.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/test_state.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/todo_blocker_notes.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/tools.rs
+// └── crates/jcode-tui/src/tui/ui_tests/tools/batch_messages.rs
 use serde::{Deserialize, Serialize};
 
 /// How to display file diffs from edit/write tools.

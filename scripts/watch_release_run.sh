@@ -6,7 +6,7 @@
 # └── external: gh [build]
 # Inbound consuming file tree:
 # scripts/watch_release_run.sh
-# └── none
+# └── scripts/test_quick_release.py
 # Watch a GitHub Actions run to completion and report the outcome.
 #
 # Used to own a release end to end: tagging is not "released", so this polls the

@@ -16,10 +16,13 @@
 // crates/jcode-base/src/provider_activity_oauth.rs
 // ├── crates/jcode-base/src/provider_activity.rs
 // ├── crates/jcode-base/src/provider_activity_oauth/tests.rs
+// ├── crates/jcode-base/src/provider_activity_oauth/tests/pricing.rs
 // ├── crates/jcode-base/src/usage/local_activity.rs
+// ├── crates/jcode-base/src/usage/local_activity/tests.rs
 // ├── crates/jcode-base/src/usage/tests/accounts.rs
 // ├── crates/jcode-base/src/usage/tests/subscriptions.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_usage_recording.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_usage_recording.rs
+// └── crates/jcode-tui/src/tui/app/tests/live_api_cost/receipt_history.rs
 //! Recorded OAuth usage, deliberately separate from the API-key spend ledger.
 //! A stable sidecar lock serializes read/modify/atomic-replace across processes.
 use crate::provider::pricing::UsagePricing;

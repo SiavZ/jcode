@@ -36,7 +36,7 @@
 // ├── crates/jcode-provider-core/src/request_compression.rs
 // ├── crates/jcode-provider-core/src/ws_deflate/stream.rs
 // ├── crates/jcode-provider-env/src/lib.rs
-// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openai/src/stream/events.rs
 // ├── crates/jcode-provider-openai/src/stream/metadata.rs
 // ├── crates/jcode-provider-openai/src/stream/output.rs
 // ├── crates/jcode-provider-openai/src/stream/tools.rs

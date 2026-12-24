@@ -26,9 +26,15 @@
 // ├── crates/jcode-protocol/src/wire/events/control_events.rs
 // ├── crates/jcode-tui/src/tui/app/compaction_notice_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/login_activation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/usage_snapshot_corrections/attempt_retries.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests/response_receipts.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests/tool_receipts.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn_usage_tests/accepted_prompts.rs
 // ├── crates/jcode-tui/src/tui/ui_input.rs
 // ├── crates/jcode-tui/src/tui/ui_input/overscroll_facts.rs
 // ├── crates/jcode-tui/src/tui/ui_input/status_labels.rs

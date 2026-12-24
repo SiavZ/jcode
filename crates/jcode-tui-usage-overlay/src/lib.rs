@@ -16,6 +16,7 @@
 // ├── crates/jcode-tui-usage-overlay/src/render.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 // └── crates/jcode-tui/src/tui/usage_overlay.rs
 #![deny(unsafe_code)]
 use anyhow::Result;

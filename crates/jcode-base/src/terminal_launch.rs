@@ -38,7 +38,9 @@
 // ├── crates/jcode-tui/src/tui/app/helpers_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
 // ├── crates/jcode-tui/src/tui/app/update_rehearsal.rs
-// └── crates/jcode-tui/src/tui/backend/startup_connection.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_connection.rs
+// ├── src/cli/startup.rs
+// └── src/cli/tui_launch/session_picker.rs
 use anyhow::{Result, bail};
 pub use jcode_terminal_launch::{
     AGENT_IDENTITY_ENV_VARS, RUNTIME_ENV_VARS, SpawnAttempt, TerminalCommand,

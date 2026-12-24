@@ -41,7 +41,10 @@
 // ├── crates/jcode-app-core/src/update_stable.rs
 // ├── crates/jcode-app-core/src/update_tests.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
-// └── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/startup_update_progress.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/startup_update_progress.rs
+// ├── src/cli/hot_exec/install_update.rs
+// ├── src/cli/hot_exec/source_update.rs
+// └── src/cli/startup/update_check.rs
 use crate::build;
 use crate::storage;
 use anyhow::{Context, Result};

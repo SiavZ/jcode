@@ -65,7 +65,11 @@
 // ├── crates/jcode-tui/src/tui/app/auth/google_oauth.rs
 // ├── crates/jcode-tui/src/tui/app/auth/openai_oauth.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_management.rs
-// └── crates/jcode-tui/src/tui/app/auth_login_exchange.rs
+// ├── crates/jcode-tui/src/tui/app/auth_login_exchange.rs
+// ├── src/cli/login/scriptable/complete_oauth.rs
+// ├── src/cli/login/scriptable/pending.rs
+// ├── src/cli/login/scriptable/start.rs
+// └── src/cli/login/vendor_flows.rs
 use crate::auth::claude as claude_auth;
 use anyhow::Result;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};

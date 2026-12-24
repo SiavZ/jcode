@@ -20,7 +20,8 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/gemini/login.rs
 // ├── crates/jcode-base/src/auth/gemini.rs
-// └── crates/jcode-base/src/auth/gemini_tests.rs
+// ├── crates/jcode-base/src/auth/gemini_tests.rs
+// └── src/cli/login/gemini.rs
 use super::*;
 
 use std::io::{self, IsTerminal, Write};

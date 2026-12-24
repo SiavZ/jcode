@@ -15,6 +15,7 @@
 // sdk/typescript/src/index.ts
 // ├── sdk/typescript/examples/stream-chat.mjs
 // ├── sdk/typescript/test/client-sessions.test.ts
+// ├── sdk/typescript/test/client-turns.test.ts
 // ├── sdk/typescript/test/client.test.ts
 // ├── sdk/typescript/test/launch.test.ts
 // ├── sdk/typescript/test/live-capabilities.mjs

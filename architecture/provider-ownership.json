@@ -297,7 +297,8 @@
       "tests": ["crates/jcode-provider-openrouter-runtime/src/openrouter_retry_tests.rs"],
       "registrations": ["openrouter_sse_stream.rs cfg(test) mod retry_tests"],
       "outbound": [
-        {"target": "crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs", "kind": "static", "usage": "test", "evidence": "stream_response, run_stream_with_retries, classification and delay helpers"},
+        {"target": "crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs", "kind": "static", "usage": "test", "evidence": "run_stream_with_retries, classification and delay helpers"},
+        {"target": "crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/attempt.rs", "kind": "static", "usage": "test", "evidence": "stream_response"},
         {"target": "crates/jcode-provider-openrouter-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ProviderAuth::None and inherited runtime imports"},
         {"target": "crates/jcode-provider-core/src/retry_after.rs", "kind": "static", "usage": "test", "evidence": "retry_after_from_error and MAX_RETRY_AFTER"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "StreamEvent::RetryRollback, TextDelta and Error"},

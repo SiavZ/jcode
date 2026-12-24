@@ -7,7 +7,6 @@
 // └── crates/jcode-tui-messages/src/message.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/core.rs
-// ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
 // ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
 // ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
@@ -15,6 +14,7 @@
 // ├── crates/jcode-tui/src/tui/app/input_selection.rs
 // ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// ├── crates/jcode-tui/src/tui/app/shared_names.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_image/anchor_buckets.rs

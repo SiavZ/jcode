@@ -38,6 +38,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/opaque_rejection_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http/events.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs

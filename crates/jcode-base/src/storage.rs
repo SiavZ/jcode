@@ -205,9 +205,10 @@
 // ├── ./crates/jcode-base/src/mcp/remote/{reconnect_tests.rs} ./crates/jcode-base/src/memory/{extraction.rs}
 // ├── ./crates/jcode-base/src/memory/{extraction_tests.rs, graph_store.rs}
 // ├── ./crates/jcode-base/src/memory/pending/{scoped_tests.rs} ./crates/jcode-base/src/memory_jev/{selection_tests.rs}
-// ├── ./crates/jcode-base/src/mobile_runner/{cloud.rs} ./crates/jcode-base/src/mobile_sync/{auto_enable.rs, state.rs}
-// ├── ./crates/jcode-base/src/mobile_sync/{wire_payload.rs} ./crates/jcode-base/src/mobile_sync_tests/{images.rs}
-// ├── ./crates/jcode-base/src/mobile_sync_tests/{notifications.rs, structured.rs}
+// ├── ./crates/jcode-base/src/mobile_runner/{cloud.rs} ./crates/jcode-base/src/mobile_runner_local_tests/{session_actions.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/{auto_enable.rs, background_tests.rs, state.rs, wire_payload.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/background_tests/{sidecar_refresh.rs, uploads.rs}
+// ├── ./crates/jcode-base/src/mobile_sync_tests/{images.rs, notifications.rs, structured.rs}
 // ├── ./crates/jcode-base/src/model_pricing/{parsing_tests.rs, tests.rs} ./crates/jcode-base/src/model_usage/{tests.rs}
 // ├── ./crates/jcode-base/src/opencode_db/{wal_tests.rs} ./crates/jcode-base/src/plugin/{activation.rs, data.rs}
 // ├── ./crates/jcode-base/src/process_memory/{allocator.rs} ./crates/jcode-base/src/prompt/{guidance.rs, sections.rs}
@@ -234,16 +235,17 @@
 // ├── ./crates/jcode-base/src/todo/{persistence.rs, snapshot.rs} ./crates/jcode-base/src/todo/persistence/{tests.rs}
 // ├── ./crates/jcode-base/src/usage/{anthropic_fable_reset.rs, anthropic_response.rs, antigravity.rs, cache_snapshot_tests.rs}
 // ├── ./crates/jcode-base/src/usage/{compatible_reports.rs, credential_cache_tests.rs, credential_keys.rs, disk_cache.rs}
-// ├── ./crates/jcode-base/src/usage/{flight_tests.rs, local_activity.rs, remote_accounts.rs, startup_snapshot.rs, tests.rs}
+// ├── ./crates/jcode-base/src/usage/{flight_tests.rs, remote_accounts.rs, startup_snapshot.rs}
 // ├── ./crates/jcode-base/src/usage/cache/{account_snapshot_tests.rs} ./crates/jcode-base/src/usage/disk_cache/{locks.rs}
 // ├── ./crates/jcode-base/src/usage/disk_cache/{tests.rs, transfer.rs}
-// ├── ./crates/jcode-base/src/usage/disk_cache/tests/{deadlines.rs} ./crates/jcode-base/src/usage/openai_reset/{automatic.rs}
-// ├── ./crates/jcode-base/src/usage/openai_reset/{tests.rs} ./crates/jcode-base/src/usage/startup_snapshot/{tests.rs}
+// ├── ./crates/jcode-base/src/usage/disk_cache/tests/{deadlines.rs} ./crates/jcode-base/src/usage/local_activity/{tests.rs}
+// ├── ./crates/jcode-base/src/usage/openai_reset/{automatic.rs, tests.rs}
+// ├── ./crates/jcode-base/src/usage/startup_snapshot/{tests.rs} ./crates/jcode-base/src/usage/tests/{account_credentials.rs}
 // ├── ./crates/jcode-base/src/usage/tests/{accounts.rs} ./crates/jcode-companion/src/{lid_override.rs}
 // ├── ./crates/jcode-provider-antigravity-runtime/src/{transport.rs} ./crates/jcode-provider-copilot-runtime/src/{catalog.rs}
 // ├── ./crates/jcode-provider-copilot-runtime/src/{copilot_tests.rs, enterprise_tests.rs, lifecycle.rs}
 // ├── ./crates/jcode-provider-cursor-runtime/src/agent_transport/{endpoint.rs, tests.rs}
-// ├── ./crates/jcode-provider-cursor-runtime/src/{cursor_tests.rs, lib.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/{catalog_cache.rs, cursor_tests.rs}
 // ├── ./crates/jcode-provider-gemini-runtime/src/{catalog.rs, catalog_tests.rs, developer_api_tests.rs, gemini_tests.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/{account_binding_tests.rs, openai_tests.rs, openai_usage_recording.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/{openai_ws_cancel_recovery.rs, tenant_native_tests.rs, tenant_tests.rs}
@@ -252,11 +254,12 @@
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{account_refresh.rs, cache_affinity.rs, cancelled_replay.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{catalog_tiers.rs, http_idle.rs, models_state.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{opaque_recovery.rs, overload_retry.rs, parsing_tools.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{persistent_cancellation.rs, persistent_prefix.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{persistent_terminal.rs, reasoning_payloads.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{response_endpoints.rs, socket_identity.rs, socket_state.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{terminal_recovery.rs, web_catalog_notification.rs}
-// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{web_catalog_review.rs, websocket_prewarm.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{persistent_budget_payloads.rs, persistent_cancellation.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{persistent_prefix.rs, persistent_terminal.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{reasoning_payloads.rs, response_endpoints.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{socket_identity.rs, socket_state.rs, terminal_recovery.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{web_catalog_notification.rs, web_catalog_review.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{websocket_prewarm.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{openai_compatible_runtime.rs, openrouter_tests.rs, profile_config.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{runtime_construction.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth/{auth_copilot_tests.rs, azure.rs, login_input.rs, muse_stale_tests.rs}
@@ -267,20 +270,21 @@
 // ├── ./crates/jcode-tui/src/tui/app/{helpers_tests.rs, hotkey_feedback.rs, inline_interactive.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options_tests.rs, inline_interactive_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{onboarding_flow.rs, onboarding_repair.rs, remote_effort_tests.rs, remote_header_hint.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{remote_tests.rs, shortcut_hints.rs, support.rs, swarm_hint.rs, ui_prefs.rs}
-// ├── ./crates/jcode-tui/src/tui/app/auth_remote/{tests.rs} ./crates/jcode-tui/src/tui/app/cloud_environment/{tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/commands/{agents.rs} ./crates/jcode-tui/src/tui/app/commands_cloud/{failure.rs}
-// ├── ./crates/jcode-tui/src/tui/app/commands_cloud/{request.rs} ./crates/jcode-tui/src/tui/app/helpers/{clipboard_helper.rs}
-// ├── ./crates/jcode-tui/src/tui/app/helpers/{widget_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{remote_tests.rs, serverless_recovery.rs, shortcut_hints.rs, support.rs, swarm_hint.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{ui_prefs.rs} ./crates/jcode-tui/src/tui/app/auth_remote/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/cloud_environment/{tests.rs} ./crates/jcode-tui/src/tui/app/commands/{agents.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_cloud/{failure.rs, request.rs}
+// ├── ./crates/jcode-tui/src/tui/app/helpers/{clipboard_helper.rs, widget_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{cloud_resume_tests.rs, remote_catalog.rs, resume.rs}
 // ├── ./crates/jcode-tui/src/tui/app/input/{clipboard_paste_tests.rs, inline_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/onboarding_flow_control/{startup.rs} ./crates/jcode-tui/src/tui/app/remote/{reconnect.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{reconnect_context_tests.rs, turn_identity_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{attach.rs} ./crates/jcode-tui/src/tui/app/remote_tests/{reload.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{auto_poke_cycles.rs, background_todo_dependencies.rs, cache_retention_routes.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{jump_to_bottom.rs, keybinding_hot_reload.rs, latex_command.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{long_session_todo_mouse.rs, model_effort_step.rs, onboarding_sim.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/{provider_env.rs, remote_events_reload_05.rs, remote_header_hint_facts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/auto_poke_cycles/{finished_cycles.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{background_todo_dependencies.rs, cache_retention_routes.rs, jump_to_bottom.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{keybinding_hot_reload.rs, latex_command.rs, long_session_todo_mouse.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{model_effort_step.rs, onboarding_sim.rs, provider_env.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_events_reload_05.rs, remote_header_hint_facts.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{retained_cache_warning_tests.rs, skill_startup.rs, todo_card.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{todo_live_worker_lane_tests.rs, voice_input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/{command_dispatch.rs, panel_commands.rs}
@@ -315,14 +319,26 @@
 // ├── ./crates/jcode-tui/src/tui/session_picker/loading/tests/{opencode.rs, search.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/transcript_search/tests/{selection.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{ranking.rs, scrolling.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_messages/{tests.rs} ./crates/jcode-tui/src/tui/ui_tests/{cloud_directories.rs, prepare.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_header/header_tests/{model_and_auth.rs} ./crates/jcode-tui/src/tui/ui_messages/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{cloud_directories.rs, prepare.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{reasoning_history.rs, thinking.rs} ./crates/jcode-voice/src/{dictation.rs}
-// ├── ./crates/jcode-voice/src/{dictation_tests.rs} ./crates/jcode-voice/src/dictation/{clients.rs} ./src/cli/{commands.rs}
-// ├── ./src/cli/{dispatch_tests.rs} ./src/cli/commands/cloud_sessions/{config.rs, sync.rs}
-// ├── ./src/cli/commands/menubar/{sandbox.rs} ./src/cli/commands/{provider_setup.rs, todo_followup.rs}
-// ├── ./src/cli/commands/provider_setup/{tests.rs} ./src/cli/commands/tests/{auth_test_planning.rs, auto_poke_followups.rs}
-// ├── ./src/cli/commands/tests/{background_completions.rs, one_shot_sessions.rs, run_dependencies.rs, session_routing.rs}
-// └── ./src/cli/commands/todo_followup/{todo_state.rs} ./src/cli/dispatch/tests/{server_lifecycle.rs}
+// ├── ./crates/jcode-voice/src/{dictation_tests.rs} ./crates/jcode-voice/src/dictation/{clients.rs}
+// ├── ./src/cli/acp/tests/{session_attach.rs} ./src/cli/auth_test/{report_output.rs} ./src/cli/cloud_managed/{ssh_config.rs}
+// ├── ./src/cli/cloud_managed/{tests.rs} ./src/cli/{cloud_move.rs, cloud_session_ops.rs, commands.rs, dispatch_tests.rs}
+// ├── ./src/cli/{hot_exec.rs, provider_init_tests.rs, startup.rs} ./src/cli/cloud_move/{checkout_restore.rs, cli.rs}
+// ├── ./src/cli/cloud_move/{credentials.rs, departure.rs, export.rs, host_markers.rs, location.rs, machine_facts.rs}
+// ├── ./src/cli/cloud_move/{receive.rs, return_session.rs, return_state.rs, session_install.rs}
+// ├── ./src/cli/cloud_move/transport/{preflight.rs} ./src/cli/cloud_replace/{tests.rs}
+// ├── ./src/cli/commands/cloud_sessions/{config.rs, sync.rs} ./src/cli/commands/menubar/{sandbox.rs}
+// ├── ./src/cli/commands/{provider_setup.rs, todo_followup.rs} ./src/cli/commands/provider_setup/{tests.rs}
+// ├── ./src/cli/commands/tests/{auth_test_planning.rs, auto_poke_followups.rs, background_completions.rs}
+// ├── ./src/cli/commands/tests/{one_shot_sessions.rs, run_dependencies.rs, session_routing.rs}
+// ├── ./src/cli/commands/todo_followup/{todo_state.rs} ./src/cli/dispatch/tests/{server_lifecycle.rs}
+// ├── ./src/cli/hot_exec/{restart.rs, source_update.rs} ./src/cli/login/{azure.rs, gemini.rs, openai_compatible.rs, tests.rs}
+// ├── ./src/cli/login/{vendor_flows.rs} ./src/cli/login/google/{transactional_tests.rs}
+// ├── ./src/cli/login/scriptable/{complete_oauth.rs, pending.rs} ./src/cli/login/tests/{claude_code_reuse.rs, muse_login.rs}
+// ├── ./src/cli/login/tests/{pending_login.rs} ./src/cli/provider_init/{api_key_consent.rs}
+// └── ./src/cli/tui_launch/{cloud_resume.rs}
 #![cfg_attr(test, allow(clippy::items_after_test_module))]
 
 pub use jcode_storage::*;

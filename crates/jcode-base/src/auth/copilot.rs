@@ -59,7 +59,11 @@
 // ├── crates/jcode-tui/src/tui/app/auth_types.rs
 // ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
 // ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/validation.rs
-// └── src/cli/dispatch/server_lifecycle.rs
+// ├── src/cli/dispatch/server_lifecycle.rs
+// ├── src/cli/login/scriptable/complete_device.rs
+// ├── src/cli/login/scriptable/pending.rs
+// ├── src/cli/login/scriptable/start.rs
+// └── src/cli/provider_init/oauth_consent.rs
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

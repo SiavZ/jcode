@@ -10,6 +10,8 @@
 // └── external: unicode_width [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui-tool-display/src/lib.rs
+// ├── crates/jcode-tui-tool-display/src/diagnostic_tests.rs
+// ├── crates/jcode-tui-tool-display/src/diagnostic_tests/call_outcomes.rs
 // ├── crates/jcode-tui-tool-display/src/tests.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_storage_tool_input.rs
@@ -18,13 +20,19 @@
 // ├── crates/jcode-tui/src/tui/info_widget_edited_paths.rs
 // ├── crates/jcode-tui/src/tui/remote_diff.rs
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/ui_diff.rs
+// ├── crates/jcode-tui/src/tui/ui_diff/change_counts.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/background_task.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/todo_payload.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/tool_batch_children.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/tool_inline_diff.rs
 // ├── crates/jcode-tui/src/tui/ui_messages_tool_rendering.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare.rs
-// └── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/test_state.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_changes.rs
+// ├── crates/jcode-tui/src/tui/ui_tools.rs
+// └── crates/jcode-tui/src/tui/ui_tools/summary.rs
 #![deny(unsafe_code)]
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 

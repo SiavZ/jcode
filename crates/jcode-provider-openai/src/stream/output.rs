@@ -12,7 +12,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai/src/stream/output.rs
-// └── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// └── crates/jcode-provider-openai/src/stream/events.rs
 use super::ResponseText;
 use super::tools::normalize_openai_tool_arguments;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};

@@ -35,7 +35,8 @@
 // ├── crates/jcode-base/tests/claude_import_integration.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow_telemetry.rs
-// └── src/cli/dispatch/tests/server_lifecycle.rs
+// ├── src/cli/dispatch/tests/server_lifecycle.rs
+// └── src/cli/tui_launch/session_picker.rs
 //! Import Claude Code sessions into jcode
 //!
 //! This module handles discovering, parsing, and converting Claude Code sessions

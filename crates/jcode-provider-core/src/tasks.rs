@@ -10,7 +10,9 @@
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/state.rs
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
-// └── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 //! Provider-owned tasks that cannot be represented as Jcode worker sessions.
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]

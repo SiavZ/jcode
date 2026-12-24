@@ -30,7 +30,8 @@
 // ├── crates/jcode-base/src/safety/tests.rs
 // ├── crates/jcode-tui-permissions/src/driver.rs
 // ├── crates/jcode-tui-permissions/src/lib.rs
-// └── crates/jcode-tui-permissions/src/render.rs
+// ├── crates/jcode-tui-permissions/src/render.rs
+// └── src/cli/startup.rs
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

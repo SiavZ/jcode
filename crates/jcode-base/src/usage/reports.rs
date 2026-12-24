@@ -19,7 +19,7 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/usage/reports.rs
 // ├── crates/jcode-base/src/usage.rs
-// ├── crates/jcode-base/src/usage/local_activity.rs
+// ├── crates/jcode-base/src/usage/local_activity/tests.rs
 // ├── crates/jcode-base/src/usage/openai_reset/tests.rs
 // ├── crates/jcode-base/src/usage/tests.rs
 // ├── crates/jcode-base/src/usage/tests/accounts.rs

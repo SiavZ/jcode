@@ -66,8 +66,17 @@
 // ├── crates/jcode-tui/src/tui/app/tests/background_todo_dependencies.rs
 // ├── crates/jcode-tui/src/video_export.rs
 // ├── crates/jcode-voice/src/dictation.rs
+// ├── src/cli/cloud_move/cli.rs
 // ├── src/cli/cloud_move/handoff.rs
-// └── src/cli/commands/server_control.rs
+// ├── src/cli/commands/server_control.rs
+// ├── src/cli/hot_exec.rs
+// ├── src/cli/hot_exec/install_update.rs
+// ├── src/cli/hot_exec/restart.rs
+// ├── src/cli/hot_exec/source_update.rs
+// ├── src/cli/login/azure.rs
+// ├── src/cli/startup.rs
+// ├── src/cli/startup/update_check.rs
+// └── src/cli/tui_launch/session_picker.rs
 use std::path::Path;
 
 #[cfg(target_os = "macos")]

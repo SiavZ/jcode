@@ -50,8 +50,11 @@
 // ├── crates/jcode-tui/src/tui/app/tests/cache_usage.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/usage_cards.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/call_settlement.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_picker_startup_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/account_acknowledgements.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/serverless_live_identity.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/paste_ownership_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/status_notice.rs
@@ -60,6 +63,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_clear.rs
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_preview.rs
 // ├── crates/jcode-tui/src/tui/app/tests/terminal_setup_command.rs
+// ├── crates/jcode-tui/src/tui/app/tests/usage_snapshot_corrections.rs
+// ├── crates/jcode-tui/src/tui/app/tests/usage_snapshot_corrections/attempt_retries.rs
 // ├── crates/jcode-tui/src/tui/app/tests_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_activity.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
@@ -67,7 +72,8 @@
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
 // ├── crates/jcode-tui/src/tui/app/turn_memory.rs
-// └── crates/jcode-tui/src/tui/app/turn_system_reminder.rs
+// ├── crates/jcode-tui/src/tui/app/turn_system_reminder.rs
+// └── crates/jcode-tui/src/tui/app/turn_usage_tests/accepted_prompts.rs
 mod features;
 mod notices;
 mod recovery;

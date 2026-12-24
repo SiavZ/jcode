@@ -30,6 +30,7 @@
 // ├── crates/jcode-app-core/src/serverless_client/handoff.rs
 // ├── crates/jcode-app-core/src/serverless_client/inference/tests.rs
 // ├── crates/jcode-app-core/src/serverless_client/inference_routing_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/worker_callback_tests.rs
 // └── crates/jcode-app-core/src/tool/remote_exec/worker.rs
 //! The gateway owns the agent loop. The submitting worker owns the configured
 //! provider, including desktop-only transports, keys and private endpoints.

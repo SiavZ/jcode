@@ -15,7 +15,9 @@
 // ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/memory_judge_metrics.rs
-// └── crates/jcode-base/src/memory_rerank/tests.rs
+// ├── crates/jcode-base/src/memory_rerank/tests.rs
+// ├── src/bin/memory_recall_bench/llm_rerank.rs
+// └── src/bin/memory_recall_bench/llm_scoring.rs
 //! Listwise LLM reranking of memory retrieval candidates (recall-5, Mode-2).
 //!
 //! Hybrid retrieval (`MemoryManager::find_similar_hybrid`) reliably pulls the

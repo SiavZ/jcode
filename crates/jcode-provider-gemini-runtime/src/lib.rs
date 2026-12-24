@@ -49,7 +49,9 @@
 // ├── crates/jcode-provider-gemini-runtime/src/lib_provider_impl.rs
 // ├── crates/jcode-provider-gemini-runtime/src/request_body_tests.rs
 // ├── crates/jcode-provider-gemini-runtime/src/state.rs
-// └── crates/jcode-provider-gemini-runtime/src/wire_tests.rs
+// ├── crates/jcode-provider-gemini-runtime/src/wire_tests.rs
+// ├── src/cli/provider_init/login_bootstrap.rs
+// └── src/cli/startup/provider_runtimes.rs
 #![cfg_attr(not(test), deny(unsafe_code))]
 //! Gemini provider runtime (Google Code Assist OAuth + official Developer API
 //! key), moved out of `jcode-base` so provider edits compile only this crate

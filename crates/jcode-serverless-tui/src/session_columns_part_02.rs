@@ -16,6 +16,7 @@
 // crates/jcode-serverless-tui/src/session_columns_part_02.rs
 // ├── crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs
 // ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_tests/accounting.rs
 // ├── crates/jcode-serverless-tui/src/runtime.rs
 // └── crates/jcode-serverless-tui/src/session_columns.rs
 use super::*;

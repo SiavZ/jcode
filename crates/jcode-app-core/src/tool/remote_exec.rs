@@ -48,6 +48,7 @@
 // ├── crates/jcode-app-core/src/serverless_client/exec_worker.rs
 // ├── crates/jcode-app-core/src/serverless_client/exec_worker_part_01.rs
 // ├── crates/jcode-app-core/src/serverless_client/interactive.rs
+// ├── crates/jcode-app-core/src/serverless_client/worker_callback_tests/worker_rpcs.rs
 // ├── crates/jcode-app-core/src/serverless_reverse_worker_tests.rs
 // ├── crates/jcode-app-core/src/serverless_runtime.rs
 // ├── crates/jcode-app-core/src/serverless_runtime/conversation.rs
@@ -59,6 +60,8 @@
 // ├── crates/jcode-app-core/src/tool/mod.rs
 // ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
 // ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/delivery_tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/delivery_tests/callbacks.rs
 // ├── crates/jcode-app-core/src/tool/remote_exec/dispatch.rs
 // ├── crates/jcode-app-core/src/tool/remote_exec/environments.rs
 // ├── crates/jcode-app-core/src/tool/remote_exec/inference.rs
@@ -70,6 +73,7 @@
 // ├── crates/jcode-app-core/src/tool/remote_exec/worker_part_01.rs
 // ├── crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
 // ├── crates/jcode-app-core/src/tool/remote_exec_tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery_tests/tool_receipts.rs
 // └── src/cli/dispatch/server_commands.rs
 //! Remote execution seam: run workspace tools in a separate execution
 //! environment while the agent runtime (model loop, session state, hooks,

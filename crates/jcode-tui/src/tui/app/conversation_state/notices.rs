@@ -25,8 +25,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/{navigation_repository_links.rs, onboarding_flow_control.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{onboarding_serverless_part_01.rs, onboarding_sim.rs, panel_controls.rs, productivity.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{prompt_history_peer.rs, prompt_history_switch.rs, remote_followups.rs, rewind.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{state_ui_info.rs, state_ui_info_helpers.rs, state_ui_maintenance.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{state_ui_maintenance_merge.rs, state_ui_messages_clear.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{serverless_recovery.rs, state_ui_info.rs, state_ui_info_helpers.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{state_ui_maintenance.rs, state_ui_maintenance_merge.rs, state_ui_messages_clear.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{state_ui_messages_compacted_history.rs, state_ui_messages_paging.rs, state_ui_panels.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{state_ui_panels_apply.rs, state_ui_runtime.rs, state_ui_storage_recovery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{subscribe_nudge.rs, support.rs, swarm_navigation.rs, tasks_dialog.rs}
@@ -65,14 +65,15 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{client_commands.rs, enter.rs, key_events.rs, model_commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{planning_commands.rs, review_commands.rs, rewind.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{session_commands.rs, tiers.rs, update.rs, workflow_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/enter/{slash_input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/key_events/{shortcuts.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{attach.rs, recovery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{actions.rs, catalog.rs, collaboration.rs, errors.rs, history.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{injections.rs, model_changed.rs, notifications.rs, progress.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{session.rs, stream.rs, terminal.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{runtime_reload.rs, transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/rewind/{local.rs} ./crates/jcode-tui/src/tui/app/split_view/{command.rs}
-// ├── ./crates/jcode-tui/src/tui/app/swarm_navigation/{actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/swarm_navigation/{actions.rs} ./crates/jcode-tui/src/tui/app/tests/{live_api_cost.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{connection_header.rs}
 // ├── ./crates/jcode-tui/src/tui/app/timed_loop/{commands.rs} ./crates/jcode-tui/src/tui/app/todos_view/{panel.rs}
 // ├── ./crates/jcode-tui/src/tui/app/update_sim/{playback.rs, progress.rs}

@@ -45,7 +45,8 @@
 // ├── crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
 // ├── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
 // ├── crates/jcode-provider-copilot-runtime/src/transport.rs
-// └── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
+// ├── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
+// └── src/cli/startup/provider_runtimes.rs
 #![deny(unsafe_code)]
 //! GitHub Copilot provider runtime (direct API with bearer-token exchange,
 //! tier detection, premium request modes), moved out of `jcode-base` so

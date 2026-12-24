@@ -66,7 +66,9 @@
 // ├── crates/jcode-tui/src/tui/ui_messages/swarm_message.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/todo_items.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/usage_provider_card.rs
-// └── crates/jcode-tui/tests/cloud_widget_api.rs
+// ├── crates/jcode-tui/tests/cloud_widget_api.rs
+// ├── src/bin/tui_bench/bench_state.rs
+// └── src/bin/tui_bench/tui_state.rs
 //!
 //! Supports multiple widget types with priority ordering and side preferences.
 //! In centered mode, widgets can appear on both left and right margins.

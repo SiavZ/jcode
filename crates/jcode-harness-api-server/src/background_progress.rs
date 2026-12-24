@@ -8,7 +8,7 @@
 // crates/jcode-harness-api-server/src/background_progress.rs
 // ├── crates/jcode-harness-api-server/src/background_progress_tests.rs
 // ├── crates/jcode-harness-api-server/src/lib.rs
-// └── crates/jcode-harness-api-server/src/translate/events.rs
+// └── crates/jcode-harness-api-server/src/translate/events/admitted_event.rs
 //! Parsing background-task notifications into a typed progress event.
 //!
 //! The daemon's only channel for background work is a `notification` carrying

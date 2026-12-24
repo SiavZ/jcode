@@ -19,7 +19,8 @@
 // ├── crates/jcode-base/src/prompt/session.rs
 // ├── crates/jcode-base/src/prompt_tests.rs
 // ├── crates/jcode-base/src/prompt_tests/guidance.rs
-// └── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// └── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 use std::path::Path;
 
 /// Default system prompt for jcode (embedded at compile time)

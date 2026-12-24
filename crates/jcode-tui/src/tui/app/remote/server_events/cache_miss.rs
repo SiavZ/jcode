@@ -9,6 +9,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/remote/server_events/cache_miss.rs
 // ├── crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests/refresh_notices.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
 // └── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
 use super::*;

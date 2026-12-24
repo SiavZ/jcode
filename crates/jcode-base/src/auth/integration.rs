@@ -7,7 +7,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/integration.rs
-// └── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// └── src/cli/provider_init/tests/choice_mapping.rs
 use crate::provider::activation::RuntimeProviderId;
 use crate::provider_catalog::{
     LoginProviderDescriptor, LoginProviderSurface, LoginProviderTarget, login_providers,

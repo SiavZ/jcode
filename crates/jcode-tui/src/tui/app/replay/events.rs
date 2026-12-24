@@ -18,6 +18,8 @@
 // ├── crates/jcode-tui/src/tui/app/replay_export.rs
 // ├── crates/jcode-tui/src/tui/app/replay_export_tests.rs
 // ├── crates/jcode-tui/src/tui/app/replay_live.rs
+// ├── crates/jcode-tui/src/tui/app/replay_snapshot_tests.rs
+// ├── crates/jcode-tui/src/tui/app/replay_snapshot_tests/dashboard_refresh.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_session.rs
 // └── crates/jcode-tui/src/tui/app/tui_state_widget.rs

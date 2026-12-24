@@ -27,9 +27,11 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cache_affinity.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/payloads.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_budget_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/reasoning_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/responses_input.rs
-// └── crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant.rs
+// └── crates/jcode-provider-openai-runtime/src/tenant_persistent_tests/rejection.rs
 
 use super::*;
 

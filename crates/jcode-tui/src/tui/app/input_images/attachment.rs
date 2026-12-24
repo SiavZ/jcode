@@ -19,6 +19,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/assistant_checkpoints.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/checkpoint_composer.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery/remote_reconciliation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume.rs
 // └── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
 use super::App;
 

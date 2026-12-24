@@ -34,10 +34,17 @@
 // ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
 // ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
 // ├── crates/jcode-tui/src/tui/terminal_modes.rs
+// ├── crates/jcode-tui/src/tui/ui_header/persistent.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/redraw_cadence.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
 // ├── crates/jcode-tui/src/tui/ui_viewport.rs
-// └── crates/jcode-tui/src/tui/ui_viewport/tail_scroll.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/tail_scroll.rs
+// ├── src/bin/tui_bench/bench_args.rs
+// ├── src/bin/tui_bench/report.rs
+// ├── src/bin/tui_bench/summaries.rs
+// ├── src/cli/startup.rs
+// └── src/cli/terminal.rs
 mod platform;
 use platform::{detect_load, detect_memory, detect_terminal, detect_wsl};
 

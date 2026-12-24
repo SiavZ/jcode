@@ -15,7 +15,8 @@
 // ├── crates/jcode-tui/src/tui/ui_messages/plain_output.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/scheduled.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/todo_card_details.rs
-// └── crates/jcode-tui/src/tui/ui_messages/tool_memory_cards.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/tool_memory_cards.rs
+// └── crates/jcode-tui/src/tui/ui_tests/rendering/memory_tiles.rs
 use chrono::{DateTime, Utc};
 use ratatui::prelude::*;
 

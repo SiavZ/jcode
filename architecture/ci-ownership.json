@@ -80,6 +80,7 @@
       "kind": "first-party",
       "language": "yaml",
       "outbound": [
+        {"target": ".github/scripts/ci_release_automation.sh", "kind": "static", "usage": "build", "evidence": "CI step command: bash .github/scripts/ci_release_automation.sh"},
         {"target": ".github/scripts/ci_unix.sh", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
         {"target": ".github/scripts/ci_windows.ps1", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
         {"target": "scripts/check_unsafe_budget.py", "kind": "static", "usage": "build", "evidence": "CI step command or cache input"},
@@ -106,12 +107,6 @@
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
           "target": "Cargo.lock",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/build_linux_compat.sh",
           "usage": "build"
         },
         {
@@ -171,12 +166,6 @@
         {
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
-          "target": "scripts/generate_release_notes.sh",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
           "target": "scripts/install_justrust_ci.sh",
           "usage": "build"
         },
@@ -184,12 +173,6 @@
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
           "target": "scripts/post_discord_release.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/quick-release.sh",
           "usage": "build"
         },
         {
@@ -213,12 +196,6 @@
         {
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
-          "target": "scripts/test_generate_release_notes.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
           "target": "scripts/test_install_conversion.sh",
           "usage": "build"
         },
@@ -231,43 +208,7 @@
         {
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
-          "target": "scripts/test_preview_release.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/test_quick_release.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/test_reconcile_preview_release.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/test_refresh_selfdev_discord.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/test_safety_budgets.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
           "target": "scripts/test_sdk_package.sh",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/test_selfdev_release_highlights.py",
           "usage": "build"
         },
         {
@@ -283,30 +224,6 @@
           "usage": "build"
         },
         {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_bash_platform_guards.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_ci_workflow_guards.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_install_justrust_ci.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "tests/test_install_justrust_hosted_ci.py",
-          "usage": "build"
-        },
-        {
           "evidence": "upstream merge 2026-12-02 direct workflow invocation",
           "kind": "static",
           "target": "scripts/install_justrust_hosted_ci.sh",
@@ -318,15 +235,6 @@
           "target": "scripts/justrust_ci_run.sh",
           "usage": "build"
         },
-        {"evidence": "upstream merge 2026-12-02 direct workflow invocation", "kind": "static", "target": "tests/test_justrust_ci_run.py", "usage": "build"},
-        {"evidence": "upstream merge 2026-12-02 direct workflow invocation", "kind": "static", "target": "tests/test_publish_linux_release_direct.py", "usage": "build"},
-        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_package_preview_linux_hosted.py", "usage": "build"},
-        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_preview_linux_hosted.py", "usage": "build"},
-        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_public_release_builds.py", "usage": "build"},
-        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_release_ci.py", "usage": "build"},
-        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_selfdev_linux_workflow.py", "usage": "build"},
-        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_verify_public_release.py", "usage": "build"},
-        {"evidence": "root full workflow review and explicit direct invocation header", "kind": "static", "target": "tests/test_watch_release_run.py", "usage": "build"},
         {
           "evidence": "root reviewed CI action or tool invocation",
           "kind": "static",

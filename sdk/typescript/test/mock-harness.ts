@@ -10,6 +10,7 @@
 // Inbound consuming file tree:
 // sdk/typescript/test/mock-harness.ts
 // ├── sdk/typescript/test/client-sessions.test.ts
+// ├── sdk/typescript/test/client-turns.test.ts
 // ├── sdk/typescript/test/client.test.ts
 // ├── sdk/typescript/test/runtime-commands.test.ts
 // ├── sdk/typescript/test/session-env.test.ts

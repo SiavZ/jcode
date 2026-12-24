@@ -87,7 +87,10 @@
 // ├── crates/jcode-tui/src/tui/ui_inline_interactive/profile_sources.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_interactive_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_interactive_tests/hints.rs
-// └── crates/jcode-tui/src/tui/ui_tests/inline_picker.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/inline_picker.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 mod schema;
 pub use schema::{InlineInteractiveLayout, InlineInteractiveSchema, PickerKind};
 

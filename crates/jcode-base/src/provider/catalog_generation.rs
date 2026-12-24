@@ -5,7 +5,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/catalog_generation.rs
-// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/models_updated.rs
 // ├── crates/jcode-base/src/provider/catalog_scheduler.rs
 // └── crates/jcode-base/src/provider/mod.rs
 //! Process-wide provider catalog generation counter.

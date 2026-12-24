@@ -133,30 +133,6 @@
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "IpAddr parsing and known_hosts formatting"}
       ]
     },
-    "crates/jcode-sdk/src/launch.rs": {
-      "owner": "phase01-command-kernel", "kind": "first-party", "role": "private runtime lifecycle",
-      "build_identity": "jcode-sdk", "reusable": true,
-      "purpose": "Launch a private bridge, track its daemon and clean up resources after startup failure or last drop.",
-      "invariants": "Caller-owned homes survive cleanup. A failed launch preserves any daemon registered before launch.",
-      "public_api": ["Progress", "LaunchedInstance", "launch_instance"],
-      "tests": ["crates/jcode-sdk/src/launch/tests.rs", "crates/jcode-sdk/src/launch_tests.rs", "crates/jcode-sdk/tests/lifecycle_events.rs"], "registrations": ["lib.rs mod launch"],
-      "outbound": [
-        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "command and JCODE_GLOBAL_HOME resolution"},
-        {"target": "crates/jcode-sdk/src/errors.rs", "kind": "static", "usage": "runtime", "evidence": "ErrorKind for startup failure and launch_io"},
-        {"target": "crates/jcode-sdk/src/launch/options.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod options", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/launch/shared.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod shared", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/launch/tests.rs", "kind": "declaration", "usage": "test", "evidence": "Unix mod tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/launch_credential_links.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod credential_links via launch_credential_links.rs", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/launch_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod executable_tests via launch_tests.rs", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/launch_upgrade.rs", "kind": "declaration", "usage": "runtime", "evidence": "Unix mod shared_upgrade via launch_upgrade.rs", "relation": "module-declaration"},
-        {"target": "crates/jcode-sdk/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "no_console_window for the API bridge"},
-        {"target": "crates/jcode-sys/src/lib.rs", "kind": "conditional", "usage": "runtime", "evidence": "kill_group and kill for owned process shutdown"},
-        {"target": "external: libc", "kind": "static", "usage": "runtime", "evidence": "Unix SIGTERM and SIGKILL constants"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Unix daemon registration read from servers.json"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Child, thread, filesystem, path and shutdown primitives"},
-        {"target": "external: tempfile", "kind": "static", "usage": "runtime", "evidence": "Builder for ephemeral instance homes"}
-      ]
-    },
     "crates/jcode-sdk/src/launch/options.rs": {
       "owner": "phase01-command-kernel", "kind": "first-party", "role": "instance launch settings",
       "build_identity": "jcode-sdk", "reusable": true,

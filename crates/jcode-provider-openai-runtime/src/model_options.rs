@@ -27,6 +27,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cache_affinity.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_budget_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/reasoning_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/request_options.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/terminal_recovery.rs

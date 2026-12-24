@@ -10,7 +10,7 @@
 # └── scripts/remote_config.sh
 # Inbound consuming file tree:
 # scripts/remote_build.sh
-# └── none
+# └── scripts/dev_cargo.sh
 # Remote cargo runner (build/test/check/clippy) via SSH + rsync.
 #
 # Defaults:

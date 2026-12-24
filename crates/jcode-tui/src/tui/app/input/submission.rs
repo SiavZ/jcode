@@ -59,7 +59,7 @@
 // ├── crates/jcode-tui/src/tui/app/input/terminal_control_sequence_tests.rs
 // ├── crates/jcode-tui/src/tui/app/local.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
-// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter/slash_input.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/workflow_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/submission.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01.rs
@@ -91,7 +91,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/command_catalog.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02.rs
 // ├── crates/jcode-tui/src/tui/app/tests/voice_input.rs
-// └── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
+// └── crates/jcode-tui/src/tui/app/turn_usage_tests.rs
 use super::*;
 
 impl App {

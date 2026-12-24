@@ -51,6 +51,7 @@
 // ├── crates/jcode-base/src/usage/subscription_cases_1_tests.rs
 // ├── crates/jcode-base/src/usage/tasks.rs
 // ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/account_credentials.rs
 // ├── crates/jcode-base/src/usage/tests/accounts.rs
 // ├── crates/jcode-base/src/usage/tests/windows.rs
 // ├── crates/jcode-base/src/usage/tests_additional_tests.rs

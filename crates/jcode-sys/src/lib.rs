@@ -61,7 +61,7 @@
 // ├── crates/jcode-core/src/lib.rs
 // ├── crates/jcode-harness-api-server/src/translate/credentials.rs
 // ├── crates/jcode-sdk/src/auth/tests/processes.rs
-// ├── crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-sdk/src/launch/teardown.rs
 // ├── crates/jcode-sdk/src/launch/tests.rs
 // ├── crates/jcode-sdk/src/launch_upgrade.rs
 // ├── crates/jcode-sdk/src/shared_ssh_tests.rs
@@ -75,9 +75,18 @@
 // ├── crates/jcode-tui/src/tui/app/terminal_liveness.rs
 // ├── crates/jcode-tui/src/tui/cloud_git.rs
 // ├── crates/jcode-tui/src/tui/cloud_git_stderr.rs
+// ├── src/cli/cloud_env/private_transport.rs
+// ├── src/cli/cloud_env/tests.rs
+// ├── src/cli/cloud_managed/proxy.rs
+// ├── src/cli/cloud_move/transport/bounded_output.rs
+// ├── src/cli/cloud_session_ops.rs
 // ├── src/cli/commands/menubar/helper_process.rs
 // ├── src/cli/commands/menubar/macos.rs
-// └── src/cli/commands/menubar/sandbox.rs
+// ├── src/cli/commands/menubar/sandbox.rs
+// ├── src/cli/ssh_transport/connection.rs
+// ├── src/cli/ssh_transport/tests/lifecycle.rs
+// ├── src/cli/ssh_transport/tests/reconnect.rs
+// └── tests/e2e/test_support/child_process.rs
 //! Platform layer for jcode.
 //!
 //! Every raw OS call that needs `unsafe` belongs in this crate, behind a safe

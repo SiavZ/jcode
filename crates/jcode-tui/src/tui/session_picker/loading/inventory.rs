@@ -25,6 +25,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
 // ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/projects.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery/continuation.rs
 // ├── crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
 // ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading.rs

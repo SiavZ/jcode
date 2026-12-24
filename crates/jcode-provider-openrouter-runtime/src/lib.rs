@@ -86,6 +86,7 @@
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_retry_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/attempt.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_stream_options_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/azure_wire.rs
@@ -115,7 +116,12 @@
 // ├── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/runtime_identity.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/wire_cases_1_tests.rs
-// └── crates/jcode-schema-dialect/tests/recovery_coverage.rs
+// ├── crates/jcode-schema-dialect/tests/recovery_coverage.rs
+// ├── src/cli/auth_test/context_audit.rs
+// ├── src/cli/startup/provider_runtimes.rs
+// ├── tests/auth_login_flow.rs
+// ├── tests/provider_matrix.rs
+// └── tests/provider_matrix/openai_compatible_state_space.rs
 #![deny(unsafe_code)]
 //! OpenRouter / OpenAI-compatible provider runtime (aggregator with
 //! provider-routing features, plus direct profile endpoints like DeepSeek and

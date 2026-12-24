@@ -17,6 +17,7 @@
 // ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
 // ├── crates/jcode-serverless-tui/src/main.rs
 // ├── crates/jcode-serverless-tui/src/panels.rs
+// ├── crates/jcode-serverless-tui/src/panels/runtime_panel.rs
 // ├── crates/jcode-serverless-tui/src/session_columns_part_01.rs
 // └── crates/jcode-serverless-tui/src/session_columns_part_02.rs
 //! One row per session, with the accounting columns kept visible on small terminals.

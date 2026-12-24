@@ -7,6 +7,8 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/account_routing.rs
 // ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery/continuation.rs
 // └── crates/jcode-tui/src/tui/ui_inline_interactive/labels.rs
 //! Credential-free account routing shared by local and serverless runtimes.
 //!

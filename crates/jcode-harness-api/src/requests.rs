@@ -18,6 +18,7 @@
 // ├── crates/jcode-harness-api/src/harness_api_tests/schema_snapshot.rs
 // ├── crates/jcode-harness-api/src/harness_api_tests/sdk_parity.rs
 // ├── crates/jcode-harness-api/src/harness_api_tests/session_frames.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/soft_interrupt_frames.rs
 // ├── crates/jcode-harness-api/src/lib.rs
 // └── sdk/typescript/test/schema-parity.test.ts
 //! Client-to-server requests: the curated stable surface.

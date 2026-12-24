@@ -9,12 +9,16 @@
 //! crates/jcode-serverless-tui/src/demo.rs
 //! ├── crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs
 //! ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+//! ├── crates/jcode-serverless-tui/src/dashboard_tests/accounting.rs
+//! ├── crates/jcode-serverless-tui/src/dashboard_tests/refresh.rs
 //! ├── crates/jcode-serverless-tui/src/history.rs
 //! ├── crates/jcode-serverless-tui/src/idle.rs
 //! ├── crates/jcode-serverless-tui/src/main.rs
-//! ├── crates/jcode-serverless-tui/src/onboarding_dash.rs
+//! ├── crates/jcode-serverless-tui/src/onboarding_dash/tests.rs
 //! ├── crates/jcode-serverless-tui/src/runtime.rs
-//! └── crates/jcode-serverless-tui/src/transcript.rs
+//! ├── crates/jcode-serverless-tui/src/runtime/tests.rs
+//! ├── crates/jcode-serverless-tui/src/transcript.rs
+//! └── crates/jcode-serverless-tui/src/transcript/attempts/tests.rs
 use super::*;
 
 pub fn demo_snapshot() -> GatewayStatusSnapshot {

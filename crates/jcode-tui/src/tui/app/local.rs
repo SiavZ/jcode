@@ -86,6 +86,7 @@
 // ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
 // ├── crates/jcode-tui/src/tui/app/tests/final_response_followup.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost.rs
 // ├── crates/jcode-tui/src/tui/app/tests/queued_commands.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/part_01_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01.rs

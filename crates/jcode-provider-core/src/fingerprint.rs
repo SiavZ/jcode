@@ -26,7 +26,9 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_canonical_logging_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/replay.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix_fixture.rs
 // ├── crates/jcode-provider-openai-runtime/src/ws_input.rs
+// ├── crates/jcode-provider-openai/src/request.rs
 // ├── crates/jcode-provider-openai/src/stream/metadata.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/azure_responses.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/chat_completion.rs

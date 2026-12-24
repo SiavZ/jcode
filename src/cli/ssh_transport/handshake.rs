@@ -9,7 +9,10 @@
 //! └── src/cli/ssh_transport.rs
 //! Inbound consuming file tree:
 //! src/cli/ssh_transport/handshake.rs
-//! └── none
+//! ├── src/cli/ssh_transport.rs
+//! ├── src/cli/ssh_transport/connection.rs
+//! ├── src/cli/ssh_transport/stdio_bridge.rs
+//! └── src/cli/ssh_transport/tests.rs
 
 use super::STARTUP_TIMEOUT;
 use anyhow::{Context, Result, bail};

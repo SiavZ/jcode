@@ -89,7 +89,8 @@
 // ├── crates/jcode-provider-anthropic-runtime/tests/tenant_wire.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/claude.rs
 // ├── crates/jcode-provider-doctor/src/provider_e2e/claude.rs
-// └── crates/jcode-schema-dialect/tests/recovery_coverage.rs
+// ├── crates/jcode-schema-dialect/tests/recovery_coverage.rs
+// └── src/cli/startup/provider_runtimes.rs
 //! Direct Anthropic Messages API provider runtime (OAuth subscription + API
 //! key, SSE streaming, service tiers, reasoning efforts), moved out of
 //! `jcode-base` so provider edits compile only this crate plus a binary

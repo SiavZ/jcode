@@ -16,7 +16,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/transport_activity.rs
 // ├── crates/jcode-provider-openai/src/lib.rs
-// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openai/src/stream/events.rs
 // ├── crates/jcode-provider-openai/src/stream_benchmarks.rs
 // └── crates/jcode-provider-openai/src/websocket_health_tests.rs
 use jcode_message_types::StreamEvent;

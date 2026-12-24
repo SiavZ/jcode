@@ -37,6 +37,7 @@
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_input_modalities_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/attempt.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/model_switching.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/provider_routing.rs

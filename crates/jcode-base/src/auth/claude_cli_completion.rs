@@ -37,7 +37,8 @@
 // ├── crates/jcode-tui/src/tui/app/auth_claude_cli.rs
 // ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
 // ├── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
-// └── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// └── src/cli/login.rs
 //! One-use completion receipts for a Claude sign-in in another terminal.
 use super::claude;
 use anyhow::{Context, Result};

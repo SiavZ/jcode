@@ -10,7 +10,8 @@
 // Inbound consuming file tree:
 // crates/jcode-serverless-tui/src/onboarding.rs
 // ├── crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs
-// └── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// └── crates/jcode-serverless-tui/src/panels/runtime_panel.rs
 //! Runtime tab 5: per-person onboarding timelines reported by the gateway.
 use crate::Snapshot;
 use crate::widgets::*;

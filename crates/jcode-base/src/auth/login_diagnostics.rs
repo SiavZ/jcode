@@ -11,7 +11,8 @@
 // ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
 // ├── crates/jcode-tui/src/tui/app/auth/profile_input.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_management/actions.rs
-// └── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// └── src/cli/login.rs
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuthFailureReason {
     BrowserOpenFailed,

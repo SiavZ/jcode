@@ -22,7 +22,7 @@
 // crates/jcode-base/src/usage/saved_accounts.rs
 // ├── crates/jcode-base/src/usage.rs
 // ├── crates/jcode-base/src/usage/cache/account_snapshot_tests.rs
-// ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/account_credentials.rs
 // └── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
 use super::*;
 

@@ -28,8 +28,12 @@
 // ├── crates/jcode-tui/src/tui/app/replay_export.rs
 // ├── crates/jcode-tui/src/tui/app/replay_export_tests.rs
 // ├── crates/jcode-tui/src/tui/app/replay_live.rs
+// ├── crates/jcode-tui/src/tui/app/replay_snapshot_tests.rs
+// ├── crates/jcode-tui/src/tui/app/replay_snapshot_tests/dashboard_refresh.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
-// └── crates/jcode-tui/src/video_export.rs
+// ├── crates/jcode-tui/src/video_export.rs
+// ├── src/bin/tui_bench/bench_state.rs
+// └── src/cli/tui_launch/replay_command.rs
 use crate::message::{ContentBlock, Role};
 use crate::protocol::{ServerEvent, UsagePricingStatus};
 use crate::session::{Session, StoredReplayEventKind};

@@ -12,5 +12,7 @@
 // ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs
 // ├── src/cli/commands/menubar/macos.rs
 // ├── src/cli/dispatch/command_dispatch.rs
-// └── src/cli/dispatch/default_launch.rs
+// ├── src/cli/dispatch/default_launch.rs
+// ├── src/cli/startup.rs
+// └── src/cli/tui_launch.rs
 pub use jcode_setup_hints::*;

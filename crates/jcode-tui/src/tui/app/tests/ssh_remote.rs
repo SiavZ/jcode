@@ -37,7 +37,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
-// └── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts.rs
+// └── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts/account_acknowledgements.rs
 fn with_ssh_remote_test_home(f: impl FnOnce()) {
     let thread = std::thread::current();
     let test_name = thread.name().expect("named test thread");

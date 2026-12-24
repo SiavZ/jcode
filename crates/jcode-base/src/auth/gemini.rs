@@ -53,7 +53,12 @@
 // ├── crates/jcode-tui/src/tui/app/auth/google_oauth.rs
 // ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
 // ├── crates/jcode-tui/src/tui/app/auth/logout.rs
-// └── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/login_and_usage.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/login_and_usage.rs
+// ├── src/cli/login/gemini.rs
+// ├── src/cli/login/scriptable/complete_oauth.rs
+// ├── src/cli/login/scriptable/start.rs
+// ├── src/cli/login/tests/pending_login.rs
+// └── src/cli/provider_init/oauth_consent.rs
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 

@@ -77,8 +77,14 @@
 // ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/cache.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
 // ├── crates/jcode-voice/src/lib.rs
+// ├── src/cli/cloud_managed.rs
+// ├── src/cli/cloud_managed/control_api.rs
+// ├── src/cli/cloud_managed/tests.rs
+// ├── src/cli/cloud_move/transport.rs
 // ├── src/cli/dispatch/server_commands.rs
-// └── src/cli/dispatch/serverless_launch.rs
+// ├── src/cli/dispatch/serverless_launch.rs
+// ├── src/cli/provider_init.rs
+// └── src/cli/provider_init/tests/runtime_init.rs
 use crate::provider_catalog;
 
 pub const JCODE_API_KEY_ENV: &str = "JCODE_API_KEY";

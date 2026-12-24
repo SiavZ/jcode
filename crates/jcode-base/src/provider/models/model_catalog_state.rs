@@ -47,6 +47,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/models_state.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_budget_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_cancellation.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/reasoning_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/socket_state.rs

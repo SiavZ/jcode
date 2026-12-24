@@ -21,6 +21,7 @@
 // ├── crates/jcode-telemetry-core/src/tests/fixtures.rs
 // ├── crates/jcode-telemetry-core/src/tests/ownership.rs
 // ├── crates/jcode-telemetry-core/src/tests/todos.rs
+// ├── crates/jcode-telemetry-core/src/tests/usage_reports.rs
 // ├── crates/jcode-telemetry-core/tests/session_creation_latency.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs

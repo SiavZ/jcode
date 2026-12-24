@@ -32,6 +32,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery/continuation.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/held_retry_dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_browser.rs

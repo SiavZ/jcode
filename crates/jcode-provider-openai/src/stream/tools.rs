@@ -9,6 +9,7 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-openai/src/stream/tools.rs
 // ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openai/src/stream/events.rs
 // └── crates/jcode-provider-openai/src/stream/output.rs
 use jcode_message_types::{StreamEvent, sanitize_tool_id};
 use serde_json::Value;

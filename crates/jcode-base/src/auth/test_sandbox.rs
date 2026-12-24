@@ -44,8 +44,10 @@
 // ├── ./crates/jcode-app-core/src/serverless_client/handoff/{vault_tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/inference/{tests.rs}
 // ├── ./crates/jcode-app-core/src/serverless_client/{inference_routing_tests.rs, routing_catalog_part_01.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/worker_callback_tests/{worker_rpcs.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/{conversation_part_01.rs, hosted_search_tests.rs}
-// ├── ./crates/jcode-app-core/src/serverless_runtime/{rolling_handoff_tests.rs, route_restore_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{rolling_handoff_tests.rs, route_restore_tests.rs, swarm_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/swarm_tests/{hosted_workers.rs}
 // ├── ./crates/jcode-app-core/src/session_accounts/{metadata_tests.rs, migrate_pin_identity_tests.rs}
 // ├── ./crates/jcode-app-core/src/tool/{creation_policy_tests.rs, mcp_ordering_tests.rs, mcp_tests.rs}
 // ├── ./crates/jcode-app-core/src/tool/{registry_mcp_ready_tests.rs, skill_generation_tests.rs}
@@ -70,8 +72,11 @@
 // ├── ./crates/jcode-provider-openai-runtime/src/{openai_credentials_tests.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{stream_runtime_tests.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{muse_native_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{auth_claude_cli_tests.rs} ./crates/jcode-voice/src/{tests.rs}
-// └── ./src/cli/args/tests/{account_pins.rs} ./src/cli/commands/report_info/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_claude_cli_tests.rs, turn_recovery_tests.rs, turn_usage_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/turn_recovery_tests/{response_receipts.rs, tool_receipts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/turn_usage_tests/{accepted_prompts.rs} ./crates/jcode-voice/src/{tests.rs}
+// ├── ./src/cli/args/tests/{account_pins.rs} ./src/cli/cloud_group_tests/{activation.rs}
+// └── ./src/cli/commands/report_info/{tests.rs}
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 

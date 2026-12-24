@@ -37,7 +37,8 @@
 // ├── crates/jcode-tui-markdown/tests/prose_color.rs
 // ├── crates/jcode-tui/src/tui/app/tests/reasoning_region.rs
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
-// └── crates/jcode-tui/src/tui/ui/copy_selection/tests.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_selection/tests.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 use super::*;
 
 thread_local! {

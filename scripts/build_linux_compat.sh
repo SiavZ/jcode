@@ -19,7 +19,9 @@
 # └── scripts/install_justrust_ci.sh
 # Inbound consuming file tree:
 # scripts/build_linux_compat.sh
-# ├── .github/workflows/ci.yml
+# ├── .github/scripts/ci_release_automation.sh
+# ├── scripts/quick-release.sh
+# ├── scripts/run_terminal_bench_campaign.py
 # ├── scripts/run_terminal_bench_claude.sh
 # └── scripts/run_terminal_bench_harbor.sh
 set -euo pipefail

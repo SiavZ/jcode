@@ -22,7 +22,8 @@
 // ├── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/body_cached.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare/body_incremental.rs
-// └── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
+// └── crates/jcode-tui/src/tui/ui_tests/basic/body_cache/incremental_prepare.rs
 use super::*;
 use crate::diagram_cache::cached_width_satisfies;
 

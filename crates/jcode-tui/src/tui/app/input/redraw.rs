@@ -28,6 +28,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/tick.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03.rs

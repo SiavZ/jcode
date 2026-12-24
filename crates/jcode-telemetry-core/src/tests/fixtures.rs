@@ -15,6 +15,7 @@
 // ├── crates/jcode-telemetry-core/src/tests.rs
 // ├── crates/jcode-telemetry-core/src/tests/account_consent.rs
 // ├── crates/jcode-telemetry-core/src/tests/desktop_events.rs
+// ├── crates/jcode-telemetry-core/src/tests/usage_reports.rs
 // └── crates/jcode-telemetry-core/src/tests_additional_tests.rs
 use super::*;
 use std::{

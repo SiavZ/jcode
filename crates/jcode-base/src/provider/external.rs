@@ -33,7 +33,9 @@
 // ├── crates/jcode-provider-openai-runtime/src/tenant.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant_native_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant_tests.rs
-// └── crates/jcode-provider-openai-runtime/tests/tenant_wire.rs
+// ├── crates/jcode-provider-openai-runtime/tests/tenant_wire.rs
+// ├── src/cli/provider_init/login_bootstrap.rs
+// └── src/cli/startup/provider_runtimes.rs
 
 //! Composition-root registry for externally-implemented provider runtimes.
 //!

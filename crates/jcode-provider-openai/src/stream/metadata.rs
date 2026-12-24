@@ -11,6 +11,7 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-openai/src/stream/metadata.rs
 // ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openai/src/stream/events.rs
 // ├── crates/jcode-provider-openai/src/stream_tests.rs
 // └── crates/jcode-provider-openai/src/stream_tests/usage.rs
 use jcode_message_types::StreamEvent;

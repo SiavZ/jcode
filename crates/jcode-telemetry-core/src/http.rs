@@ -14,7 +14,7 @@
 // crates/jcode-telemetry-core/src/http.rs
 // ├── crates/jcode-telemetry-core/src/delivery.rs
 // ├── crates/jcode-telemetry-core/src/lib.rs
-// ├── crates/jcode-telemetry-core/src/tests.rs
+// ├── crates/jcode-telemetry-core/src/tests/usage_reports.rs
 // ├── crates/jcode-telemetry-core/src/tests_additional_tests.rs
 // ├── crates/jcode-telemetry-core/src/usage_outbox.rs
 // ├── crates/jcode-telemetry-core/src/usage_outbox/tests.rs

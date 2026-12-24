@@ -59,6 +59,10 @@
 // ├── crates/jcode-tui/src/tui/session_picker/rows.rs
 // ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
 // ├── crates/jcode-tui/src/tui/session_picker_tests/highlights.rs
+// ├── crates/jcode-tui/src/tui/ui_file_diff.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_tests/router_inventory.rs
+// ├── crates/jcode-tui/src/tui/ui_header/persistent.rs
+// ├── crates/jcode-tui/src/tui/ui_header/provider_label.rs
 // ├── crates/jcode-tui/src/tui/ui_inline_interactive/account_entries.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/background_progress.rs
 // ├── crates/jcode-tui/src/tui/ui_messages/background_task.rs
@@ -87,7 +91,16 @@
 // ├── crates/jcode-tui/src/tui/ui_overlays.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/interaction_links.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/palette_topology.rs
-// └── crates/jcode-tui/src/tui/ui_tests/todo_blocker_notes.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/todo_blocker_notes.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_changes.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages/agents.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages/lane_heading.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages/lane_row.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages/phase_pips.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages_tests/blockers.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages_tests/phases.rs
+// └── crates/jcode-tui/src/tui/ui_tools/usage_header.rs
 use ratatui::style::Color;
 use std::sync::OnceLock;
 

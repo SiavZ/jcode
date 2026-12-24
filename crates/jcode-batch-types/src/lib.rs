@@ -13,8 +13,10 @@
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
 // ├── crates/jcode-tui/src/tui/ui_input/batch_progress.rs
 // ├── crates/jcode-tui/src/tui/ui_input/batch_progress_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/prepare.rs
-// └── crates/jcode-tui/src/tui/ui_tests/prepare/frame_layout.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/prepare/frame_layout.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 #![deny(unsafe_code)]
 use jcode_message_types::ToolCall;
 use serde::{Deserialize, Serialize};

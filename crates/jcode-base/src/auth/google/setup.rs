@@ -16,7 +16,8 @@
 // crates/jcode-base/src/auth/google/setup.rs
 // ├── crates/jcode-base/src/auth/google.rs
 // ├── crates/jcode-base/src/auth/google/refresh.rs
-// └── crates/jcode-base/src/auth/google/setup/tests.rs
+// ├── crates/jcode-base/src/auth/google/setup/tests.rs
+// └── src/cli/login/google.rs
 //! Guided setup for the user's own Google Cloud OAuth app.
 //!
 //! jcode's Google integrations use a bring-your-own OAuth client. This module

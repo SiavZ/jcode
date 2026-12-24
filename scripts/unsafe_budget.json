@@ -50,7 +50,7 @@
     "src/cli/commands/menubar/macos.rs": 13,
     "src/cli/dispatch/server_lifecycle.rs": 1,
     "src/cli/macos_notification_broker.rs": 10,
-    "src/cli/ssh_transport.rs": 1,
+    "src/cli/ssh_transport/connection.rs": 1,
     "src/cli/startup.rs": 1,
     "src/main.rs": 6
   },

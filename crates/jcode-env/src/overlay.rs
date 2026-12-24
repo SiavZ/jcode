@@ -46,7 +46,10 @@
 // ├── crates/jcode-env/src/lib.rs
 // ├── crates/jcode-env/src/process.rs
 // ├── crates/jcode-env/src/tests.rs
-// └── crates/jcode-env/src/unicode.rs
+// ├── crates/jcode-env/src/unicode.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial.rs
+// └── crates/jcode-tui/src/tui/ui_tests/pinned_todo_regressions.rs
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::sync::{OnceLock, RwLock};

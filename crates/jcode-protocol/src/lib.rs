@@ -81,6 +81,7 @@
 //! ├── ./crates/jcode-protocol/src/{wire.rs} ./crates/jcode-protocol/src/protocol_tests/{history_events.rs, misc_events.rs}
 //! ├── ./crates/jcode-protocol/src/wire/{agent_requests.rs, session_requests.rs}
 //! ├── ./crates/jcode-protocol/src/wire/events/{control_events.rs, session_events.rs}
+//! ├── ./crates/jcode-serverless/src/gateway/cancellation/{live_progress.rs}
 //! ├── ./crates/jcode-tui/src/tui/app/auth/{auth_events.rs} ./crates/jcode-tui/src/tui/app/{auth_claude_cli_control.rs}
 //! ├── ./crates/jcode-tui/src/tui/app/{auth_claude_cli_tests.rs, commands_compact_tests.rs}
 //! ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options_tests.rs, provider_recovery_status_tests.rs}

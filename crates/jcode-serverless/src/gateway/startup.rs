@@ -23,8 +23,10 @@
 //! ├── crates/jcode-serverless/src/bin/jcode-serverless-gateway.rs
 //! ├── crates/jcode-serverless/src/gateway.rs
 //! ├── crates/jcode-serverless/src/gateway/tests.rs
+//! ├── crates/jcode-serverless/src/gateway/tests/admin.rs
 //! ├── crates/jcode-serverless/src/gateway/tests/tenants.rs
-//! └── crates/jcode-serverless/src/gateway/turns_tests.rs
+//! ├── crates/jcode-serverless/src/gateway/turns_tests.rs
+//! └── crates/jcode-serverless/src/gateway/turns_tests/recovery.rs
 use super::*;
 
 fn operator_setting(name: &str) -> Result<Option<String>> {

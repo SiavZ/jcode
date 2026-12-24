@@ -11,6 +11,7 @@
 // crates/jcode-provider-openai-runtime/src/openai_tests/responses_input.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_budget_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_tests/request_options.rs
 

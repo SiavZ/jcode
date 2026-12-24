@@ -36,8 +36,13 @@
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
 // ├── crates/jcode-tui/src/tui/tests.rs
 // ├── crates/jcode-tui/src/tui/ui_debug_capture.rs
+// ├── crates/jcode-tui/src/tui/ui_header/persistent.rs
 // ├── crates/jcode-tui/src/tui/ui_input/notification_spans.rs
-// └── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker/deep_idle_redraw.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker/notification_row.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 use super::*;
 
 #[derive(Clone)]

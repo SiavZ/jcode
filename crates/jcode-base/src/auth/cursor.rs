@@ -37,7 +37,8 @@
 // ├── crates/jcode-provider-cursor-runtime/src/lib.rs
 // ├── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
 // ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
-// └── crates/jcode-tui/src/tui/app/auth/logout.rs
+// ├── crates/jcode-tui/src/tui/app/auth/logout.rs
+// └── src/cli/provider_init/oauth_consent.rs
 use anyhow::{Context, Result};
 
 use rusqlite::OptionalExtension;

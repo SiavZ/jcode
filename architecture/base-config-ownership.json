@@ -979,33 +979,6 @@
         {"target": "crates/jcode-core/src/env.rs", "kind": "static", "usage": "runtime", "evidence": "pub use jcode_core::env::*"}
       ]
     },
-    "crates/jcode-base/src/external_auth.rs": {
-      "owner": "phase00-crate-jcode-base",
-      "kind": "first-party",
-      "role": "external source discovery and review",
-      "build_identity": "jcode-base",
-      "reusable": true,
-      "purpose": "Describe external sign-ins, collect review choices and summarize import results for CLI and UI callers.",
-      "invariants": "Keep detection separate from approval and validate one-based selections before import.",
-      "public_api": ["can_prompt_for_external_auth", "external_auth_blocked_message", "prompt_to_trust_external_auth", "ExternalAuthReviewCandidate", "ExternalAuthReviewCandidate::provider_summary", "ExternalAuthReviewCandidate::source_name", "ExternalAuthReviewCandidate::provider_ids", "ExternalAuthReviewCandidate::path", "ExternalAuthReviewCandidate::fixture", "ExternalAuthReviewCandidate::telemetry_auth_labels", "ExternalAuthAutoImportOutcome", "ExternalAuthAutoImportOutcome::preferred_activation_provider", "ExternalAuthAutoImportOutcome::render_markdown", "detected_external_auth_review_candidates", "parse_external_auth_review_selection", "format_external_auth_review_candidates_markdown", "pub use import::{ maybe_run_external_auth_auto_import_flow, pending_external_auth_review_candidates, provider_connected_in_jcode, run_external_auth_auto_import_candidates, run_external_auth_import_candidates_preserving_existing, }"],
-      "tests": ["crates/jcode-base/src/external_auth/render_markdown_tests.rs", "crates/jcode-base/src/external_auth/rerun_safety_tests.rs"],
-      "registrations": ["lib.rs pub mod external_auth"],
-      "outbound": [
-        {"target": "crates/jcode-base/src/auth/claude.rs", "kind": "static", "usage": "runtime", "evidence": "preferred_external_auth_source and native_credentials_present"},
-        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "runtime", "evidence": "legacy_auth_file_path"},
-        {"target": "crates/jcode-base/src/auth/copilot.rs", "kind": "static", "usage": "runtime", "evidence": "preferred_external_auth_source"},
-        {"target": "crates/jcode-base/src/auth/cursor.rs", "kind": "static", "usage": "runtime", "evidence": "preferred_external_auth_source"},
-        {"target": "crates/jcode-base/src/auth/external.rs", "kind": "static", "usage": "runtime", "evidence": "detected_sources and source_provider_labels"},
-        {"target": "crates/jcode-base/src/auth/gemini.rs", "kind": "static", "usage": "runtime", "evidence": "gemini_cli_oauth_path"},
-        {"target": "crates/jcode-base/src/external_auth/import.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod import", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/external_auth/render_markdown_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod render_markdown_tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/external_auth/rerun_safety_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod rerun_safety_tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/external_auth/validation.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod validation", "relation": "module-declaration"},
-        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result, anyhow::anyhow!, anyhow::bail!"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::io, std::path"}
-      ]
-    },
     "crates/jcode-base/src/external_auth/import.rs": {
       "owner": "phase00-crate-jcode-base",
       "kind": "first-party",

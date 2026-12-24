@@ -5,5 +5,6 @@
 // └── crates/jcode-core/src/console.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/console.rs
-// └── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── src/cli/terminal/session_crash.rs
 pub use jcode_core::console::stderr_supports_ansi;

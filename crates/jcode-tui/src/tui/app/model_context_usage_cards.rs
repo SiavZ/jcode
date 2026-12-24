@@ -18,6 +18,7 @@
 // ├── crates/jcode-tui/src/tui/app/misc_ui/throughput.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/receipt_history.rs
 // ├── crates/jcode-tui/src/tui/app/usage_reset.rs
 // └── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 use super::*;

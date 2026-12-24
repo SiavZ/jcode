@@ -41,6 +41,7 @@
 // ├── crates/jcode-base/src/session_tests/cases_additional_tests.rs
 // ├── crates/jcode-base/src/session_tests/shared_compaction.rs
 // ├── crates/jcode-base/src/session_tests/tool_image_decay.rs
+// ├── crates/jcode-tui/src/tui/app/tests/serverless_local_resume/rejections.rs
 // ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/candidates.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/native.rs

@@ -21,6 +21,7 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_budget_payloads.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_notification.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_review.rs
 

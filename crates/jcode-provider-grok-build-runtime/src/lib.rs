@@ -14,7 +14,8 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-grok-build-runtime/src/lib.rs
 // ├── crates/jcode-provider-grok-build-runtime/src/tests.rs
-// └── crates/jcode-provider-grok-build-runtime/src/tests/chat_proxy.rs
+// ├── crates/jcode-provider-grok-build-runtime/src/tests/chat_proxy.rs
+// └── src/cli/startup/provider_runtimes.rs
 //! Grok Build (Grok CLI subscription) provider over direct HTTPS.
 //!
 //! Requests go straight to the Grok CLI chat proxy

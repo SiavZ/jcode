@@ -6,95 +6,55 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-message-types/src/blocks.rs
-// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
-// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
-// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
-// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
-// ├── crates/jcode-app-core/src/tool/session_search/searchable_text.rs
-// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_fixtures.rs
-// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_legacy.rs
-// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_tests.rs
-// ├── crates/jcode-message-types/src/content_capacity.rs
-// ├── crates/jcode-message-types/src/conversation.rs
-// ├── crates/jcode-message-types/src/lib.rs
-// ├── crates/jcode-message-types/src/lib_tests.rs
-// ├── crates/jcode-message-types/src/message_hash_tests.rs
-// ├── crates/jcode-message-types/src/message_metadata.rs
-// ├── crates/jcode-message-types/src/message_metadata_tests.rs
-// ├── crates/jcode-message-types/src/provider_native/items.rs
-// ├── crates/jcode-message-types/src/provider_native/tests.rs
-// ├── crates/jcode-message-types/src/shared_content.rs
-// ├── crates/jcode-message-types/src/shared_content_bench_tests.rs
-// ├── crates/jcode-message-types/src/tool_use_block_tests.rs
-// ├── crates/jcode-tui/src/tui/app/conversation_state/features.rs
-// ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
-// ├── crates/jcode-tui/src/tui/app/conversation_state/tests.rs
-// ├── crates/jcode-tui/src/tui/app/keyed_tool_tests.rs
-// ├── crates/jcode-tui/src/tui/app/local.rs
-// ├── crates/jcode-tui/src/tui/app/local/background.rs
-// ├── crates/jcode-tui/src/tui/app/local/events.rs
-// ├── crates/jcode-tui/src/tui/app/remote.rs
-// ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
-// ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
-// ├── crates/jcode-tui/src/tui/app/remote/server_events/history_dedup_tests.rs
-// ├── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
-// ├── crates/jcode-tui/src/tui/app/replay_export_tests.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui_reminder_tests.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui_storage.rs
-// ├── crates/jcode-tui/src/tui/app/subscribe_nudge.rs
-// ├── crates/jcode-tui/src/tui/app/subscribe_nudge/tests.rs
-// ├── crates/jcode-tui/src/tui/app/swarm_hint.rs
-// ├── crates/jcode-tui/src/tui/app/tests/attachment_redirect.rs
-// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs
-// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/session_catchup.rs
-// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs
-// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance/image_dispatch.rs
-// ├── crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_integrity.rs
-// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
-// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs
-// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/edit_expansion.rs
-// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/image_draw.rs
-// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/panel_close.rs
-// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03/history_anchors.rs
-// ├── crates/jcode-tui/src/tui/app/tests/skills_and_mcp.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/composer_keys.rs
-// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_clear.rs
-// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_preview.rs
-// ├── crates/jcode-tui/src/tui/app/tests/todo_card/pinned_layout.rs
-// ├── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
-// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_session.rs
-// ├── crates/jcode-tui/src/tui/app/tui_state.rs
-// ├── crates/jcode-tui/src/tui/app/tui_state_context.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// ├── crates/jcode-tui/src/tui/app/turn/response.rs
-// ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
-// ├── crates/jcode-tui/src/tui/app/turn_memory.rs
-// ├── crates/jcode-tui/src/tui/app/turn_prepared_turn.rs
-// ├── crates/jcode-tui/src/tui/app/turn_streaming_tools.rs
-// ├── crates/jcode-tui/src/tui/app/turn_system_reminder.rs
-// ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
-// ├── crates/jcode-tui/src/tui/session_picker/loading/tests/benchmarks.rs
-// ├── crates/jcode-tui/src/tui/session_picker/loading/tests/native.rs
-// ├── crates/jcode-tui/src/tui/session_picker/loading/tests/search.rs
-// ├── crates/jcode-tui/src/tui/session_picker/loading_scope_tests.rs
-// ├── crates/jcode-tui/src/tui/session_picker/loading_tests.rs
-// ├── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
-// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/selection.rs
-// ├── crates/jcode-tui/src/tui/ui_inline_image_tests/anchors.rs
-// ├── crates/jcode-tui/src/tui/ui_input/batch_progress_tests.rs
-// ├── crates/jcode-tui/src/tui/ui_messages/inline_diff.rs
-// ├── crates/jcode-tui/src/tui/ui_messages/tool_batch_children.rs
-// ├── crates/jcode-tui/src/tui/ui_messages/tool_inline_diff.rs
-// ├── crates/jcode-tui/src/tui/ui_messages/tool_memory_cards.rs
-// ├── crates/jcode-tui/src/tui/ui_messages_tool_rendering.rs
-// ├── crates/jcode-tui/src/tui/ui_tests/codemode_preview.rs
-// ├── crates/jcode-tui/src/tui/ui_tests/expanded_diff.rs
-// ├── crates/jcode-tui/src/tui/ui_tests/prepare/reasoning_history.rs
-// ├── crates/jcode-tui/src/tui/ui_tests/prepare_additional_tests.rs
-// └── crates/jcode-tui/src/tui/ui_tests/tool_activity_tests.rs
+// ├── ./crates/jcode-app-core/src/server/{comm_session_agent_def_tests.rs, comm_spawn_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_sync_summary_tests.rs, swarm_agent_defs.rs}
+// ├── ./crates/jcode-app-core/src/tool/session_search/{searchable_text.rs, searchable_text_fixtures.rs}
+// ├── ./crates/jcode-app-core/src/tool/session_search/{searchable_text_legacy.rs, searchable_text_tests.rs}
+// ├── ./crates/jcode-message-types/src/{content_capacity.rs, conversation.rs, lib.rs, lib_tests.rs, message_hash_tests.rs}
+// ├── ./crates/jcode-message-types/src/{message_metadata.rs, message_metadata_tests.rs, shared_content.rs}
+// ├── ./crates/jcode-message-types/src/{shared_content_bench_tests.rs, tool_use_block_tests.rs}
+// ├── ./crates/jcode-message-types/src/provider_native/{items.rs, tests.rs}
+// ├── ./crates/jcode-message-types/src/shared_content/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/conversation_state/{features.rs, recovery.rs, tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{keyed_tool_tests.rs, local.rs, remote.rs, replay_export_tests.rs, state_ui_messages.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{state_ui_reminder_tests.rs, state_ui_runtime.rs, state_ui_storage.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{subscribe_nudge.rs, swarm_hint.rs, tui_lifecycle_runtime_session.rs, tui_state.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_state_context.rs, turn_memory.rs, turn_prepared_turn.rs, turn_recovery_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{turn_streaming_tools.rs, turn_system_reminder.rs}
+// ├── ./crates/jcode-tui/src/tui/app/local/{background.rs, events.rs} ./crates/jcode-tui/src/tui/app/remote/{dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{server_event_handlers.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{history_dedup_tests.rs, stream.rs}
+// ├── ./crates/jcode-tui/src/tui/app/subscribe_nudge/{tests.rs} ./crates/jcode-tui/src/tui/app/tests/{attachment_redirect.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{input_image_provenance.rs, serverless_local_resume.rs, skills_and_mcp.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/{panel_commands.rs, session_catchup.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/input_image_provenance/{image_dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/reasoning_region/{reasoning_integrity.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_02/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/{edit_expansion.rs, image_draw.rs, panel_close.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_03/{history_anchors.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/serverless_local_resume/{rejections.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_01/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/{composer_keys.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_clear.rs, plan_preview.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{pinned_layout.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/voice_input/{voice_history.rs} ./crates/jcode-tui/src/tui/app/turn/{execute.rs}
+// ├── ./crates/jcode-tui/src/tui/app/turn/{response.rs, tool_events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/turn_recovery_tests/{tool_receipts.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/loading/{mobile_inventory_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/loading/tests/{benchmarks.rs, native.rs, search.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/{loading_scope_tests.rs, loading_tests.rs, loading_tests_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/transcript_search/tests/{selection.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_inline_image_tests/{anchors.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_input/{batch_progress_tests.rs} ./crates/jcode-tui/src/tui/ui_messages/{inline_diff.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{tool_batch_children.rs, tool_inline_diff.rs, tool_memory_cards.rs}
+// ├── ./crates/jcode-tui/src/tui/{ui_messages_tool_rendering.rs} ./crates/jcode-tui/src/tui/ui_tests/basic/{body_cache.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{codemode_preview.rs, expanded_diff.rs, mod.rs, prepare_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{test_state.rs, tool_activity_tests.rs, tools.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/pinned_todo_regressions/{hidden_todo_updates.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{reasoning_history.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/tools/{batch_messages.rs, batch_subcalls.rs, summary_actions.rs}
+// └── ./crates/jcode-tui/src/tui/ui_tests/tools/{summary_truncation.rs}
 use crate::cache::CacheControl;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

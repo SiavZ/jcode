@@ -41,7 +41,8 @@
 // ├── ./crates/jcode-provider-copilot-runtime/src/{transport.rs} ./crates/jcode-provider-cursor-runtime/src/{catalog.rs}
 // ├── ./crates/jcode-provider-doctor/src/live_provider_probes/{antigravity.rs, claude.rs, compatible.rs, native.rs, tools.rs}
 // ├── ./crates/jcode-provider-gemini-runtime/src/{http.rs, lib_provider_impl.rs}
-// ├── ./crates/jcode-provider-openrouter-runtime/src/{catalog_fetch.rs, endpoints.rs, openrouter_sse_stream.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{catalog_fetch.rs, endpoints.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/{attempt.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{commands_overnight.rs, commands_remote.rs, input.rs, input_helpers_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{input_submission_limits.rs, local.rs, model_context_compaction_retry.rs, observe.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{response_output.rs} ./crates/jcode-tui/src/tui/app/inline_interactive/{resume.rs}
@@ -49,7 +50,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/{input_dispatch.rs} ./crates/jcode-tui/src/tui/app/remote/key_handling/{rewind.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{observe_tools.rs}
 // ├── ./crates/jcode-tui/src/tui/dialog/{text.rs} ./crates/jcode-tui/src/tui/{ui_messages.rs}
-// └── ./crates/jcode-tui/src/tui/ui_messages/{swarm_notification.rs, tool_render_tests.rs} ./src/cli/commands/{run_agent.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{swarm_notification.rs, tool_render_tests.rs} ./src/cli/auth_test/{tool_smoke.rs}
+// └── ./src/cli/commands/{run_agent.rs}
 pub use jcode_core::util::*;
 pub use jcode_provider_core::http_error_body;
 

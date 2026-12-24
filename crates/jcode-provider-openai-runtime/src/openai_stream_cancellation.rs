@@ -12,6 +12,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http/events.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
 
 //! Consumer cancellation at transport boundaries, outside credential rotation.

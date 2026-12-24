@@ -8,7 +8,10 @@
 // ├── crates/jcode-tui/src/tui/app/session_fields.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
-// └── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/pinned_todo_regressions.rs
+// └── crates/jcode-tui/src/tui/ui_tests/test_state.rs
 // Purpose: Track the synchronous-wait to think/edit time ratio and surface a warning row.
 use std::time::{Duration, Instant};
 
