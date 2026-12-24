@@ -1,4 +1,4 @@
-// Purpose: Replay batched, fragmented and truncated chat streams and check model, usage and terminal events.
+// Purpose: Replay batched, fragmented and truncated chat streams and check model, text and terminal events.
 // Invariants: Preserve UTF-8 and split arguments, suppress repeated model IDs and distinguish a valid finish from incomplete EOF.
 // Outbound module/file tree:
 // crates/jcode-provider-openrouter/src/stream_tests.rs
@@ -7,6 +7,7 @@
 // ├── crates/jcode-provider-openrouter/src/stream.rs
 // ├── crates/jcode-provider-openrouter/src/stream_tests/reasoning.rs
 // ├── crates/jcode-provider-openrouter/src/stream_tests/tool_calls.rs
+// ├── crates/jcode-provider-openrouter/src/stream_tests/usage.rs
 // ├── external: bytes [test]
 // ├── external: futures [test]
 // ├── external: reqwest [test]
@@ -15,7 +16,8 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-openrouter/src/stream_tests.rs
 // ├── crates/jcode-provider-openrouter/src/stream.rs
-// └── crates/jcode-provider-openrouter/src/stream_tests/tool_calls.rs
+// ├── crates/jcode-provider-openrouter/src/stream_tests/tool_calls.rs
+// └── crates/jcode-provider-openrouter/src/stream_tests/usage.rs
 use super::*;
 use futures::StreamExt;
 
@@ -93,26 +95,6 @@ fn resolved_model_reports_actual_alias_target_once_per_attempt() {
 }
 
 #[test]
-fn chat_completions_usage_keeps_inclusive_prompt_tokens_and_cached_subset() {
-    // Consumers subtract the subset (see uncached_input_tokens_from_usage).
-    let mut stream = test_stream();
-    stream.buffer = "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":5,\"total_tokens\":105,\"prompt_tokens_details\":{\"cached_tokens\":80}}}\n\n".to_string();
-    let mut events = Vec::new();
-    while let Some(event) = stream.parse_next_event() {
-        events.push(event);
-    }
-    assert!(events.iter().any(|event| matches!(
-        event,
-        StreamEvent::TokenUsage {
-            input_tokens: Some(100),
-            output_tokens: Some(5),
-            cache_read_input_tokens: Some(80),
-            cache_creation_input_tokens: None,
-        }
-    )));
-}
-
-#[test]
 fn resolved_model_does_not_infer_missing_or_invalid_metadata() {
     let mut stream = test_stream();
     stream.buffer = concat!(
@@ -143,46 +125,6 @@ fn resolved_model_reports_changed_actual_model() {
         matches!(stream.parse_next_event(), Some(StreamEvent::ResolvedModel { model }) if model == "actual-b")
     );
     assert!(stream.parse_next_event().is_none());
-}
-
-#[test]
-fn nested_cache_writes_are_a_single_subset_of_prompt_tokens() {
-    for extra in ["", ",\"cache_creation_input_tokens\":7"] {
-        let mut stream = test_stream();
-        stream.buffer = format!(
-            r#"data: {{"usage":{{"prompt_tokens":100,"completion_tokens":10,"prompt_tokens_details":{{"cached_tokens":30,"cache_write_tokens":7}}{extra}}}}}
-
-"#
-        );
-        assert!(matches!(
-            stream.parse_next_event(),
-            Some(StreamEvent::TokenUsage {
-                input_tokens: Some(100),
-                output_tokens: Some(10),
-                cache_read_input_tokens: Some(30),
-                cache_creation_input_tokens: Some(7),
-            })
-        ));
-    }
-}
-
-#[test]
-fn cache_creation_only_usage_is_not_dropped() {
-    for tokens in [0, 3000] {
-        let mut stream = test_stream();
-        stream.buffer =
-            format!("data: {{\"usage\":{{\"cache_creation_input_tokens\":{tokens}}}}}\n\n");
-        assert!(matches!(
-            stream.parse_next_event(),
-            Some(StreamEvent::TokenUsage {
-                input_tokens: None,
-                output_tokens: None,
-                cache_read_input_tokens: None,
-                cache_creation_input_tokens: Some(actual),
-            }) if actual == tokens
-        ));
-        assert!(stream.parse_next_event().is_none());
-    }
 }
 
 #[test]
@@ -474,6 +416,8 @@ fn parse_next_event_ignores_malformed_json_chunks() {
 mod reasoning;
 #[path = "stream_tests/tool_calls.rs"]
 mod tool_calls;
+#[path = "stream_tests/usage.rs"]
+mod usage;
 
 #[test]
 fn parse_next_event_propagates_finish_reason_to_message_end() {

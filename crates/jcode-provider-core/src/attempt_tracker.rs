@@ -17,7 +17,9 @@
 // ├── crates/jcode-provider-core/src/retry_after.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
-// └── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_persistent_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// └── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/attempt.rs
 //! Per-attempt stream output tracking for provider retry loops.
 //!
 //! Retry loops re-invoke a provider's `stream_response` with the same event

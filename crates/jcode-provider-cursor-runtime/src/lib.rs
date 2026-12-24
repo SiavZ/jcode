@@ -1,17 +1,17 @@
-// Purpose: Expose Cursor completion streams, model switching, service tiers and persistent discovery through Provider.
+// Purpose: Expose Cursor completion streams, model switching, service tiers and model discovery through Provider.
 // Invariants: Retain cached models on failed discovery and never infer the served model from the requested ID.
 // Outbound module/file tree:
 // crates/jcode-provider-cursor-runtime/src/lib.rs
 // ├── crates/jcode-base/src/auth/cursor.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/provider/cursor.rs
-// ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-env/src/lib.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-core/src/fingerprint.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-cursor-runtime/src/agent_transport.rs
 // ├── crates/jcode-provider-cursor-runtime/src/catalog.rs
+// ├── crates/jcode-provider-cursor-runtime/src/catalog_cache.rs
 // ├── crates/jcode-provider-cursor-runtime/src/command.rs
 // ├── crates/jcode-provider-cursor-runtime/src/cursor_tests.rs
 // ├── crates/jcode-provider-cursor-runtime/src/multiplexer.rs
@@ -19,17 +19,18 @@
 // ├── crates/jcode-provider-cursor-runtime/src/wire.rs
 // ├── external: anyhow [runtime]
 // ├── external: async-trait [runtime]
-// ├── external: chrono [runtime]
 // ├── external: reqwest [runtime]
-// ├── external: serde [runtime]
-// ├── external: serde_json [test]
 // ├── external: tokio [runtime]
 // ├── external: tokio-stream [runtime]
 // └── external: uuid [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-cursor-runtime/src/lib.rs
+// ├── crates/jcode-provider-cursor-runtime/src/agent_transport/turn_tests.rs
+// ├── crates/jcode-provider-cursor-runtime/src/catalog_cache.rs
 // ├── crates/jcode-provider-cursor-runtime/src/cursor_tests.rs
-// └── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
+// ├── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
+// ├── src/cli/provider_init/login_bootstrap.rs
+// └── src/cli/startup/provider_runtimes.rs
 //! Cursor provider runtime (direct ChatService HTTP/2 streaming), moved out
 //! of `jcode-base` so provider edits compile only this crate plus a binary
 //! relink instead of rebuilding the base -> app-core -> tui spine. The
@@ -50,13 +51,10 @@
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
-use chrono::Utc;
 use jcode_base::auth::cursor as cursor_auth;
 use jcode_base::provider::cursor::{AVAILABLE_MODELS, DEFAULT_MODEL};
 use jcode_message_types::{Message, ToolDefinition};
 use jcode_provider_core::{EventStream, NativeToolResult, NativeToolResultSender, Provider};
-use serde::Deserialize;
-use serde::Serialize;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -65,10 +63,13 @@ mod agent_transport;
 pub mod wire;
 
 mod catalog;
+mod catalog_cache;
 mod command;
 mod multiplexer;
 mod prompt;
 use catalog::*;
+#[cfg(test)]
+use catalog_cache::PersistedCatalog;
 use command::run_native_text_command;
 pub use multiplexer::{StreamGuard, ToolResultMultiplexer};
 use prompt::{build_cli_prompt, canonical_input_payload};
@@ -91,19 +92,6 @@ async fn forward_turn(
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-struct PersistedCatalog {
-    models: Vec<String>,
-    fetched_at_rfc3339: String,
-}
-
-/// Write-only view that keeps the caller's model strings in place.
-#[derive(Serialize)]
-struct PersistedCatalogRef<'a> {
-    models: &'a [String],
-    fetched_at_rfc3339: String,
-}
-
 pub struct CursorCliProvider {
     client: reqwest::Client,
     model: Arc<RwLock<String>>,
@@ -118,45 +106,6 @@ pub struct CursorCliProvider {
 }
 
 impl CursorCliProvider {
-    fn persisted_catalog_path() -> Result<std::path::PathBuf> {
-        Ok(jcode_base::storage::app_config_dir()?.join("cursor_models_cache.json"))
-    }
-
-    fn load_persisted_catalog() -> Option<PersistedCatalog> {
-        let path = Self::persisted_catalog_path().ok()?;
-        jcode_base::storage::read_json(&path)
-            .ok()
-            .filter(|catalog: &PersistedCatalog| !catalog.models.is_empty())
-    }
-
-    fn persist_catalog(models: &[String]) {
-        if models.is_empty() {
-            return;
-        }
-        let Ok(path) = Self::persisted_catalog_path() else {
-            return;
-        };
-        let payload = PersistedCatalogRef {
-            models,
-            fetched_at_rfc3339: Utc::now().to_rfc3339(),
-        };
-        if let Err(error) = jcode_base::storage::write_json(&path, &payload) {
-            jcode_base::logging::warn(&format!(
-                "Failed to persist Cursor model catalog {}: {}",
-                path.display(),
-                error
-            ));
-        }
-    }
-
-    fn seed_cached_catalog(&self) {
-        if let Some(catalog) = Self::load_persisted_catalog()
-            && let Ok(mut models) = self.fetched_models.write()
-        {
-            *models = catalog.models;
-        }
-    }
-
     fn ensure_forwarder_loop(&self) {
         if !self
             .loop_started
@@ -456,50 +405,6 @@ impl Provider for CursorCliProvider {
 
     fn available_service_tiers(&self) -> Vec<&'static str> {
         vec!["priority", "off"]
-    }
-}
-
-#[cfg(test)]
-mod catalog_persistence_tests {
-    use super::*;
-
-    #[test]
-    fn borrowed_catalog_matches_owned_json_without_copying_models() {
-        for models in [
-            Vec::<String>::new(),
-            vec![
-                "future-cursor-model-2099".to_string(),
-                "模型-🦀".to_string(),
-                "escaped-\"model\"\\path\n\t".to_string(),
-            ],
-        ] {
-            let timestamp = "2026-11-16T06:29:12.910+00:00";
-            let legacy = PersistedCatalog {
-                models: models.clone(),
-                fetched_at_rfc3339: timestamp.to_string(),
-            };
-            let borrowed = PersistedCatalogRef {
-                models: &models,
-                fetched_at_rfc3339: timestamp.to_string(),
-            };
-            assert_eq!(borrowed.models.as_ptr(), models.as_ptr());
-            for (view, source) in borrowed.models.iter().zip(&models) {
-                assert!(std::ptr::eq(view, source));
-                assert_eq!(view.as_ptr(), source.as_ptr());
-            }
-            assert_eq!(
-                serde_json::to_vec(&borrowed).unwrap(),
-                serde_json::to_vec(&legacy).unwrap()
-            );
-            assert_eq!(
-                serde_json::to_vec_pretty(&borrowed).unwrap(),
-                serde_json::to_vec_pretty(&legacy).unwrap()
-            );
-            let round_trip: PersistedCatalog =
-                serde_json::from_slice(&serde_json::to_vec(&borrowed).unwrap()).unwrap();
-            assert_eq!(round_trip.models, models);
-            assert_eq!(round_trip.fetched_at_rfc3339, timestamp);
-        }
     }
 }
 
