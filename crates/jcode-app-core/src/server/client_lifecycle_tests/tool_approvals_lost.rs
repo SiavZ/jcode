@@ -1,6 +1,47 @@
 //! Purpose: Follow the later gated calls of a turn whose client left while an approval was open.
-//! Invariants: They are refused until a client routes the session again or a new turn starts, and a new route voids an older full access check.
+//! Invariants: They are refused until a client routes the session again or a user's prompt starts a turn, and a new route voids an older full access check.
 use super::*;
+
+type Side = (
+    BufReader<crate::transport::ReadHalf>,
+    crate::transport::WriteHalf,
+    tokio::task::JoinHandle<Result<()>>,
+);
+
+async fn session_id(turn: &Turn) -> String {
+    let sessions = turn._fixture.sessions.read().await;
+    sessions.keys().next().cloned().unwrap()
+}
+
+/// A TUI attached to the same session.
+async fn tui(turn: &Turn) -> Side {
+    let session = session_id(turn).await;
+    let (task, stream) = turn._fixture.connect();
+    let (reader, mut writer) = stream.into_split();
+    let mut reader = BufReader::new(reader);
+    send(
+        &mut writer,
+        json!({"type":"subscribe","id":1,"working_dir":turn._home._home.path(),
+            "supports_turn_identity":true,"target_session_id":session}),
+    )
+    .await;
+    until(&mut reader, |e| matches!(e, ServerEvent::Done { id: 1 })).await;
+    (reader, writer, task)
+}
+
+/// Wait until the turn whose last model call is number `calls` is over.
+async fn model_calls(turn: &Turn, calls: usize) {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while turn.calls.load(Ordering::SeqCst) < calls {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let agent = turn._fixture.sessions.read().await.values().next().cloned();
+        let released = agent.unwrap().lock().await.turn_release_signal();
+        released.wait().await;
+    })
+    .await
+    .expect("the session makes its model calls and its turn ends");
+}
 
 /// Drop the turn's connection with its approval open; how often the tool ran
 /// by the time the turn made its last model call.
@@ -32,17 +73,7 @@ async fn b9r4_b2_a_retry_after_the_bridge_left_while_a_tui_watches_does_not_run_
     let _lock = crate::storage::lock_test_env();
     let mut turn = Turn::with_calls(2, 1, true, false, false).await;
     turn.asked().await;
-    let session = turn._fixture.sessions.read().await.keys().next().cloned();
-    let (task, stream) = turn._fixture.connect();
-    let (reader, mut writer) = stream.into_split();
-    let mut reader = BufReader::new(reader);
-    send(
-        &mut writer,
-        json!({"type":"subscribe","id":1,"working_dir":turn._home._home.path(),
-            "supports_turn_identity":true,"target_session_id":session}),
-    )
-    .await;
-    until(&mut reader, |e| matches!(e, ServerEvent::Done { id: 1 })).await;
+    let (_reader, _writer, task) = tui(&turn).await;
     assert_eq!(runs_after_the_client_left(turn, 2).await, 0);
     task.abort();
 }
@@ -72,15 +103,34 @@ async fn b9r4_b1_a_retry_after_an_unroute() {
     send(&mut turn.writer, route(false)).await;
     turn.end().await;
     assert_eq!(turn.runs(), 0);
-    // The refusal ends with its turn: this one has no client routed.
+    // No turn the daemon or a client starts by itself lifts the refusal.
+    let session = session_id(&turn).await;
+    let poke = crate::todo::build_auto_poke_message(1);
+    let automatic = [
+        json!({"type":"notify_session","id":5,"session_id":session,"message":"wake"}),
+        json!({"type":"message","id":6,"content":"","system_reminder":"continue"}),
+        json!({"type":"message","id":7,"content":poke}),
+    ];
+    for (n, request) in automatic.into_iter().enumerate() {
+        send(&mut turn.writer, request.clone()).await;
+        let done = 5 + n as u64;
+        until(
+            &mut turn.reader,
+            |e| matches!(turn_payload(e.clone()), ServerEvent::Done { id } if id == done),
+        )
+        .await;
+        model_calls(&turn, 3 * (n + 2)).await;
+        assert_eq!(turn.runs(), 0, "{request}");
+    }
+    // A user's prompt does; no client is routed, so nobody is asked.
     send(
         &mut turn.writer,
-        json!({"type":"message","id":5,"content":"again"}),
+        json!({"type":"message","id":8,"content":"again"}),
     )
     .await;
     let event = until(&mut turn.reader, |e| {
         matches!(e, ServerEvent::ToolApproval { .. })
-            || matches!(turn_payload(e.clone()), ServerEvent::Done { id: 5 })
+            || matches!(turn_payload(e.clone()), ServerEvent::Done { id: 8 })
     })
     .await;
     assert!(
@@ -88,6 +138,114 @@ async fn b9r4_b1_a_retry_after_an_unroute() {
         "{event:?}"
     );
     assert_eq!(turn.runs(), 2);
+    turn.task.abort();
+}
+
+/// A card open for more than 3 s: the call moves to the background and the turn
+/// ends. The refusal of that call then wakes the session. How often it ran.
+async fn runs_in_its_own_wake(unroute: bool) -> usize {
+    let mut bus = crate::bus::Bus::global().subscribe();
+    let mut turn = Turn::start(true, false).await;
+    turn.asked().await;
+    turn.end().await;
+    let session = session_id(&turn).await;
+    let (_reader, _writer, task) = tui(&turn).await;
+    if unroute {
+        send(&mut turn.writer, route(false)).await;
+    } else {
+        // Ends the connection as a lost client does, but keeps `turn` whole.
+        tokio::io::AsyncWriteExt::shutdown(&mut turn.writer)
+            .await
+            .unwrap();
+    }
+    let completed = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if let Ok(crate::bus::BusEvent::BackgroundTaskCompleted(done)) = bus.recv().await
+                && done.session_id == session
+            {
+                return done;
+            }
+        }
+    })
+    .await
+    .expect("the refused call completes");
+    // What the daemon's bus monitor does with that completion.
+    let now = Instant::now();
+    let (event_tx, _attached) = mpsc::unbounded_channel();
+    let member = SwarmMember {
+        session_id: session.clone(),
+        event_tx,
+        event_txs: HashMap::new(),
+        working_dir: None,
+        swarm_id: None,
+        swarm_enabled: false,
+        status: "ready".into(),
+        detail: None,
+        task_label: None,
+        friendly_name: None,
+        report_back_to_session_id: None,
+        latest_completion_report: None,
+        role: "agent".into(),
+        joined_at: now,
+        last_status_change: now,
+        is_headless: false,
+        output_tail: None,
+        todo_progress: None,
+        todo_items: vec![],
+        runtime: Default::default(),
+    };
+    crate::server::background_tasks::dispatch_background_task_completion(
+        &completed,
+        &turn._fixture.sessions,
+        &Arc::default(),
+        &Arc::new(RwLock::new(HashMap::from([(session, member)]))),
+        &Arc::default(),
+        &Arc::default(),
+        &Arc::default(),
+        &tokio::sync::broadcast::channel(16).0,
+    )
+    .await;
+    model_calls(&turn, 4).await;
+    task.abort();
+    turn.task.abort();
+    turn.runs()
+}
+
+#[tokio::test]
+async fn b9r5_1_a_backgrounded_question_refused_by_the_loss_does_not_run_in_its_own_wake() {
+    let _lock = crate::storage::lock_test_env();
+    assert_eq!(runs_in_its_own_wake(false).await, 0);
+}
+
+#[tokio::test]
+async fn b9r5_1_a_backgrounded_question_refused_by_an_unroute_does_not_run_in_its_own_wake() {
+    let _lock = crate::storage::lock_test_env();
+    assert_eq!(runs_in_its_own_wake(true).await, 0);
+}
+
+#[tokio::test]
+async fn a_wake_after_a_loss_with_nothing_open_runs_unasked() {
+    let _lock = crate::storage::lock_test_env();
+    let mut turn = Turn::start(true, false).await;
+    let request_id = turn.asked().await;
+    turn.answer(&request_id, true).await;
+    turn.end().await;
+    assert_eq!(turn.runs(), 1);
+    let session = session_id(&turn).await;
+    let (_reader, mut writer, task) = tui(&turn).await;
+    tokio::io::AsyncWriteExt::shutdown(&mut turn.writer)
+        .await
+        .unwrap();
+    // The route goes with the connection.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    send(
+        &mut writer,
+        json!({"type":"notify_session","id":5,"session_id":session,"message":"wake"}),
+    )
+    .await;
+    model_calls(&turn, 4).await;
+    assert_eq!(turn.runs(), 2);
+    task.abort();
     turn.task.abort();
 }
 
