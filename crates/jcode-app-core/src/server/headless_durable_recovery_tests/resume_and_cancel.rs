@@ -268,18 +268,23 @@ async fn rejected_live_turn_launch_reports_false_so_callers_keep_the_message() -
     Ok(())
 }
 
-/// The retry of a limited turn was already sent when the daemon died.
-#[tokio::test(start_paused = true)]
-async fn startup_continues_a_sent_retry_instead_of_sending_it_again() -> Result<()> {
-    let _lock = crate::storage::lock_test_env();
-    let root = tempfile::tempdir()?;
-    let _env = IsolatedEnv::new(root.path());
+/// A limited turn whose retry was already sent when the daemon died.
+fn seed_sent_retry() -> Result<String> {
     let id = seed("running", true, true)?;
     let mut state = usage_limit_resume::pending_state(&id)?.unwrap();
     state.in_flight = true;
     let name: String = id.bytes().map(|byte| format!("{byte:02x}")).collect();
     let waits = crate::storage::jcode_dir()?.join("provider-waits");
     crate::storage::write_json(&waits.join(format!("{name}.json")), &state)?;
+    Ok(id)
+}
+
+#[tokio::test(start_paused = true)]
+async fn startup_continues_a_sent_retry_instead_of_sending_it_again() -> Result<()> {
+    let _lock = crate::storage::lock_test_env();
+    let root = tempfile::tempdir()?;
+    let _env = IsolatedEnv::new(root.path());
+    let id = seed_sent_retry()?;
     let provider = Arc::new(RecordingProvider::default());
     let server = Server::new(provider.clone());
     server.recover_headless_sessions_on_startup().await;
@@ -291,5 +296,44 @@ async fn startup_continues_a_sent_retry_instead_of_sending_it_again() -> Result<
     assert!(last.contains("interrupted"), "sent as it was: {last}");
     assert!(last.contains("preserved original reminder"), "{last}");
     assert!(usage_limit_resume::pending_state(&id)?.is_none());
+    Ok(())
+}
+
+/// The next daemon takes the cut retry over and dies before its turn starts.
+#[tokio::test(start_paused = true)]
+async fn a_second_stop_keeps_the_reminder_of_a_sent_retry() -> Result<()> {
+    let _lock = crate::storage::lock_test_env();
+    let root = tempfile::tempdir()?;
+    let _env = IsolatedEnv::new(root.path());
+    let id = seed_sent_retry()?;
+    let provider = Arc::new(RecordingProvider::default());
+    let first = provider.clone();
+    std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap()
+            .block_on(async move {
+                Server::new(first)
+                    .recover_headless_sessions_on_startup()
+                    .await
+            })
+    })
+    .join()
+    .expect("first daemon panicked");
+    assert_eq!(provider.calls(), 0, "the first daemon died before its turn");
+    assert!(usage_limit_resume::pending_state(&id)?.is_none());
+
+    let second = Server::new(provider.clone());
+    second.recover_headless_sessions_on_startup().await;
+    wait_status(&second, &id, "ready").await;
+    let third = Server::new(provider.clone());
+    third.recover_headless_sessions_on_startup().await;
+    settle().await;
+    assert_eq!(provider.calls(), 1, "continued once");
+    let sent = format!("{:?}", provider.0.lock().unwrap()[0].last().unwrap());
+    let kept = sent.matches("preserved original reminder").count();
+    assert_eq!(kept, 1, "{sent}");
     Ok(())
 }

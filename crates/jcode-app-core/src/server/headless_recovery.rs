@@ -292,10 +292,30 @@ pub(super) async fn recover(server: &Server) {
                 continue;
             };
             if let Some(retry) = retry_was_sent {
-                usage_limit_resume::cancel_pending_resume(&session_id);
-                if let Some(original) = retry.system_reminder {
+                if let Some(original) = retry.system_reminder
+                    && !reminder.contains(&original)
+                {
                     reminder = format!("{original}\n\n{reminder}");
                 }
+                // The wait file is the only copy of the original reminder. Record
+                // the continuation first: a stop before its turn saves it keeps it owed.
+                if let Err(error) = reload_recovery::persist_intent(
+                    &recovery_reload_id
+                        .clone()
+                        .unwrap_or_else(|| crate::id::new_id("retry")),
+                    &session_id,
+                    reload_recovery::ReloadRecoveryRole::Headless,
+                    crate::tool::selfdev::ReloadRecoveryDirective {
+                        continuation_message: reminder.clone(),
+                        ..stored_directive.unwrap_or_default()
+                    },
+                    "sent retry cut by a daemon stop",
+                ) {
+                    crate::logging::warn(&format!(
+                        "Could not record the cut retry of {session_id}: {error:#}"
+                    ));
+                }
+                usage_limit_resume::cancel_pending_resume(&session_id);
             }
             super::live_turn::spawn_tracked_live_turn_with_publication(
                 &session_id,
