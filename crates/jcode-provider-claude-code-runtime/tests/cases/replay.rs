@@ -255,6 +255,10 @@ async fn limited_adopted_follow_up_continues_after_an_account_switch() {
         let session = format!("session-fake-limited-adopted-{case}");
         let (wake, mut messages) = limited_follow_up(&provider, &session, prompt).await;
         switch_account(&provider);
+        if case == 1 {
+            // A server failover may also reset the provider session.
+            provider.reset_conversation_state().await.unwrap();
+        }
         assert!(!provider.is_stale_wake(&wake), "jcode runs its turn again");
         let shown = follow_up::continued_in_a_new_session(&fake, &provider, &messages).await;
         assert!(provider.is_stale_wake(&wake), "answered");

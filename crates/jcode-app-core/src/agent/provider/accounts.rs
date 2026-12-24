@@ -396,6 +396,17 @@ impl Agent {
         self.sync_bound_account_route();
     }
 
+    pub(crate) fn on_claude_code(&self) -> bool {
+        matches!(self.provider.name(), "Claude Code" | "claude-code")
+    }
+
+    /// Whether the provider's own process runs background work, which a switch
+    /// to another account would end.
+    pub(crate) async fn provider_work_runs(&self) -> bool {
+        let tasks = self.provider.native_tasks().await;
+        tasks.is_ok_and(|tasks| tasks.iter().any(|task| task.is_running()))
+    }
+
     /// At turn start, return to the preferred account once its usage limit
     /// has reset (the provider decides, locally). Never runs mid-turn.
     pub(in crate::agent) async fn return_account_home_at_turn_start(
@@ -403,7 +414,7 @@ impl Agent {
         event_tx: Option<&mpsc::UnboundedSender<ServerEvent>>,
     ) {
         let kind = crate::provider::AccountProviderKind::ClaudeCode;
-        let on_claude_code = matches!(self.provider.name(), "Claude Code" | "claude-code");
+        let on_claude_code = self.on_claude_code();
         // Leaving an account ends its CLI process. Stay while that process still
         // runs background work, or holds the reply this turn is about to collect.
         if on_claude_code
@@ -411,11 +422,7 @@ impl Agent {
             && (self
                 .last_message_text()
                 .is_some_and(jcode_message_types::is_provider_wake)
-                || self
-                    .provider
-                    .native_tasks()
-                    .await
-                    .is_ok_and(|tasks| tasks.iter().any(|task| task.is_running())))
+                || self.provider_work_runs().await)
         {
             return;
         }

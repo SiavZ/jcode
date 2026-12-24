@@ -1,5 +1,5 @@
 // Purpose: Retry an eligible failed turn on distinct pool-approved routes under the original lease.
-// Invariants: Bound retries and refuse replay after side effects, a partial persisted reply or a provider-specific wake.
+// Invariants: Bound retries and refuse replay after side effects, a partial persisted reply or a wake of another provider.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/turn_failover/retry.rs
 // ├── crates/jcode-agent-runtime/src/lib.rs
@@ -53,11 +53,14 @@ pub(in crate::server) async fn retry_turn_with_server_failover(
         {
             break;
         }
-        // A provider wake adopts a turn only that provider's child holds;
-        // another account or provider would get the notice as a prompt.
+        // A provider wake adopts a turn only that provider's child holds; another
+        // provider would get the notice as a prompt. Another Claude Code account
+        // is asked to go on with it instead (see `take_unfinished`), unless the
+        // switch would end background work of the account's own process.
         if agent
             .last_message_text()
             .is_some_and(jcode_message_types::is_provider_wake)
+            && (!agent.on_claude_code() || agent.provider_work_runs().await)
         {
             break;
         }

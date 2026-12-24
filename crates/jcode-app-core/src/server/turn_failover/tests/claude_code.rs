@@ -34,6 +34,21 @@ enum BeforeLimit {
     Tool,
     /// It streams part of a text answer.
     Text,
+    /// Nothing, on a turn that shows its own follow-up.
+    FollowUp,
+    /// The same, while its process still runs a background task.
+    BusyFollowUp,
+}
+
+fn running_task() -> jcode_provider_core::ProviderTask {
+    jcode_provider_core::ProviderTask {
+        task_id: "task".into(),
+        run_id: String::new(),
+        description: "long build".into(),
+        kind: "local_bash".into(),
+        status: "running".into(),
+        output: String::new(),
+    }
 }
 
 /// Claude Code with one CLI instance (account) per id. `spent` answers
@@ -136,6 +151,9 @@ impl Provider for ClaudeCodeInstances {
         *self.instance.lock().unwrap() = pin.label;
         vec![crate::provider::AccountProviderKind::ClaudeCode]
     }
+    fn is_stale_wake(&self, _: &str) -> bool {
+        false
+    }
     async fn native_tasks(&self) -> anyhow::Result<Vec<jcode_provider_core::ProviderTask>> {
         Ok(self.task.lock().unwrap().iter().cloned().collect())
     }
@@ -222,7 +240,15 @@ fn claude_code_spent_account_turn(
                 before_limit,
                 calls: Arc::new(StdMutex::new(Vec::new())),
                 home: Default::default(),
-                task: Default::default(),
+                task: Arc::new(StdMutex::new(
+                    (before_limit == BeforeLimit::BusyFollowUp).then(running_task),
+                )),
+            };
+            let content = match before_limit {
+                BeforeLimit::FollowUp | BeforeLimit::BusyFollowUp => {
+                    format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE)
+                }
+                _ => "hello".into(),
             };
             let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
             let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
@@ -237,7 +263,7 @@ fn claude_code_spent_account_turn(
             let (tx, mut rx) = mpsc::unbounded_channel();
             let result = process_message_with_server_failover(
                 Arc::clone(&agent),
-                "hello",
+                &content,
                 Vec::new(),
                 None,
                 tx,
@@ -290,6 +316,21 @@ fn auth_never_again_claude_code_usage_limit_fails_over_to_another_account() {
     assert_eq!(pin.as_deref(), Some("cc-ready-a"));
 }
 
+/// Claude Code's own follow-up goes on on the next account at once, except
+/// while the switch would end a background task of the spent account.
+#[test]
+fn a_limited_follow_up_goes_on_on_another_claude_code_account() {
+    for (ids, before_limit, asked) in [
+        (["cc-spent-f", "cc-ready-f"], BeforeLimit::FollowUp, 2),
+        (["cc-spent-g", "cc-ready-g"], BeforeLimit::BusyFollowUp, 1),
+    ] {
+        let (result, calls, ..) =
+            claude_code_spent_account_turn(ids, Default::default(), before_limit);
+        assert_eq!(calls, ids[..asked], "{result:?}");
+        assert_eq!(result.is_ok(), asked == 2);
+    }
+}
+
 /// The backup answers, but the session stays assigned to the account the user
 /// chose: a client that attaches later must not save the backup as the choice.
 #[test]
@@ -318,14 +359,7 @@ async fn a_reset_account_is_taken_back_only_when_the_backup_is_idle() {
         before_limit: BeforeLimit::Nothing,
         calls: Default::default(),
         home: Default::default(),
-        task: Arc::new(StdMutex::new(Some(jcode_provider_core::ProviderTask {
-            task_id: "task".into(),
-            run_id: String::new(),
-            description: "long build".into(),
-            kind: "local_bash".into(),
-            status: "running".into(),
-            output: String::new(),
-        }))),
+        task: Arc::new(StdMutex::new(Some(running_task()))),
     };
     let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
     let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
