@@ -417,11 +417,12 @@ impl ClaudeCodeProvider {
                 state.resume_id = Some(session_id);
             }
             if !outcome.child_usable
-                && let Some(dead) = state.child.take()
+                && let Some(dead) = &state.child
             {
-                state.resume_id = Some(dead.session_id().to_string());
                 // Output it still held dies with it; its wakes must say so.
-                self.retire_child(&dead).await;
+                // It stays: the next launch reads whose session it was, which
+                // another account cannot resume.
+                self.retire_child(dead).await;
             }
             match outcome.end {
                 TurnEnd::Finished

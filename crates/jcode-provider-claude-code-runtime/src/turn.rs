@@ -207,9 +207,6 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     None => break TurnEnd::Exited(child.stderr_tail()),
                 };
                 last_activity = Instant::now();
-                if self_started_line && line["type"] != "rate_limit_event" {
-                    follow_up_done = line["type"] == "result" && line["subtype"] == "success" && line["is_error"] != true;
-                }
                 // After a background task finishes, Claude Code runs its own
                 // follow-up turn; our message stays "queued" until that ends.
                 if line["type"] == "command_lifecycle" && line["command_uuid"] == turn_uuid.as_str() {
@@ -223,6 +220,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 // result that names our prompt is ours whatever its tag.
                 let foreign = (queued || !acknowledged || (self_started_line && !adopt_only))
                     && !names_turn(&line, &turn_uuid);
+                if self_started_line || foreign {
+                    follow_up_done = crate::self_turn::follow_up_done(&line).unwrap_or(follow_up_done);
+                }
                 if line["type"] == "result" && (foreign || !result_is_ours(child, &line, owner)) {
                     continue;
                 }

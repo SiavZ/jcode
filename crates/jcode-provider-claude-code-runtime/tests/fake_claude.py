@@ -63,15 +63,12 @@ session_id, resume, model, expose_mcp = start(sys.argv[1:], log_path, state_dir)
 
 send_lock = threading.Lock()
 
-
 def send(obj):
     with send_lock:
         sys.stdout.write(json.dumps(obj) + "\n")
         sys.stdout.flush()
 
-
 counter = [0]
-
 
 def control_request(request):
     counter[0] += 1
@@ -90,9 +87,7 @@ def read_line():
             f.write(json.dumps({"pid": os.getpid(), "message": message}) + "\n")
     return message
 
-
 interrupted = [False]
-
 
 def wait_response(rid):
     """Read stdin until the control_response for rid arrives."""
@@ -105,6 +100,10 @@ def wait_response(rid):
             if interrupted[0]:
                 return None
 
+
+def next_prompt():
+    while (msg := read_line()).get("type") != "user":
+        if msg.get("type") == "control_request": handle_host_control(msg)
 
 def handle_host_control(msg):
     req = msg["request"]
@@ -132,13 +131,11 @@ def handle_host_control(msg):
 
 mcp_tools, append_system_prompt, last_prompt = [], "", None
 
-
 def assistant_text(text, msg_id=None):
     send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
           "message": {"id": msg_id or f"msg_{uuid.uuid4().hex[:12]}", "role": "assistant", "model": model,
                       "content": [{"type": "text", "text": text}],
                       "usage": {"input_tokens": 5, "output_tokens": 7}}})
-
 
 def result(user_uuid, subtype="success", is_error=False, extra=None):
     body = {"type": "result", "subtype": subtype, "is_error": is_error, "num_turns": 1,
@@ -452,13 +449,16 @@ def turn(msg):
         # The CLI starts its own turn, which wakes the session, then ends it or dies.
         for i in range(sum(int(word) for word in words[1:2] if word.isdigit())):
             read("toolu_many%d" % i)
+        if "twice" in words: lifecycle("started")
         send(limit) if cmd == "selfwork" else read("toolu_open", None) if cmd == "selfopen" else assistant_text("started")
         park_until_interrupt(user_uuid) if cmd in ("selfstop", "selfopen") else result(user_uuid)
         time.sleep(0.3)
         lifecycle("started") if "quiet" in words else assistant_text("continued")
         if cmd != "selfexit": return result(None)
+        # `twice`: dies when the next prompt is in. `late`: the second follow-up starts only then, too.
+        if "late" in words: next_prompt()
         if "twice" in words: result(None), lifecycle("started") if "quiet" in words else assistant_text("second")
-        time.sleep(0.3)
+        time.sleep(0.3) if "twice" not in words or "late" in words else next_prompt()
         os._exit(0)
     elif cmd == "racefollow":
         assistant_text("follow")

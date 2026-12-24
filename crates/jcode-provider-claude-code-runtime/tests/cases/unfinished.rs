@@ -339,10 +339,16 @@ async fn limited_follow_up_before_a_compaction_is_dropped_silently() {
 }
 
 /// The first follow-up ends well, the next one dies with the child. Only the
-/// newest end counts, so the next account reports it, once.
+/// newest end counts, so the next account reports it, once. Also when it only
+/// starts after the next prompt was sent (`late`).
 #[tokio::test]
 async fn follow_up_that_dies_after_a_finished_one_is_reported() {
-    for command in ["selfexit twice quiet", "selfexit twice"] {
+    for command in [
+        "selfexit twice quiet",
+        "selfexit twice",
+        "selfexit twice quiet late",
+        "selfexit twice late",
+    ] {
         let fake = Fake::new();
         let provider = two_accounts(&fake);
         let mut messages = vec![Message::user(command)];
