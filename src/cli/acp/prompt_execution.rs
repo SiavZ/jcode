@@ -280,7 +280,7 @@ impl AcpRuntime {
                         session.end_own_turn();
                         self.close_steering(&session).await?;
                         anyhow::bail!(
-                            "the Jcode daemon restarted during the turn and had no interrupted turn to resume"
+                            "the Jcode daemon restarted during the turn and had no interrupted turn to resume. Check the conversation before you send the message again."
                         );
                     }
                     continue;

@@ -690,10 +690,11 @@
       "reusable": true,
       "purpose": "Record attached turns cut by a daemon exit and settle their intents when a client message is accepted.",
       "invariants": "Only a registered, uncancelled turn of an attached client whose prompt is saved gets an intent, and an intent never outlives the turn it stands for.",
-      "public_api": ["persist_shutdown_intents", "record_cut_turns", "settle_on_accepted_message", "replay_end", "retire_on_replaced_transcript", "SHUTDOWN_REASON"],
+      "public_api": ["persist_shutdown_intents", "record_cut_turns", "settle_on_accepted_message", "is_superseded", "replay_end", "retire_on_replaced_transcript", "SHUTDOWN_REASON"],
       "tests": ["crates/jcode-app-core/src/server/client_checkpoint_assistant_tests.rs", "crates/jcode-app-core/src/server/client_checkpoint_tests.rs", "crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs", "crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs", "crates/jcode-app-core/src/server/reload_recovery_tests.rs", "crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs"],
       "registrations": ["reload_recovery.rs mod shutdown"],
       "outbound": [
+        {"target": "crates/jcode-app-core/src/server.rs", "kind": "static", "usage": "runtime", "evidence": "SUPERSEDED_CONTINUATION"},
         {"target": "crates/jcode-app-core/src/server/live_turn.rs", "kind": "static", "usage": "runtime", "evidence": "crate::server::live_turn::member_accepts_automatic_turn"},
         {"target": "crates/jcode-app-core/src/server/reload_recovery.rs", "kind": "static", "usage": "runtime", "evidence": "use super::*, persist_intent, peek_for_session, remove_record_files, mark_delivered_if_matching_continuation"},
         {"target": "crates/jcode-app-core/src/server/state/swarm.rs", "kind": "static", "usage": "runtime", "evidence": "crate::server::SwarmMember"},

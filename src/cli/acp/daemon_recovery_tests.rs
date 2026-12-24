@@ -9,6 +9,8 @@
 //! └── src/cli/acp.rs
 use super::*;
 use std::time::Duration;
+const NOTHING_TO_RESUME: &str =
+    "had no interrupted turn to resume. Check the conversation before you send the message again.";
 
 #[tokio::test]
 async fn prompt_survives_a_send_that_waits_past_the_deadline() {
@@ -231,7 +233,7 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
             .unwrap();
         // It reattached (the cut frame read as a disconnect) and found nothing to resume.
         let error = format!("{:#}", ended.expect_err("the prompt must fail, not finish"));
-        assert!(error.contains("no interrupted turn"), "{error}");
+        assert!(error.ends_with(NOTHING_TO_RESUME), "{error}");
         assert!(
             !daemon.is_finished(),
             "the prompt sent its message again: {:?}",
@@ -472,7 +474,7 @@ async fn losing_continuation_sends_nothing_after_another_daemon_stop() {
     let (sent, ended, _) = losing_continuation(Before::Started, true).await;
     assert_eq!(sent.len(), 1, "{sent:?}");
     let error = format!("{:#}", ended.unwrap_err());
-    assert!(error.contains("no interrupted turn"), "{error}");
+    assert!(error.ends_with(NOTHING_TO_RESUME), "{error}");
 }
 
 /// The recovery belongs to the turn the prompt waited behind. Taking it would
@@ -483,7 +485,7 @@ async fn prompt_whose_turn_never_started_takes_no_continuation() {
         let (sent, ended, _) = losing_continuation(before, false).await;
         assert!(sent.is_empty(), "{sent:?}");
         let error = format!("{:#}", ended.unwrap_err());
-        assert!(error.contains("no interrupted turn"), "{error}");
+        assert!(error.ends_with(NOTHING_TO_RESUME), "{error}");
     }
 }
 

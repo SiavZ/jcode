@@ -2,6 +2,7 @@
 // Invariants: Only a registered, uncancelled turn of an attached client whose prompt is saved gets an intent, and an intent never outlives the turn it stands for.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
+// ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
 // ├── crates/jcode-app-core/src/server/state/swarm.rs
@@ -18,6 +19,7 @@
 // ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_turns.rs
 // ├── crates/jcode-app-core/src/server/client_processing.rs
 // ├── crates/jcode-app-core/src/server/lifecycle.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
@@ -135,6 +137,13 @@ fn retire_shutdown_intent(session_id: &str, retired_by: &str) -> Result<()> {
     Ok(())
 }
 
+/// A terminal repeats a failed continuation behind its own retry text. That may
+/// run again after a turn that ran, not after a message that took its place.
+pub(in crate::server) fn is_superseded(session_id: &str, reminder: &str) -> bool {
+    matches!(peek_for_session(session_id), Ok(Some(r)) if r.reason == "superseded_by_message"
+        && reminder.ends_with(&r.directive.continuation_message))
+}
+
 /// The answer to a continuation that must not run any more. It really ran, or
 /// another message took its place and nothing continued the cut turn.
 pub(in crate::server) fn replay_end(session_id: &str, id: u64) -> crate::protocol::ServerEvent {
@@ -143,7 +152,7 @@ pub(in crate::server) fn replay_end(session_id: &str, id: u64) -> crate::protoco
     }
     crate::protocol::ServerEvent::Error {
         id,
-        message: "Another message reached this session before the interrupted turn could continue. Send your message again.".into(),
+        message: crate::server::SUPERSEDED_CONTINUATION.into(),
         retry_after_secs: None,
         server_resumes: false,
     }

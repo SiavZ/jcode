@@ -44,6 +44,8 @@
       "tests": ["crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs"],
       "registrations": ["reload_recovery_replay.rs mod reload_delivery"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/remote.rs", "kind": "static", "usage": "test", "evidence": "remote::handle_tick"},
+        {"target": "crates/jcode-app-core/src/server.rs", "kind": "static", "usage": "test", "evidence": "crate::server::SUPERSEDED_CONTINUATION"},
         {"target": "crates/jcode-app-core/src/tool/selfdev/mod.rs", "kind": "static", "usage": "test", "evidence": "ReloadContext"},
         {"target": "crates/jcode-base/src/id.rs", "kind": "static", "usage": "test", "evidence": "crate::id::new_id"},
         {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "test", "evidence": "crate::protocol::ServerEvent"},

@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
 // ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-base/src/auth/mod.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/provider/mod.rs
@@ -145,6 +146,12 @@ pub(super) fn settle(
     remote.reset_call_output_tokens_seen();
     if hosted_stop.is_some() || missing_login {
         app.stop_hosted_resend(hosted_stop, &message);
+        return false;
+    }
+    // The daemon never runs this continuation, and the prompt is already saved.
+    if message == crate::server::SUPERSEDED_CONTINUATION {
+        app.last_submitted_input = None;
+        app.clear_pending_remote_retry();
         return false;
     }
     if policy_stop {

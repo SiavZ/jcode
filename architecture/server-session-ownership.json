@@ -2060,7 +2060,7 @@
       "tests": ["crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs"],
       "registrations": ["client_lifecycle_daemon_continuation_socket_tests.rs mod shutdown_recovery"],
       "outbound": [
-        {"target": "crates/jcode-app-core/src/server.rs", "kind": "static", "usage": "test", "evidence": "SessionAgents"},
+        {"target": "crates/jcode-app-core/src/server.rs", "kind": "static", "usage": "test", "evidence": "SessionAgents, SUPERSEDED_CONTINUATION"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs", "kind": "static", "usage": "test", "evidence": "ContinuationProvider, daemon_connections and ordered history barriers"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs", "kind": "static", "usage": "test", "evidence": "IsolatedReloadRecoveryEnv"},
         {"target": "crates/jcode-app-core/src/server/reload_recovery.rs", "kind": "static", "usage": "test", "evidence": "persist_intent, ReloadRecoveryRole, has_pending_for_session"},

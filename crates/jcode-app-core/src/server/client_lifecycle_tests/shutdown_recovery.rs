@@ -143,12 +143,8 @@ async fn continuation_after_another_message(reason: &str) -> (Option<String>, us
 async fn continuation_superseded_by_another_message_ends_with_an_error() {
     let reason = store::shutdown::SHUTDOWN_REASON;
     let (end, calls) = continuation_after_another_message(reason).await;
-    let error = end.expect("nothing continued the turn, so it is not done");
-    assert!(
-        error.contains("Another message reached this session"),
-        "{error}"
-    );
-    assert_eq!(calls, 0);
+    let text = "Another message reached this session before the interrupted turn could continue. Your earlier message is in the conversation.";
+    assert_eq!((end.as_deref(), calls), (Some(text), 0));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -180,6 +176,87 @@ async fn replayed_continuation_keeps_a_parked_turn() {
     assert_eq!(ending(&mut reader, 4).await, None);
     assert!(has_pending_resume(&sid), "the replay cancelled the wait");
     assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+}
+
+/// A terminal sends a failed continuation again with its execution-retry text
+/// in front. Returns how the retry ended and the provider calls it made.
+async fn prefixed_retry(superseded: bool) -> (Option<String>, usize) {
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let provider = ContinuationProvider::default();
+    provider.release_continuation.notify_one();
+    let connect = daemon_connections(provider.clone(), SessionAgents::default());
+    let (_client, mut reader, mut writer) = connect();
+    let sid = prompted_session(&mut reader, &mut writer, home._home.path()).await;
+    owe_continuation(&sid);
+    let text = if superseded { "other prompt" } else { "" };
+    let reminder = (!superseded).then(continuation);
+    let first = json!({"type":"message", "id":3, "content":text, "system_reminder":reminder});
+    send(&mut writer, first).await;
+    assert_eq!(ending(&mut reader, 3).await, None);
+    let before = provider.calls.load(Ordering::SeqCst);
+    let retry = format!("<system-reminder>Retry it.</system-reminder>\n\n{}", continuation());
+    let message = |id: u64, text: &str| json!({"type":"message", "id":id, "content":text, "system_reminder":retry});
+    send(&mut writer, message(4, "")).await;
+    let end = ending(&mut reader, 4).await;
+    let calls = provider.calls.load(Ordering::SeqCst) - before;
+    // A prompt that carries the same reminder is never swallowed.
+    send(&mut writer, message(5, "next prompt")).await;
+    assert_eq!(ending(&mut reader, 5).await, None);
+    assert_eq!(provider.calls.load(Ordering::SeqCst) - before, calls + 1);
+    (end, calls)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn prefixed_retry_of_a_superseded_continuation_runs_nothing() {
+    let error = crate::server::SUPERSEDED_CONTINUATION.to_owned();
+    assert_eq!(prefixed_retry(true).await, (Some(error), 0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn prefixed_retry_of_a_continuation_that_ran_still_runs() {
+    assert_eq!(prefixed_retry(false).await, (None, 1));
+}
+
+/// A parked turn holds the lease until its reset. A replay ends at once and
+/// leaves it parked. A new prompt still ends the wait and runs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn replayed_continuation_ends_while_a_parked_turn_holds_the_lease() {
+    use crate::server::usage_limit_resume::{has_pending_resume, register_pending_resume};
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let provider = ContinuationProvider::default();
+    provider.release_continuation.notify_one();
+    let agents = SessionAgents::default();
+    let connect = daemon_connections(provider.clone(), agents.clone());
+    let (_client, mut reader, mut writer) = connect();
+    let sid = prompted_session(&mut reader, &mut writer, home._home.path()).await;
+    owe_continuation(&sid);
+    let resume = |id: u64| json!({"type":"message", "id":id, "content":"", "system_reminder":continuation()});
+    send(&mut writer, resume(3)).await;
+    assert_eq!(ending(&mut reader, 3).await, None);
+    let agent = agents.read().await.get(&sid).unwrap().clone();
+    let lease = loop {
+        if let Ok(lease) = agent.lock().await.claim_server_turn() {
+            break lease;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    let ticket = register_pending_resume(&sid);
+    send(&mut writer, resume(4)).await;
+    assert_eq!(ending(&mut reader, 4).await, None);
+    assert!(has_pending_resume(&sid), "the replay cancelled the wait");
+    let parked = tokio::spawn(async move {
+        while has_pending_resume(&sid) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        drop((ticket, lease));
+    });
+    let prompt = json!({"type":"message", "id":5, "content":"new prompt"});
+    send(&mut writer, prompt).await;
+    assert_eq!(ending(&mut reader, 5).await, None);
+    parked.await.unwrap();
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
 }
 
 /// A provider wake that a client forwards before it continues the cut turn is
