@@ -132,6 +132,42 @@ fn session_can_be_attached_again_after_a_client_left_at_once() {
     assert_eq!(owned, [0; 0], "events read before leaving");
 }
 
+/// The daemon answered the parked turn itself, so a later client is not
+/// offered its continuation. One it refused to resend stays on offer.
+#[test]
+fn restored_turn_is_not_offered_to_a_later_client() {
+    use crate::server::reload_recovery as store;
+    for (script, offered) in [("L", false), ("N", true)] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let cli = Cli::new(script);
+        let id = park(&cli, "deploy the release");
+        let directive = crate::tool::selfdev::ReloadRecoveryDirective {
+            reconnect_notice: None,
+            continuation_message: "continue".into(),
+        };
+        let role = store::ReloadRecoveryRole::InterruptedPeer;
+        store::persist_intent("reload-1", &id, role, directive, "reload").unwrap();
+        daemon(&cli.restarted(), move |server| async move {
+            let mut client = Client::connect(&server, &id, &[]).await;
+            lines(&mut client, DAY / 2).await;
+            let mut later = Client::connect(&server, &id, &[]).await;
+            later
+                .until(|event| {
+                    let ServerEvent::History {
+                        reload_recovery, ..
+                    } = event
+                    else {
+                        return false;
+                    };
+                    assert_eq!(reload_recovery.is_some(), offered, "{script}");
+                    true
+                })
+                .await;
+        });
+        assert_eq!(cli.sent().len(), if offered { 1 } else { 2 }, "{script}");
+    }
+}
+
 /// One daemon on real threads and real time.
 pub(super) fn real_daemon<
     P: Provider + 'static,

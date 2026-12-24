@@ -219,15 +219,31 @@ pub(super) async fn restore_parked_wait_on_attach(
     let Ok(turn_lease) = held.claim_server_turn() else {
         return false;
     };
+    let resumes = !state.in_flight;
     let publication = super::swarm::begin_turn_publication(session_id).await;
-    super::headless_recovery::spawn_leased_wait_restore(
+    let restored = super::headless_recovery::spawn_leased_wait_restore(
         session_id,
         held,
         state,
         swarm,
         publication,
         turn_lease,
-    )
+    );
+    // The restored wait is the continuation: a client must not be offered a second one.
+    if restored
+        && resumes
+        && let Ok(Some(record)) = super::reload_recovery::peek_for_session(session_id)
+        && let Err(error) = super::reload_recovery::mark_delivered_if_matching_continuation(
+            session_id,
+            &record.directive.continuation_message,
+            "parked_wait_restored",
+        )
+    {
+        crate::logging::warn(&format!(
+            "Failed to retire the reload intent of {session_id}: {error:#}"
+        ));
+    }
+    restored
 }
 
 mod turn;
