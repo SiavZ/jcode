@@ -1,5 +1,5 @@
 {
-  "total": 216,
+  "total": 217,
   "tracked_files": {
     "crates/jcode-app-core/src/agent/tool_handoff_contract_tests.rs": 1,
     "crates/jcode-app-core/src/perf/platform.rs": 3,
@@ -11,7 +11,7 @@
     "crates/jcode-app-core/src/tool/lsp_special_file_tests.rs": 1,
     "crates/jcode-app-core/src/tool/policy/grant_store.rs": 1,
     "crates/jcode-app-core/src/tool/policy/roots.rs": 5,
-    "crates/jcode-app-core/src/tool/policy/sandbox.rs": 7,
+    "crates/jcode-app-core/src/tool/policy/sandbox.rs": 8,
     "crates/jcode-base/src/background/claim_tests.rs": 1,
     "crates/jcode-base/src/browser/attestation.rs": 4,
     "crates/jcode-base/src/browser_session.rs": 1,
