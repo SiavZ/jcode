@@ -13,8 +13,8 @@ const PEER: &str = "peer";
 enum Wake {
     StalledTask,
     LaneEdit,
-    PlainWake,
-    TaskWake,
+    Session,
+    Task,
     DirectMessage,
     AssignedTask,
     PlanProposal,
@@ -63,8 +63,8 @@ async fn runs_once_the_holder_lets_go(wake: Wake) {
         coordinator.to_string(),
     )])));
     let plans = Arc::new(RwLock::new(HashMap::new()));
-    if matches!(wake, Wake::TaskWake | Wake::AssignedTask) {
-        let assignee = (wake == Wake::TaskWake).then_some(id.as_str());
+    if matches!(wake, Wake::Task | Wake::AssignedTask) {
+        let assignee = (wake == Wake::Task).then_some(id.as_str());
         plans.write().await.insert(
             SWARM.to_string(),
             VersionedPlan {
@@ -130,9 +130,9 @@ async fn runs_once_the_holder_lets_go(wake: Wake) {
             crate::server::background_tasks::dispatch_lane_edited(&edit, &sessions, &queues, swarm)
                 .await;
         }
-        Wake::PlainWake | Wake::TaskWake => {
-            let task = if wake == Wake::TaskWake { "task" } else { "" };
-            let target = (wake == Wake::PlainWake).then(|| id.clone());
+        Wake::Session | Wake::Task => {
+            let task = if wake == Wake::Task { "task" } else { "" };
+            let target = (wake == Wake::Session).then(|| id.clone());
             crate::server::comm_control::handle_comm_task_control(
                 1,
                 PEER.into(),
@@ -283,12 +283,12 @@ async fn lane_edit_runs_once_a_brief_holder_lets_go() {
 
 #[tokio::test]
 async fn swarm_wake_runs_once_a_brief_holder_lets_go() {
-    runs_once_the_holder_lets_go(Wake::PlainWake).await;
+    runs_once_the_holder_lets_go(Wake::Session).await;
 }
 
 #[tokio::test]
 async fn swarm_task_wake_runs_once_a_brief_holder_lets_go() {
-    runs_once_the_holder_lets_go(Wake::TaskWake).await;
+    runs_once_the_holder_lets_go(Wake::Task).await;
 }
 
 #[tokio::test]
