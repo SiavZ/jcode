@@ -47,7 +47,11 @@ enum BeforeLimit {
     FollowUp,
     /// The same, while its process still runs a background task.
     BusyFollowUp,
+    /// The same, for a follow-up that was queued: a reminder follows the wake.
+    BusyQueuedFollowUp,
 }
+
+const QUEUED: &str = "Queued context arrived as the previous turn finished.";
 
 fn running_task() -> jcode_provider_core::ProviderTask {
     jcode_provider_core::ProviderTask {
@@ -272,11 +276,17 @@ fn claude_code_spent_account_turn(
                 calls: Arc::new(StdMutex::new(Vec::new())),
                 home: Default::default(),
                 task: Arc::new(StdMutex::new(
-                    (before_limit == BeforeLimit::BusyFollowUp).then(running_task),
+                    matches!(
+                        before_limit,
+                        BeforeLimit::BusyFollowUp | BeforeLimit::BusyQueuedFollowUp
+                    )
+                    .then(running_task),
                 )),
             };
             let content = match before_limit {
-                BeforeLimit::FollowUp | BeforeLimit::BusyFollowUp => {
+                BeforeLimit::FollowUp
+                | BeforeLimit::BusyFollowUp
+                | BeforeLimit::BusyQueuedFollowUp => {
                     format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE)
                 }
                 _ => "hello".into(),
@@ -296,7 +306,7 @@ fn claude_code_spent_account_turn(
                 Arc::clone(&agent),
                 &content,
                 Vec::new(),
-                None,
+                (before_limit == BeforeLimit::BusyQueuedFollowUp).then(|| QUEUED.into()),
                 tx,
                 true,
             )
@@ -380,6 +390,11 @@ fn a_limited_follow_up_goes_on_on_another_claude_code_account() {
     for (ids, before_limit, asked) in [
         (["cc-spent-h", "cc-ready-h"], BeforeLimit::FollowUp, 2),
         (["cc-spent-i", "cc-ready-i"], BeforeLimit::BusyFollowUp, 1),
+        (
+            ["cc-spent-k", "cc-ready-k"],
+            BeforeLimit::BusyQueuedFollowUp,
+            1,
+        ),
     ] {
         let (result, calls, ..) =
             claude_code_spent_account_turn(ids, Default::default(), before_limit);
@@ -406,7 +421,8 @@ fn auth_never_again_a_failover_keeps_the_assigned_account() {
 }
 
 /// Once the assigned account reset, the session goes back to it, but not while
-/// the backup's CLI process still runs background work: leaving would end it.
+/// the backup's CLI process still runs background work or holds the follow-up
+/// this turn shows: leaving would end it.
 #[tokio::test]
 async fn a_reset_account_is_taken_back_only_when_the_backup_is_idle() {
     let provider = ClaudeCodeInstances {
@@ -434,14 +450,19 @@ async fn a_reset_account_is_taken_back_only_when_the_backup_is_idle() {
         None,
     )));
     *provider.home.lock().unwrap() = Some(home);
-    for _ in 0..2 {
+    let wake = format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+    for (text, reminder) in [("hello", None), (&wake, Some(QUEUED)), ("hello", None)] {
         let (tx, _rx) = mpsc::unbounded_channel();
-        process_message_with_server_failover(Arc::clone(&agent), "hello", vec![], None, tx, true)
+        let reminder = reminder.map(String::from);
+        process_message_with_server_failover(agent.clone(), text, vec![], reminder, tx, true)
             .await
             .unwrap();
         *provider.task.lock().unwrap() = None;
     }
-    assert_eq!(*provider.calls.lock().unwrap(), ["backup", "default"]);
+    assert_eq!(
+        *provider.calls.lock().unwrap(),
+        ["backup", "backup", "default"]
+    );
     let agent = agent.lock().await;
     assert_eq!(
         agent.session_for_split().route_api_method.as_deref(),

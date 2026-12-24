@@ -57,9 +57,7 @@ pub(in crate::server) async fn retry_turn_with_server_failover(
         // provider would get the notice as a prompt. Another Claude Code account
         // is asked to go on with it instead (see `take_unfinished`), unless the
         // switch would end background work of the account's own process.
-        if agent
-            .last_message_text()
-            .is_some_and(jcode_message_types::is_provider_wake)
+        if agent.newest_input_is_wake()
             && (!agent.on_claude_code() || agent.provider_work_runs().await)
         {
             break;

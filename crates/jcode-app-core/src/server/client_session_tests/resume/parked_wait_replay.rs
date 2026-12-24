@@ -17,6 +17,8 @@ struct Cli {
     holds_wakes: Arc<std::sync::atomic::AtomicBool>,
     /// Whether it can go on with a follow-up of an earlier process.
     takes_back: bool,
+    /// What jcode asked it to take back.
+    taken: Arc<StdMutex<Vec<String>>>,
     sent: Arc<StdMutex<Vec<String>>>,
 }
 
@@ -26,6 +28,7 @@ impl Cli {
             script,
             holds_wakes: Arc::new(true.into()),
             takes_back: false,
+            taken: Arc::default(),
             sent: Arc::default(),
         })
     }
@@ -128,8 +131,10 @@ impl Provider for Cli {
         !self.holds_wakes.load(SeqCst) && jcode_message_types::is_provider_wake(text)
     }
 
-    fn take_back_wake(&self, _: &str) {
-        self.holds_wakes.store(self.takes_back, SeqCst);
+    fn take_back_wake(&self, text: &str) {
+        self.taken.lock().unwrap().push(text.into());
+        let known = self.takes_back && jcode_message_types::is_provider_wake(text);
+        self.holds_wakes.store(known, SeqCst);
     }
 }
 
@@ -242,6 +247,43 @@ fn a_limited_follow_up_goes_on_after_a_restart() {
         assert_eq!(reattach(&cli, &id), told, "{script}");
         assert_eq!(cli.sent().len(), asked, "{script} went on twice");
     }
+}
+
+/// A: the same for a follow-up that was queued behind a held agent, whose turn
+/// gets a reminder after the wake. The very wake is taken back, not the reminder.
+#[test]
+fn a_queued_limited_follow_up_goes_on_after_a_restart() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut cli = (*Cli::new("L")).clone();
+    cli.takes_back = true;
+    let (cli, id) = (Arc::new(cli), idle_session());
+    let session = id.clone();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(attached).await;
+        let agent = server.sessions.read().await[&session].clone();
+        let held = agent.lock().await;
+        crate::server::background_tasks::dispatch_provider_turn_started(
+            &crate::bus::ProviderTurnStarted {
+                session_id: session.clone(),
+                message: wake(),
+            },
+            &server.sessions,
+            &server.soft_interrupt_queues,
+            context(&server),
+        )
+        .await;
+        drop(held);
+        client.until(parked).await;
+        let agent = agent.lock().await;
+        let last = format!("{:?}", agent.messages().last().unwrap().content);
+        assert!(last.contains("Queued context arrived"), "{last}");
+    });
+    assert_eq!(reattach(&cli, &id), [""; 0]);
+    assert_eq!(*cli.taken.lock().unwrap(), [wake()]);
+    assert_eq!(cli.sent().len(), 2);
+    assert_eq!(reattach(&cli, &id), [""; 0]);
+    assert_eq!(cli.sent().len(), 2, "went on twice");
 }
 
 /// B: a turn that ran a tool, jcode's or Claude Code's own, is never asked again.

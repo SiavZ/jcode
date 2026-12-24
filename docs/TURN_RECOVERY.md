@@ -21,6 +21,8 @@ finishes. Jcode calls this a follow-up.
   of a subagent or of an unknown window do not end the turn.
 - After a daemon restart, a limited follow-up that ran no tool goes on at the
   next attach.
+- A follow-up that waited in the queue behind another turn follows the same
+  rules.
 - If the CLI child is replaced while a follow-up is pending, the work continues
   in the resumed Claude session, or in a new session that is given the
   conversation and told what was lost.

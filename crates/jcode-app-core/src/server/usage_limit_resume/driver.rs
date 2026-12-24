@@ -340,11 +340,10 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         }
         // The process that held the wake's follow-up is gone, and the follow-up
         // did nothing before the limit: have its session go on with it.
-        if std::mem::take(&mut from_earlier_daemon)
-            && guard.pending_input_has_wake()
-            && let Some(wake) = guard.last_message_text()
-        {
-            guard.provider_handle().take_back_wake(wake);
+        if std::mem::take(&mut from_earlier_daemon) {
+            for wake in guard.pending_wakes() {
+                guard.provider_handle().take_back_wake(wake);
+            }
         }
         match plan.kind {
             ResumeKind::UsageLimit => quota_used += 1,
