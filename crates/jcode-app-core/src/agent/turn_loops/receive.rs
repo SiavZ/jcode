@@ -41,7 +41,7 @@ impl Agent {
             let Some(event) = next else { break };
             let event = match self.prepare_stream_item(
                 event,
-                round.executed_native_tool || round.saw_message_end,
+                round.may_have_acted(self.provider.as_ref()),
                 &mut round.text_content,
                 &mut round.tool_calls,
                 &mut round.sdk_tool_results,

@@ -295,7 +295,16 @@ impl Agent {
             && !self.provider.relays_remote_agent_activity()
         {
             match item {
-                Err(error) => return Err(error.context(crate::network_retry::INFERENCE_NO_REPLAY)),
+                // An account that hit its limit before any tool did no work: another may run the turn.
+                Err(error)
+                    if committed
+                        || jcode_provider_core::classify_account_usage_limit(&format!(
+                            "{error:#}"
+                        ))
+                        .is_none() =>
+                {
+                    return Err(error.context(crate::network_retry::INFERENCE_NO_REPLAY));
+                }
                 Ok(StreamEvent::RetryRollback { .. }) => anyhow::bail!(
                     "{}: rejected rollback after execution",
                     crate::network_retry::INFERENCE_NO_REPLAY
@@ -405,6 +414,19 @@ impl StreamRound {
             ..Self::default()
         }
     }
+    /// Whether sending the request again could repeat work. A tool that the
+    /// provider runs may act before its result arrives, and a provider with
+    /// its own agent loop may not report its tools at all.
+    pub(super) fn may_have_acted(&self, provider: &dyn crate::provider::Provider) -> bool {
+        self.executed_native_tool
+            || self.saw_message_end
+            || (provider.handles_tools_internally()
+                && !provider.relays_remote_agent_activity()
+                && (provider.owns_agent_loop()
+                    || !self.tool_calls.is_empty()
+                    || !self.streaming_tools.is_empty()))
+    }
+
     // A replay discards output but cannot undo a native tool's side effects.
     pub(super) fn rollback(&mut self) {
         self.text_content.clear();

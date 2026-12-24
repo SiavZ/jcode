@@ -32,6 +32,10 @@ enum BeforeLimit {
     Nothing,
     /// It runs a CLI tool.
     Tool,
+    /// A CLI tool still runs: its result never arrives.
+    RunningTool,
+    /// It owns its whole agent loop, and may not report the tools it ran.
+    UnreportedTool,
     /// It streams part of a text answer.
     Text,
 }
@@ -63,7 +67,10 @@ impl Provider for ClaudeCodeInstances {
             if self.before_limit == BeforeLimit::Text {
                 events.push(Ok(StreamEvent::TextDelta("partial answer, ".into())));
             }
-            if self.before_limit == BeforeLimit::Tool {
+            if matches!(
+                self.before_limit,
+                BeforeLimit::Tool | BeforeLimit::RunningTool
+            ) {
                 events.extend(
                     [
                         StreamEvent::ToolUseStart {
@@ -72,14 +79,16 @@ impl Provider for ClaudeCodeInstances {
                         },
                         StreamEvent::ToolInputDelta(r#"{"command":"git commit -am wip"}"#.into()),
                         StreamEvent::ToolUseEnd,
-                        StreamEvent::ToolResult {
-                            tool_use_id: "toolu_commit".into(),
-                            content: "[master 1234567] wip".into(),
-                            is_error: false,
-                        },
                     ]
                     .map(Ok),
                 );
+            }
+            if self.before_limit == BeforeLimit::Tool {
+                events.push(Ok(StreamEvent::ToolResult {
+                    tool_use_id: "toolu_commit".into(),
+                    content: "[master 1234567] wip".into(),
+                    is_error: false,
+                }));
             }
             events.push(Ok(StreamEvent::Error {
                 message: format!(
@@ -99,6 +108,13 @@ impl Provider for ClaudeCodeInstances {
     }
     fn name(&self) -> &str {
         "Claude Code"
+    }
+    /// As the real runtime answers.
+    fn handles_tools_internally(&self) -> bool {
+        true
+    }
+    fn owns_agent_loop(&self) -> bool {
+        self.before_limit == BeforeLimit::UnreportedTool
     }
     fn model(&self) -> String {
         "claude-opus-5-5".into()
@@ -272,6 +288,21 @@ fn auth_never_again_claude_code_limit_after_a_tool_ran_is_not_replayed() {
     );
     assert_eq!(calls, vec!["cc-spent-c"], "the prompt is not replayed");
     assert_eq!(pin.as_deref(), Some("cc-spent-c"));
+}
+
+/// The same when nothing proves the tool finished: one that still ran at the
+/// limit, or one that an agent with its own loop never reported.
+#[test]
+fn auth_never_again_claude_code_limit_after_unfinished_or_unreported_work_is_not_replayed() {
+    for before_limit in [BeforeLimit::RunningTool, BeforeLimit::UnreportedTool] {
+        let (result, calls, ..) = claude_code_spent_account_turn(
+            ["cc-spent-e", "cc-ready-e"],
+            Default::default(),
+            before_limit,
+        );
+        assert!(result.is_err());
+        assert_eq!(calls, vec!["cc-spent-e"], "the prompt is not replayed");
+    }
 }
 
 /// The spent account streamed part of an answer before the limit. The
