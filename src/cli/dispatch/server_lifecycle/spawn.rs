@@ -200,6 +200,28 @@ async fn spawn_server_with_lifetime(
         return Ok(());
     }
 
+    // A held daemon lock means a server already owns this socket, even though
+    // nothing connects: it is between locking and binding, exiting, or wedged
+    // with a full accept backlog. Wait for it to answer or let go of the lock,
+    // as a spawned child that lost the lock race would, without spawning one.
+    #[cfg(unix)]
+    {
+        let wait_start = std::time::Instant::now();
+        while server::daemon_lock_is_held(&socket_path) {
+            if server_is_running_at(&socket_path).await {
+                startup_profile::mark("server_ready");
+                return Ok(());
+            }
+            if wait_start.elapsed() >= std::time::Duration::from_secs(5) {
+                anyhow::bail!(
+                    "A jcode server holds the daemon lock for {} but does not accept connections. Not starting a second one; stop that server if it is stuck.",
+                    socket_path.display()
+                );
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }
+
     startup_profile::mark("server_spawn_start");
     let notice = match lifetime {
         ServerLifetime::Shared => "Starting server...".to_string(),
@@ -262,7 +284,7 @@ async fn spawn_server_with_lifetime(
 
     #[cfg(unix)]
     {
-        let _child = server::spawn_server_notify(&mut cmd).await?;
+        server::spawn_server_notify(&mut cmd).await?;
         startup_profile::mark("server_ready");
     }
     #[cfg(not(unix))]

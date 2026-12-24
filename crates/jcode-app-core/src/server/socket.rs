@@ -4,6 +4,7 @@
 // crates/jcode-app-core/src/server/socket.rs
 // ├── crates/jcode-app-core/src/server/socket_endpoint.rs
 // ├── crates/jcode-app-core/src/server/socket_readiness.rs
+// ├── crates/jcode-app-core/src/server/socket_start.rs
 // ├── crates/jcode-base/src/env.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/storage.rs
@@ -24,6 +25,7 @@
 // ├── crates/jcode-app-core/src/server/reload.rs
 // ├── crates/jcode-app-core/src/server/reload_handoff.rs
 // ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/server/socket_start.rs
 // ├── crates/jcode-app-core/src/server/socket_tests.rs
 // ├── crates/jcode-app-core/src/server/startup_tests.rs
 // ├── crates/jcode-app-core/src/server_spawn.rs
@@ -227,6 +229,34 @@ pub(super) fn try_acquire_daemon_lock(path: &std::path::Path) -> Result<Option<D
     }
 }
 
+/// True when another process holds this socket's daemon lock.
+///
+/// The holder owns the socket even while nothing can connect to it: it may be
+/// between taking the lock and binding, or wedged with a full accept backlog.
+/// A server spawned then can only fail on the lock, after provider startup.
+/// This says nothing about readiness, and never creates or unlinks the lock.
+#[cfg(unix)]
+pub fn daemon_lock_is_held(socket: &std::path::Path) -> bool {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    // O_NONBLOCK: a FIFO planted at the lock path must not hang the caller.
+    let Ok(file) = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(daemon_lock_path_for(socket))
+    else {
+        return false;
+    };
+    // shortcut: flock has no query, so a free lock is held shared until `file`
+    // drops, and a daemon taking the lock in that instant exits as a duplicate
+    // (the spawn after a free result races it the same way). Record the
+    // holder's pid in the lock file if a contention-free probe is ever needed.
+    matches!(
+        jcode_sys::flock(&file, libc::LOCK_SH | libc::LOCK_NB),
+        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock
+    )
+}
+
 #[cfg(unix)]
 pub(super) fn acquire_daemon_lock_for(socket: &std::path::Path) -> Result<DaemonLockGuard> {
     let path = daemon_lock_path_for(socket);
@@ -282,98 +312,15 @@ pub fn set_socket_path(path: &str) {
     crate::env::set_var("JCODE_SOCKET", path);
 }
 
-/// Spawn a server child process and wait until it signals readiness.
-///
-/// Creates an anonymous pipe, passes the write-end fd to the child via
-/// `JCODE_READY_FD`, and awaits a single byte on the read end. The server
-/// calls `signal_ready_fd()` once its accept loops are spawned, so the future
-/// resolves only after the daemon can start servicing client requests.
-///
-/// Falls back to a short poll loop if the pipe read times out (e.g. server
-/// built without ready-fd support, or crash before bind).
-#[cfg(unix)]
-pub async fn spawn_server_notify(cmd: &mut std::process::Command) -> Result<std::process::Child> {
-    use std::os::fd::AsRawFd;
-    use std::os::unix::process::CommandExt;
-
-    // Create a pipe: fds[0] = read end, fds[1] = write end.
-    // Use pipe2 with O_CLOEXEC on the read end (parent keeps it).
-    // The write end needs CLOEXEC cleared so it survives exec in the child.
-    let (read_end, write_end) =
-        jcode_sys::pipe().map_err(|err| anyhow::anyhow!("pipe() failed: {err}"))?;
-    let write_fd = write_end.as_raw_fd();
-
-    // Set CLOEXEC on the read end (parent only)
-    jcode_sys::set_cloexec(&read_end, true)?;
-
-    // Pass the write-end fd to the child and tell it the fd number.
-    // SAFETY: the hook only makes async-signal-safe fcntl and setsid calls on
-    // a descriptor that the parent keeps open until spawn returns.
-    unsafe {
-        cmd.pre_exec(move || {
-            // Clear CLOEXEC on the write end so it survives exec
-            jcode_sys::set_cloexec_raw(write_fd, false)?;
-            jcode_sys::setsid()
-        });
-    }
-    cmd.env("JCODE_READY_FD", write_fd.to_string());
-
-    let mut child = cmd.spawn()?;
-
-    // Close our copy of the write end so we get EOF if the child dies.
-    drop(write_end);
-
-    // Wait for the ready signal (or timeout / child death).
-    let read_file = std::fs::File::from(read_end);
-    let mut async_file = tokio::fs::File::from_std(read_file);
-    let mut buf = [0u8; 1];
-    match tokio::time::timeout(
-        Duration::from_secs(10),
-        tokio::io::AsyncReadExt::read(&mut async_file, &mut buf),
-    )
-    .await
-    {
-        Ok(Ok(1)) => {
-            crate::logging::info("Server signalled ready via pipe");
-        }
-        Ok(Ok(_)) => {
-            if let Some(status) = child.try_wait()? {
-                handle_server_start_exit(&mut child, status).await?;
-            }
-            crate::logging::info(
-                "Server closed ready pipe without signalling; falling back to poll",
-            );
-            wait_for_server_ready(&socket_path(), Duration::from_secs(5)).await?;
-        }
-        Ok(Err(e)) => {
-            crate::logging::info(&format!(
-                "Ready pipe read error: {}; falling back to poll",
-                e
-            ));
-            wait_for_server_ready(&socket_path(), Duration::from_secs(5)).await?;
-        }
-        Err(_) => {
-            crate::logging::info("Timed out waiting for server ready signal; falling back to poll");
-            wait_for_server_ready(&socket_path(), Duration::from_secs(5)).await?;
-        }
-    }
-
-    if let Some(mut stderr) = child.stderr.take() {
-        // The shared daemon outlives the spawning client. Keep draining the
-        // stderr pipe after startup so later reloads cannot die on SIGPIPE
-        // when they emit provider/model selection notices during boot.
-        std::thread::spawn(move || {
-            let mut sink = std::io::sink();
-            let _ = std::io::copy(&mut stderr, &mut sink);
-        });
-    }
-
-    Ok(child)
-}
-
 #[path = "socket_readiness.rs"]
 mod readiness;
 pub use readiness::{is_server_ready, wait_for_server_ready};
+
+#[cfg(unix)]
+#[path = "socket_start.rs"]
+mod start;
+#[cfg(unix)]
+pub use start::spawn_server_notify;
 
 #[cfg(unix)]
 pub(super) fn take_server_start_stderr(child: &mut std::process::Child) -> String {

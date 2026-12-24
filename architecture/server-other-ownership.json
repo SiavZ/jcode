@@ -938,7 +938,8 @@
       "registrations": ["server.rs mod socket"],
       "outbound": [
         {"target": "crates/jcode-app-core/src/server/socket_endpoint.rs", "kind": "static", "usage": "runtime", "evidence": "resolved_socket_identity,is_shared_socket via mod endpoint via socket_endpoint.rs"},
-        {"target": "crates/jcode-app-core/src/server/socket_readiness.rs", "kind": "static", "usage": "runtime", "evidence": "wait_for_server_ready via mod readiness via socket_readiness.rs"},
+        {"target": "crates/jcode-app-core/src/server/socket_readiness.rs", "kind": "static", "usage": "runtime", "evidence": "is_server_ready via mod readiness via socket_readiness.rs"},
+        {"target": "crates/jcode-app-core/src/server/socket_start.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod start via socket_start.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "runtime", "evidence": "crate::env::set_var, crate::env::remove_var"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::warn, crate::logging::info"},
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage::runtime_dir"},
@@ -948,7 +949,7 @@
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
         {"target": "external: libc", "kind": "conditional", "usage": "runtime", "evidence": "libc::LOCK_EX"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path::PathBuf, PathBuf, Duration, Instant, Path"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::fs::File"}
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::time::sleep"}
       ]
     },
     "crates/jcode-app-core/src/server/socket_endpoint.rs": {
@@ -986,6 +987,7 @@
       "outbound": [
         {"target": "crates/jcode-app-core/src/server/reload_handoff.rs", "kind": "static", "usage": "test", "evidence": "inspect_reload_wait_status,await_reload_handoff"},
         {"target": "crates/jcode-app-core/src/server/reload_state.rs", "kind": "static", "usage": "test", "evidence": "publish_reload_socket_ready"},
+        {"target": "crates/jcode-app-core/src/server/socket_start.rs", "kind": "static", "usage": "test", "evidence": "super::super::socket::spawn_server_notify"},
         {"target": "crates/jcode-app-core/src/server/socket_tests.rs", "kind": "static", "usage": "test", "evidence": "use super::* from socket_tests.rs mod handoff"},
         {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env::set_var, crate::env::remove_var"},
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage::lock_test_env"},
@@ -1012,6 +1014,28 @@
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time, Duration, Instant, Path"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::time::timeout"}
+      ]
+    },
+    "crates/jcode-app-core/src/server/socket_start.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "daemon child startup",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Spawn a server child, wait for its ready signal and remember a start that has not finished.",
+      "invariants": "Never kill an unfinished child and never start a second one for the same socket while it runs.",
+      "public_api": ["spawn_server_notify"],
+      "tests": ["crates/jcode-app-core/src/server/socket_handoff_tests.rs"],
+      "registrations": ["socket.rs mod start"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/server/socket.rs", "kind": "static", "usage": "runtime", "evidence": "handle_server_start_exit"},
+        {"target": "crates/jcode-app-core/src/server/socket_endpoint.rs", "kind": "static", "usage": "runtime", "evidence": "socket_path"},
+        {"target": "crates/jcode-app-core/src/server/socket_readiness.rs", "kind": "static", "usage": "runtime", "evidence": "wait_for_server_ready"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::warn, crate::logging::info"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_sys::pipe, jcode_sys::set_cloexec, jcode_sys::setsid"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::process::Child, std::sync::Mutex, PathBuf, Duration"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::fs::File, tokio::time::timeout"}
       ]
     },
     "crates/jcode-app-core/src/server/socket_tests.rs": {

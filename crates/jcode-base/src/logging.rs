@@ -57,12 +57,12 @@
 // ├── ./crates/jcode-app-core/src/server/{reload_snapshots.rs, reload_state.rs, reload_trace.rs, request_watchdog.rs}
 // ├── ./crates/jcode-app-core/src/server/{runtime.rs, runtime_mcp.rs, runtime_ssh_host.rs, runtime_ssh_loops.rs}
 // ├── ./crates/jcode-app-core/src/server/{runtime_ssh_sessions.rs, runtime_upgrade.rs, server_name_config.rs}
-// ├── ./crates/jcode-app-core/src/server/{session_lifecycle.rs, session_manager.rs, socket.rs, spawn_model_selection.rs}
-// ├── ./crates/jcode-app-core/src/server/{state.rs, subscribe_working_dir.rs, swarm.rs, swarm_agent_policy.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_event_history.rs, swarm_labels.rs, swarm_mutation_state.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_persistence.rs, swarm_persistence_member.rs, swarm_status.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_todo_link.rs, swarm_turn_cancel.rs, swarm_watchdog.rs, t3_thread_post.rs}
-// ├── ./crates/jcode-app-core/src/server/{turn_failover.rs, turn_failover_helpers_01.rs, turn_stop_log.rs}
+// ├── ./crates/jcode-app-core/src/server/{session_lifecycle.rs, session_manager.rs, socket.rs, socket_start.rs}
+// ├── ./crates/jcode-app-core/src/server/{spawn_model_selection.rs, state.rs, subscribe_working_dir.rs, swarm.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_agent_policy.rs, swarm_event_history.rs, swarm_labels.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_mutation_state.rs, swarm_persistence.rs, swarm_persistence_member.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_status.rs, swarm_todo_link.rs, swarm_turn_cancel.rs, swarm_watchdog.rs}
+// ├── ./crates/jcode-app-core/src/server/{t3_thread_post.rs, turn_failover.rs, turn_failover_helpers_01.rs, turn_stop_log.rs}
 // ├── ./crates/jcode-app-core/src/server/{usage_limit_resume_state.rs, util.rs, worker_reaper.rs, worker_revive.rs}
 // ├── ./crates/jcode-app-core/src/server/account_usage/{runtime_reply.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, reload_request.rs, restore.rs, resume.rs}

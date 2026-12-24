@@ -403,8 +403,13 @@
     },
     "crates/jcode-app-core/src/server/socket.rs": {
       "dot_ok": 1,
-      "let_underscore": 8,
+      "let_underscore": 7,
       "unwrap_or_default": 1
+    },
+    "crates/jcode-app-core/src/server/socket_start.rs": {
+      "dot_ok": 0,
+      "let_underscore": 1,
+      "unwrap_or_default": 0
     },
     "crates/jcode-app-core/src/server/state.rs": {
       "dot_ok": 0,
