@@ -165,8 +165,24 @@ impl Connection<'_> {
         // that writer can be busy long enough that an already-decoded cancel would sit
         // behind outbound bytes instead of signalling the agent's lock-free cancel
         // handle. Queue the Ack through the event channel and signal cancellation first.
-        if let Request::Cancel { id, turn } = request {
+        if let Request::Cancel { id, turn, close } = request {
             let ack_queued = self.client_event_tx.send(ServerEvent::Ack { id }).is_ok();
+            // Closing one client's view must not stop what another client runs.
+            if close.is_some()
+                && !self.client_is_processing
+                && self
+                    .control
+                    .client_connections
+                    .read()
+                    .await
+                    .iter()
+                    .any(|(connection, info)| {
+                        *connection != self.client_connection_id
+                            && info.session_id == self.client_session_id
+                    })
+            {
+                return Ok(ControlFlow::Continue(()));
+            }
             if let Some(turn) = turn
                 && self
                     .control

@@ -246,12 +246,16 @@ async fn session_close_wakes_catalog_prompt_and_releases_reader() {
 }
 
 /// The bridge restarted since the session's turn parked, so it is not loaded.
+/// The daemon knows who else is attached; with no daemon the wait has no owner.
+#[cfg(unix)]
 #[tokio::test]
 #[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn closing_an_unloaded_session_ends_its_kept_wait() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
     let _env = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let socket = home.path().join("daemon.sock");
+    let _socket = jcode_env::EnvVarGuard::set("JCODE_SOCKET", &socket);
     let waits = home.path().join("provider-waits");
     std::fs::create_dir(&waits).unwrap();
     let record = |id: &str| {
@@ -266,14 +270,34 @@ async fn closing_an_unloaded_session_ends_its_kept_wait() {
     }
     let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
     runtime.stdout = Arc::new(Mutex::new(Box::new(tokio::io::sink())));
-    runtime
-        .handle_session_close(JsonRpcMessage {
+    let close = || {
+        runtime.handle_session_close(JsonRpcMessage {
             id: Some(json!(2)),
             method: Some("session/close".into()),
             params: json!({"sessionId":"closed"}),
         })
-        .await
-        .unwrap();
+    };
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let daemon = async {
+        let (stream, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+            .await
+            .expect("the daemon was not asked")
+            .unwrap();
+        let (read, mut write) = stream.into_split();
+        let mut line = String::new();
+        BufReader::new(read).read_line(&mut line).await.unwrap();
+        write
+            .write_all(b"{\"type\":\"done\",\"id\":1}\n")
+            .await
+            .unwrap();
+        serde_json::from_str::<Value>(&line).unwrap()
+    };
+    let (closed, request) = tokio::join!(close(), daemon);
+    closed.unwrap();
+    assert_eq!(request, json!({"type":"cancel","id":1,"close":"closed"}));
+    assert!(record("closed").exists(), "the daemon decides");
+    drop(listener);
+    close().await.unwrap();
     assert!(!record("closed").exists(), "a later attach would resume it");
     assert!(record("other").exists());
 }

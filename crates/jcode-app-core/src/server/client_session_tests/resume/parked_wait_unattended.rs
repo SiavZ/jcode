@@ -92,3 +92,41 @@ fn a_wait_whose_host_answers_approvals_stays_for_the_next_attach() {
         });
     }
 }
+
+/// `session/close` over the session's own connection, or, when the bridge has
+/// not loaded it, over a new one. Another attached client keeps its wait.
+#[test]
+fn closing_a_session_leaves_the_wait_to_another_attached_client() {
+    for (other, loaded) in [(true, true), (true, false), (false, true), (false, false)] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let provider = ClaudeProvider::new(1);
+        let id = idle_session();
+        let calls = provider.clone();
+        daemon(&provider, move |server| async move {
+            let mut owner = park(&server, &id, Wait::Live).await;
+            let close = json!({"type":"cancel","id":9,"close":id}).to_string();
+            if loaded && other {
+                let mut closing = Client::connect(&server, &id, &[]).await;
+                closing.until(done(1)).await;
+                closing.send(&close).await;
+                closing.disconnect().await;
+            } else if loaded {
+                owner.send(&close).await;
+            } else {
+                if !other {
+                    drop((owner.reader, owner.writer));
+                    pass(Duration::from_secs(2)).await;
+                    owner = Client::open(&server, &close).await;
+                    owner.until(done(9)).await;
+                } else {
+                    Client::open(&server, &close).await.until(done(9)).await;
+                }
+            }
+            pass(DAY).await;
+            let sent = if other { 2 } else { 1 };
+            assert_eq!(calls.calls(), sent, "other={other} loaded={loaded}");
+            assert!(!usage_limit_resume::has_pending_resume(&id));
+            drop(owner);
+        });
+    }
+}

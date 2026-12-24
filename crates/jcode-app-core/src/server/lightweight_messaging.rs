@@ -75,6 +75,25 @@ pub(super) async fn dispatch(
             )
             .await;
         }
+        Request::Cancel {
+            id,
+            close: Some(session_id),
+            ..
+        } => {
+            // An attach waits here until the wait is gone.
+            let _reserved = sessions.reserve(&session_id).await;
+            let attached = client_connections
+                .read()
+                .await
+                .values()
+                .any(|info| info.session_id == session_id);
+            if !attached {
+                crate::server::swarm::cancel_session_turn(&session_id).await;
+            }
+            if client_event_tx.send(ServerEvent::Done { id }).is_err() {
+                crate::logging::debug("Client disconnected before event delivery");
+            }
+        }
         Request::NotifySession {
             id,
             session_id,

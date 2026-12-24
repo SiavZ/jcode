@@ -257,6 +257,7 @@ impl RemoteConnection {
         let request = Request::Cancel {
             id: self.next_request_id,
             turn: None,
+            close: None,
         };
         self.next_request_id += 1;
         self.send_request_with_interrupt_trigger(request, Some(reason))

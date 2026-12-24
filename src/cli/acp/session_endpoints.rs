@@ -325,7 +325,8 @@ impl AcpRuntime {
             // it would refuse the next prompt's requests.
             let id = session.next_id();
             let turn = Some(turn);
-            if let Err(error) = session.send(&Request::Cancel { id, turn }).await {
+            let close = None;
+            if let Err(error) = session.send(&Request::Cancel { id, turn, close }).await {
                 crate::logging::warn(&format!(
                     "ACP cancel of a running turn was not delivered to the daemon: {error:#}"
                 ));
@@ -337,8 +338,12 @@ impl AcpRuntime {
             session.cancel_notify.notify_waiters();
             // A queued prompt has not reached the daemon; its own turn runs on.
             if !session.prompt_queued.load(Ordering::SeqCst) {
-                let id = session.next_id();
-                if let Err(error) = session.send(&Request::Cancel { id, turn: None }).await {
+                let request = Request::Cancel {
+                    id: session.next_id(),
+                    turn: None,
+                    close: None,
+                };
+                if let Err(error) = session.send(&request).await {
                     crate::logging::debug(&format!(
                         "ACP cancel was not delivered to the daemon: {error:#}"
                     ));
@@ -368,16 +373,34 @@ impl AcpRuntime {
         if let Some(session) = self.sessions.lock().await.remove(&session_id) {
             session.cancel_requested.store(true, Ordering::SeqCst);
             session.cancel_notify.notify_waiters();
-            let id = session.next_id();
-            if let Err(error) = session.send(&Request::Cancel { id, turn: None }).await {
+            let request = Request::Cancel {
+                id: session.next_id(),
+                turn: None,
+                close: Some(session_id.clone()),
+            };
+            if let Err(error) = session.send(&request).await {
                 crate::logging::debug(&format!(
                     "ACP close cancellation was not delivered to the daemon: {error:#}"
                 ));
             }
         } else {
-            // No daemon turn to stop from here, but a wait kept for the next
-            // attach would send the closed session's request again.
-            crate::server::cancel_pending_resume(&session_id);
+            // Not attached from here, but the daemon may still run it, for
+            // another client or for none.
+            let request = Request::Cancel {
+                id: 1,
+                turn: None,
+                close: Some(session_id.clone()),
+            };
+            let asked = jcode_ext::one_shot_request(&request, |event| match event {
+                ServerEvent::Done { .. } => Some(Ok(())),
+                ServerEvent::Error { message, .. } => Some(Err(anyhow::anyhow!(message))),
+                _ => None,
+            });
+            if let Err(error) = asked.await {
+                crate::logging::debug(&format!("No daemon to close {session_id}: {error:#}"));
+                // A kept wait would send the closed session's request again.
+                crate::server::cancel_pending_resume(&session_id);
+            }
         }
         self.client.cancel_session(&session_id);
         self.write_result(id, json!({})).await?;
