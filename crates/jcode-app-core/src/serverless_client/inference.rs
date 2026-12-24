@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
 // ├── crates/jcode-app-core/src/serverless_client/exact_route.rs
 // ├── crates/jcode-app-core/src/serverless_client/exec_worker.rs
+// ├── crates/jcode-app-core/src/serverless_client/inference/proof.rs
 // ├── crates/jcode-app-core/src/serverless_client/inference/tests.rs
 // ├── crates/jcode-app-core/src/serverless_client/inference_routing_tests.rs
 // ├── crates/jcode-app-core/src/serverless_client/routing_catalog.rs

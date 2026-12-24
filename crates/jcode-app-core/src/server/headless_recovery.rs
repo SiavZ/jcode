@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/server/client_session.rs
 // ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery/failed.rs
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/live_turn/execution.rs
 // ├── crates/jcode-app-core/src/server/recovered_assignment.rs

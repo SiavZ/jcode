@@ -1617,6 +1617,7 @@
         {"target": "crates/jcode-base/src/file_history_assistant_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod assistant", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/file_history_tests/attributes.rs", "kind": "declaration", "usage": "test", "evidence": "mod attributes", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/file_history_tests/recovery.rs", "kind": "declaration", "usage": "test", "evidence": "mod recovery", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/file_history_tests/stalls.rs", "kind": "declaration", "usage": "test", "evidence": "mod stalls", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/file_history_tests/transcript.rs", "kind": "declaration", "usage": "test", "evidence": "mod transcript", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/file_history_tests/permissions.rs", "kind": "declaration", "usage": "test", "evidence": "mod permissions", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env::set_var, crate::env::remove_var"},

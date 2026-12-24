@@ -12,6 +12,7 @@
 // ├── crates/jcode-base/src/file_history_tests/attributes.rs
 // ├── crates/jcode-base/src/file_history_tests/permissions.rs
 // ├── crates/jcode-base/src/file_history_tests/recovery.rs
+// ├── crates/jcode-base/src/file_history_tests/stalls.rs
 // ├── crates/jcode-base/src/file_history_tests/transcript.rs
 // ├── crates/jcode-base/src/message.rs
 // ├── crates/jcode-base/src/session.rs

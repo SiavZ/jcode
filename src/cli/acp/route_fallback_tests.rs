@@ -2,6 +2,8 @@
 //! Invariants: Accounts are synthetic. Protocol fixtures use private streams and never contact a daemon or provider.
 //! Outbound module/file tree:
 //! src/cli/acp/route_fallback_tests.rs
+//! ├── src/cli/acp/assigned_account_tests.rs
+//! ├── src/cli/acp/model_order_tests.rs
 //! └── src/cli/acp/route_pin_tests.rs
 use super::*;
 

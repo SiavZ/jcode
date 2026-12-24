@@ -579,6 +579,7 @@
         {"target": "crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs", "kind": "static", "usage": "runtime", "evidence": "credential_lifecycle::GrantLifecycle"},
         {"target": "crates/jcode-app-core/src/serverless_client/exact_route.rs", "kind": "static", "usage": "runtime", "evidence": "ServerlessGatewayProvider,Selection"},
         {"target": "crates/jcode-app-core/src/serverless_client/exec_worker.rs", "kind": "static", "usage": "runtime", "evidence": "exec_worker::ExecutionWorker"},
+        {"target": "crates/jcode-app-core/src/serverless_client/inference/proof.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod proof", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/serverless_client/inference/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/serverless_client/inference_routing_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod routing_tests", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/serverless_client/routing_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "routing_catalog::initial_selection"},

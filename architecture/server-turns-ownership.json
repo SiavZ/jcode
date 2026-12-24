@@ -868,6 +868,13 @@
           "evidence": "register_agent_provider"
         },
         {
+          "target": "crates/jcode-app-core/src/server/headless_recovery/failed.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod failed",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/server/live_turn.rs",
           "kind": "static",
           "usage": "runtime",
@@ -8182,7 +8189,7 @@
       "build_identity": "jcode-app-core",
       "reusable": true,
       "purpose": "Retry an eligible failed turn on distinct pool-approved routes under the original lease.",
-      "invariants": "Bound retries and refuse replay after side effects, a partial persisted reply or a provider-specific wake.",
+      "invariants": "Bound retries and refuse replay after side effects, a partial persisted reply or a wake of another provider.",
       "public_api": [
         "retry_turn_with_server_failover"
       ],

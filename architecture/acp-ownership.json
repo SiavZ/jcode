@@ -84,6 +84,8 @@
       "purpose": "Verify an ACP session never reports the route of a model the daemon has left.", "invariants": "Accounts are synthetic. Protocol fixtures use private streams and never contact a daemon or provider.",
       "public_api": [], "tests": ["src/cli/acp/route_fallback_tests.rs"], "registrations": [],
       "outbound": [
+        {"target": "src/cli/acp/assigned_account_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod assigned_account_tests", "relation": "module-declaration"},
+        {"target": "src/cli/acp/model_order_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod model_order_tests", "relation": "module-declaration"},
         {"target": "src/cli/acp/route_pin_tests.rs", "kind": "static", "usage": "test", "evidence": "synthetic account routes and daemon fixtures"}
       ]
     }
