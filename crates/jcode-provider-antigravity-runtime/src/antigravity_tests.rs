@@ -375,9 +375,15 @@ async fn image_prompt_uses_official_acp_blocks_and_declines_unsupported_runtime(
         }
         let input =
             Message::user_with_images("inspect", vec![("image/png".into(), "c3ludGhldGlj".into())]);
-        let mut stream = provider.complete(&[input], &[], "", None).await.unwrap();
         let mut text = String::new();
         let mut error = None;
+        let mut stream = match provider.complete(&[input], &[], "", None).await {
+            Ok(stream) => stream,
+            Err(refused) => {
+                error = Some(refused.to_string());
+                Box::pin(tokio_stream::empty())
+            }
+        };
         while let Some(event) = stream.next().await {
             match event {
                 Ok(StreamEvent::TextDelta(chunk)) => text.push_str(&chunk),

@@ -36,6 +36,9 @@ for line in sys.stdin:
     result = {}
     if method == 'initialize':
         result = {'protocolVersion':1,'agentCapabilities':{'loadSession':not (root/'unsupported').exists()}}
+    elif method == 'session/new' and (root/'limited').exists():
+        send({'jsonrpc':'2.0','id':req['id'],'error':{'code':-32000,'message':'usage limit reached, try again in 10 minutes'}})
+        continue
     elif method == 'session/new':
         assert p['mcpServers'] == []
         session = 'official-'+str(os.getpid())
@@ -60,6 +63,9 @@ for line in sys.stdin:
         text = p['prompt'][0]['text']
         if text == 'busy':
             send({'jsonrpc':'2.0','id':req['id'],'error':{'code':-32603,'message':'upstream error','data':{'status':503}}})
+            continue
+        if text == 'limit':
+            send({'jsonrpc':'2.0','id':req['id'],'error':{'code':-32000,'message':'usage limit reached, try again in 10 minutes'}})
             continue
         if text == 'fail-prompt':
             send({'jsonrpc':'2.0','id':req['id'],'error':{'code':-32000,'message':'synthetic prompt failure'}})
@@ -436,4 +442,28 @@ async fn upstream_busy_keeps_live_session_without_replay_and_reports_actual_usag
             .count(),
         2
     );
+}
+
+/// A limit before the agent got the prompt opens no stream, so the server may
+/// wait and send the prompt. Once the agent has it, sending it again would put
+/// it in the agent's conversation twice.
+#[tokio::test]
+async fn only_a_prompt_the_agent_never_got_fails_before_the_stream_opens() {
+    let dir = fake();
+    let provider = provider(dir.path());
+    let prompts = || {
+        let log = requests(dir.path()).into_iter();
+        log.filter(|r| r["method"] == "session/prompt").count()
+    };
+    std::fs::write(dir.path().join("limited"), "").unwrap();
+    let task = [Message::user("limit")];
+    let refused = provider.complete(&task, &[], "", None).await.err();
+    assert!(refused.unwrap().to_string().contains("usage limit reached"));
+    assert_eq!(prompts(), 0);
+
+    std::fs::remove_file(dir.path().join("limited")).unwrap();
+    let mut stream = provider.complete(&task, &[], "", None).await.unwrap();
+    let error = stream.next().await.unwrap().unwrap_err();
+    assert!(error.to_string().contains("usage limit reached"));
+    assert_eq!(prompts(), 1);
 }
