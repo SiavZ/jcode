@@ -137,3 +137,41 @@ pub(in crate::server) async fn run_detached_system_turn_if_idle(
     )
     .await
 }
+
+/// Tell the attached clients of a Claude Code wake that a restart cut off. The
+/// Claude Code process that held its output is gone, so no turn can run it.
+pub(super) async fn tell_unread_wakes(
+    session_id: &str,
+    members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+) {
+    if !matches!(
+        crate::soft_interrupt_store::unread_wakes(session_id, false),
+        Ok(1..)
+    ) {
+        return;
+    }
+    let told = crate::server::fanout_live_client_event(
+        members,
+        session_id,
+        ServerEvent::Notification {
+            from_session: "jcode".to_string(),
+            from_name: Some("Jcode".to_string()),
+            notification_type: crate::protocol::NotificationType::Message {
+                scope: Some("background_activity".to_string()),
+                channel: None,
+                tldr: None,
+            },
+            message: UNREAD_WAKE.to_string(),
+        },
+    )
+    .await;
+    if told > 0
+        && let Err(error) = crate::soft_interrupt_store::unread_wakes(session_id, true)
+    {
+        crate::logging::warn(&format!(
+            "Could not drop the unread wake of {session_id}: {error:#}"
+        ));
+    }
+}
+
+pub(super) const UNREAD_WAKE: &str = "Claude Code background work reported back just before Jcode restarted, and its result was not read. Ask about it to continue.";

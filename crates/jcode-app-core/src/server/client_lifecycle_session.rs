@@ -151,11 +151,18 @@ impl Connection<'_> {
                     self.last_available_models_snapshot = Some(snapshot);
                 }
                 let resumed_id = self.client_session_id.clone();
+                // Read before the queue can deliver: a completion that finished
+                // during the reload may wait there too, and must wake once.
+                let queued = crate::soft_interrupt_store::load(&resumed_id).unwrap_or_default();
                 tokio::spawn(async move {
                     let pending = crate::background::global()
                         .take_reload_pending_completions(&resumed_id)
                         .await;
-                    for completed in pending {
+                    for mut completed in pending {
+                        completed.wake &= !crate::soft_interrupt_store::holds_completion(
+                            &queued,
+                            &completed.task_id,
+                        );
                         crate::bus::Bus::global()
                             .publish(crate::bus::BusEvent::BackgroundTaskCompleted(completed));
                     }

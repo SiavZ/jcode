@@ -96,3 +96,29 @@ Code: `src/cli/acp/`.
   scheduled, not when the reminder is saved. If the daemon stops a second time
   in between, the continuation is lost. This ordering is older than this work
   and is not fixed yet.
+
+## Queued messages and tool approvals
+
+A message the daemon queues for a busy or parked session (a background
+completion, a peer or swarm message, a system note, a phone prompt) is also
+written to `pending-soft-interrupts/<session>.json` before it is queued. The
+copy goes away once the saved transcript holds the message. After a daemon stop,
+a kill included, the next attach or worker revival queues what the file holds,
+except messages the transcript already has from after they were queued. So a
+message runs once. It still waits for a parked turn to end.
+
+- A Claude Code wake cannot run after a restart, because the Claude Code process
+  that held its output is gone. The next attached client reads one notice that
+  the result was not read. The entry stays on disk until a client got it.
+- A steer from a client stays with that client, which sends it again. It is
+  written only when the daemon closes the session. File activity notices are
+  hints and are handled the same way.
+- The file is not synced to the disk platter: it survives a killed process, not
+  a power loss.
+
+A tool approval whose client went away refuses that session's gated calls. Only
+a new approval route or a prompt a person typed lifts the refusal. Prompts a
+client sends by itself (loops, pokes, resends) carry `typed: false` and never
+lift it. When several clients are attached and the newest one leaves, the next
+newest is asked. Time spent waiting for a person does not count toward a tool's
+foreground budget.

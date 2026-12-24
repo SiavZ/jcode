@@ -62,9 +62,10 @@ fn append_take_and_clear_round_trip() {
     )
     .expect("append peer message");
 
-    let taken = take(session_id).expect("take interrupts");
+    let taken = restore(session_id, |_, _| false, |_| false).expect("take interrupts");
     assert_eq!(taken.len(), 3);
     assert_eq!(taken[2].source, SoftInterruptSource::PeerMessage);
+    settle(session_id, &[]).expect("settle delivered interrupts");
     assert!(load(session_id).expect("reload after take").is_empty());
 
     append(
@@ -170,4 +171,60 @@ fn corrupt_primary_keeps_existing_backup_recovery() {
     let recovered = load(session).unwrap();
     assert_eq!(recovered.len(), 1);
     assert_eq!(recovered[0].client_id.as_deref(), Some("recoverable-id"));
+}
+
+/// Another process's entry, and one no live queue holds, wait for a restore.
+#[test]
+fn settle_and_snapshot_only_touch_what_this_process_queued() {
+    let _env = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let session = "owned-entries";
+    let message = |content: &str| SoftInterruptMessage {
+        content: content.into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    };
+    let left = || -> Vec<String> {
+        let entries = load(session).unwrap();
+        entries.into_iter().map(|entry| entry.content).collect()
+    };
+    append(session, message("deferred")).unwrap();
+    update(session, |entries| {
+        let mut dead = PersistedSoftInterrupt::from(message("dead process"));
+        dead.owner = Some("gone".into());
+        entries.push(dead);
+        true
+    })
+    .unwrap();
+    for text in ["same", "same", "task bg-7 done"] {
+        add(session, &message(text));
+    }
+    settle(session, &[message("same"), message("task bg-7 done")]).unwrap();
+    assert_eq!(
+        left(),
+        ["deferred", "dead process", "same", "task bg-7 done"]
+    );
+    snapshot(session, &[message("new")]).unwrap();
+    assert_eq!(left(), ["new", "deferred", "dead process"]);
+
+    // One delivery accounts for one of two equal messages.
+    append(session, message("deferred")).unwrap();
+    let mut delivered = vec!["deferred"];
+    let restored = restore(
+        session,
+        |text, _| match delivered.iter().position(|seen| *seen == text) {
+            Some(index) => delivered.remove(index) == text,
+            None => false,
+        },
+        |_| false,
+    )
+    .unwrap();
+    assert_eq!(restored.len(), 3);
+    assert_eq!(left(), ["new", "dead process", "deferred"]);
+    settle(session, &[]).unwrap();
+    assert!(left().is_empty());
+
+    let queued = [message("task bg-7 done")];
+    assert!(holds_completion(&queued, "bg-7") && !holds_completion(&queued, "bg-8"));
 }

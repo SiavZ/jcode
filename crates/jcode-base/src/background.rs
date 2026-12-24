@@ -168,6 +168,7 @@ mod scoped;
 #[path = "background/stall_watchdog.rs"]
 mod stall_watchdog;
 
+pub(crate) use model::process_instance_token;
 pub use model::{
     BackgroundCleanupResult, BackgroundTaskEventKind, BackgroundTaskEventRecord,
     BackgroundTaskInfo, BackgroundTaskWaitReason, BackgroundTaskWaitResult,
