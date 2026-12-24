@@ -1,9 +1,43 @@
+// Purpose: Run the requested reload, rebuild, update or restart when the TUI ends.
+// Invariants: The new process gets the session id and the working directory of the old one.
+// Outbound module/file tree:
+// src/cli/hot_exec.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/session_rebuild.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/jarvis.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// ├── src/cli/hibernate_wait.rs
+// ├── src/cli/hot_exec/install_update.rs
+// ├── src/cli/hot_exec/restart.rs
+// ├── src/cli/hot_exec/source_update.rs
+// └── src/cli/selfdev.rs
 use anyhow::Result;
 use std::process::Command as ProcessCommand;
 
 pub use crate::session_rebuild::{hot_rebuild, spawn_background_session_rebuild};
 
-use crate::{build, tui::RunResult, update};
+use crate::{build, tui::RunResult};
+
+mod install_update;
+mod restart;
+mod source_update;
+
+pub use install_update::{hot_update, run_update};
+pub(super) use restart::take_local_resume;
+use restart::{RestartMode, hot_restart};
+#[cfg(test)]
+pub(super) use source_update::check_for_updates_in;
+pub use source_update::{
+    check_for_updates, get_repo_dir, local_commits_ahead_of_upstream, run_auto_update,
+};
 
 /// Re-exec must carry both the overlay (including cleared inherited runtime
 /// credentials) and an explicit mode so startup defaults cannot change it.
@@ -49,84 +83,6 @@ pub fn execute_requested_action(run_result: &RunResult) -> Result<()> {
     }
 
     Ok(())
-}
-
-enum RestartMode {
-    Preserve,
-    Local,
-}
-
-const LOCAL_RESUME_ENV: &str = "JCODE_LOCAL_RESUME";
-
-/// Only the replacement client can consume the draft. Do not pass an
-/// auto-continuation instruction to the daemon, its tools or a later launch.
-pub(super) fn take_local_resume(session: Option<&str>, local: bool) -> Option<u32> {
-    let marker = jcode_env::var_os(LOCAL_RESUME_ENV)?;
-    crate::env::remove_var(LOCAL_RESUME_ENV);
-    let Some((owner, target)) = marker.to_str().and_then(|s| s.split_once(':')) else {
-        crate::logging::warn("Invalid local resume marker. Skipping continuation.");
-        return None;
-    };
-    if !local || target.is_empty() || Some(target) != session {
-        return None;
-    }
-    match owner.parse::<std::num::NonZeroU32>() {
-        Ok(pid) => Some(pid.get()),
-        Err(err) => {
-            crate::logging::warn(&format!("Invalid local resume owner PID: {err}"));
-            None
-        }
-    }
-}
-
-fn restart_command(
-    exe: &std::path::Path,
-    session_id: &str,
-    mode: RestartMode,
-    is_selfdev: bool,
-) -> ProcessCommand {
-    let mut cmd = match mode {
-        RestartMode::Preserve => reexec_command(exe),
-        RestartMode::Local => {
-            let mut cmd = jcode_env::command(exe);
-            // --no-serverless clears session state at startup, but socket_path()
-            // still honors JCODE_SOCKET ahead of the runtime directory default.
-            for key in crate::serverless_client::SERVERLESS_SESSION_ENV {
-                cmd.env_remove(key);
-            }
-            cmd.env_remove("JCODE_SOCKET")
-                .env_remove("JCODE_PER_RUN_SERVER_OWNER_PID")
-                .env_remove("JCODE_SERVERLESS")
-                .env_remove("JCODE_SERVERLESS_HOST")
-                .env_remove("JCODE_RELOAD_FAST_START")
-                .env(
-                    LOCAL_RESUME_ENV,
-                    format!("{}:{session_id}", std::process::id()),
-                )
-                .arg("--no-serverless");
-            cmd
-        }
-    };
-    if is_selfdev {
-        cmd.arg("self-dev");
-    }
-    cmd.env("JCODE_RESUMING", "1")
-        .arg("--resume")
-        .arg(session_id)
-        .args(crate::tui::jarvis::reexec_args());
-    cmd
-}
-
-fn hot_restart(session_id: &str, mode: RestartMode) -> Result<()> {
-    let cwd = std::env::current_dir()?;
-    let exe = std::env::current_exe()?;
-    let is_selfdev = crate::cli::selfdev::client_selfdev_requested();
-    crate::logging::info(&format!("Restarting with current binary: {:?}", exe));
-    let mut cmd = restart_command(&exe, session_id, mode, is_selfdev);
-    cmd.current_dir(cwd);
-    let err = crate::platform::replace_process(&mut cmd);
-
-    Err(anyhow::anyhow!("Failed to exec {:?}: {}", exe, err))
 }
 
 pub fn hot_reload(session_id: &str) -> Result<()> {
@@ -216,453 +172,9 @@ pub fn hot_reload(session_id: &str) -> Result<()> {
     ))
 }
 
-fn install_update(update: update::PreparedUpdate) -> Result<Option<std::path::PathBuf>> {
-    let Some(version) = update.latest_version() else {
-        if repair_stale_shared_server_after_update_check() {
-            reload_server_after_update("repaired stale server target");
-        }
-        super::output::print_centered(&format!(
-            "Already up to date ({})",
-            jcode_build_meta::version()
-        ));
-        return Ok(None);
-    };
-    let action = if matches!(update, update::PreparedUpdate::MainSource { .. }) {
-        "Building"
-    } else {
-        "Downloading"
-    };
-    super::output::print_centered(&format!(
-        "{action} {} → {version}...",
-        jcode_build_meta::version(),
-    ));
-    let path = update::install_prepared_update_blocking(&update, |progress| {
-        super::output::print_centered(&format!(
-            "{version} {}",
-            update::format_download_progress_bar(progress)
-        ));
-    })?;
-    super::output::print_centered(&format!("✅ Updated to {version}"));
-    if reload_server_after_update("installed update") {
-        super::output::print_centered("Live-reloaded running jcode server and connected sessions.");
-    } else {
-        super::output::print_centered("Next launch will use the new version.");
-    }
-    Ok(Some(path))
-}
-
-pub fn hot_update(session_id: &str) -> Result<()> {
-    let cwd = std::env::current_dir()?;
-    let is_selfdev = crate::cli::selfdev::client_selfdev_requested();
-    let mut exe = std::env::current_exe()?;
-    super::output::print_centered("Checking for updates...");
-
-    match update::prepare_update_blocking().and_then(install_update) {
-        Ok(Some(path)) => {
-            exe = build::client_update_candidate(is_selfdev)
-                .map(|(p, _)| p)
-                .unwrap_or(path);
-            super::output::print_centered(&format!("Restarting with session {session_id}..."));
-        }
-        Ok(None) => {}
-        Err(e) => {
-            super::output::print_centered(&format!(
-                "✗ Update failed: {}",
-                update::summarize_update_error(&format!("{e:#}"))
-            ));
-        }
-    }
-
-    crate::env::set_var("JCODE_RESUMING", "1");
-    let mut cmd = reexec_command(&exe);
-    if is_selfdev {
-        cmd.arg("self-dev");
-    }
-    cmd.arg("--resume")
-        .arg(session_id)
-        .args(crate::tui::jarvis::reexec_args())
-        .arg("--no-update")
-        .current_dir(&cwd);
-    let err = crate::platform::replace_process(&mut cmd);
-    Err(anyhow::anyhow!("Failed to exec {:?}: {}", exe, err))
-}
-
-pub fn get_repo_dir() -> Option<std::path::PathBuf> {
-    build::get_repo_dir()
-}
-
-/// Minimum interval between `git fetch` update probes across all jcode
-/// processes. Every source-build client spawn used to fetch unconditionally,
-/// so spawning N clients at once ran N concurrent `git fetch` + ssh sessions
-/// against the remote. One probe per interval per machine is plenty; a marker
-/// file's mtime coordinates it (same pattern as the session-backup pruner).
-const UPDATE_FETCH_INTERVAL_SECS: u64 = 15 * 60;
-
-fn claim_update_fetch_slot() -> bool {
-    let Ok(base) = crate::storage::jcode_dir() else {
-        // Cannot coordinate without a home dir; fall back to probing.
-        return true;
-    };
-    let marker = base.join("update-fetch.stamp");
-    if let Ok(metadata) = std::fs::metadata(&marker)
-        && let Ok(modified) = metadata.modified()
-        && let Ok(age) = std::time::SystemTime::now().duration_since(modified)
-        && age.as_secs() < UPDATE_FETCH_INTERVAL_SECS
-    {
-        return false;
-    }
-    // Touch before fetching so a spawn burst collapses to ~one fetch.
-    std::fs::write(&marker, b"1").is_ok()
-}
-
-/// `None` means the source checkout is unavailable or has no tracking branch.
-pub fn check_for_updates() -> Result<Option<bool>> {
-    check_for_updates_in(get_repo_dir().as_deref(), claim_update_fetch_slot)
-}
-
-pub(super) fn check_for_updates_in(
-    repo_dir: Option<&std::path::Path>,
-    claim_fetch: impl FnOnce() -> bool,
-) -> Result<Option<bool>> {
-    let Some(repo_dir) = repo_dir else {
-        return Ok(None);
-    };
-    // Unlike @{u}, these commands distinguish a valid local branch without
-    // tracking from an inaccessible repository or a broken upstream ref.
-    let branch = source_update_git(repo_dir, &["rev-parse", "--symbolic-full-name", "HEAD"])?;
-    if branch == "HEAD" {
-        return Ok(None); // Detached source checkouts cannot be auto-updated either.
-    }
-    let upstream = source_update_git(repo_dir, &["for-each-ref", "--format=%(upstream)", &branch])?;
-    if upstream.is_empty() {
-        return Ok(None);
-    }
-
-    // Do not fetch or claim the shared throttle slot for an untracked branch.
-    if claim_fetch() {
-        source_update_git(repo_dir, &["fetch", "-q"])?;
-    }
-    // When another process claimed the slot, use the fresh-enough local refs.
-    let behind = source_update_git(repo_dir, &["rev-list", "--count", "HEAD..@{u}"])?;
-    let count: u64 = behind.parse()?;
-    Ok(Some(count > 0))
-}
-
-fn source_update_git(repo_dir: &std::path::Path, args: &[&str]) -> Result<String> {
-    use anyhow::Context;
-
-    let output = ProcessCommand::new("git")
-        .args(args)
-        .current_dir(repo_dir)
-        .output()
-        .with_context(|| format!("Could not run git {}", args.join(" ")))?;
-    if !output.status.success() {
-        anyhow::bail!(
-            "git {}: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-    }
-    Ok(String::from_utf8(output.stdout)?.trim().to_string())
-}
-
-/// True when the source checkout has local commits that upstream lacks, so a
-/// fast-forward pull (and therefore auto-update) can never succeed. Returns
-/// `None` when the repo or upstream cannot be inspected.
-pub fn local_commits_ahead_of_upstream() -> Option<bool> {
-    let repo_dir = get_repo_dir()?;
-    let ahead = ProcessCommand::new("git")
-        .args(["rev-list", "--count", "@{u}..HEAD"])
-        .current_dir(&repo_dir)
-        .output()
-        .ok()?;
-    if !ahead.status.success() {
-        return None;
-    }
-    let count: u32 = String::from_utf8_lossy(&ahead.stdout)
-        .trim()
-        .parse()
-        .unwrap_or(0);
-    Some(count > 0)
-}
-
-pub fn run_auto_update() -> Result<()> {
-    use crate::bus::{Bus, BusEvent, UpdateStatus};
-
-    let repo_dir =
-        get_repo_dir().ok_or_else(|| anyhow::anyhow!("Could not find jcode repository"))?;
-
-    update::run_git_pull_ff_only(&repo_dir, true)?;
-
-    crate::logging::info("Building updated source version...");
-    let hash = build::current_git_hash(&repo_dir)?;
-    let build_output = ProcessCommand::new("cargo")
-        .args(["build", "--release"])
-        .env("CARGO_TARGET_DIR", repo_dir.join("target"))
-        .env("JCODE_BUILD_GIT_HASH", &hash)
-        .current_dir(&repo_dir)
-        .output()?;
-
-    if !build_output.status.success() {
-        let stderr = String::from_utf8_lossy(&build_output.stderr);
-        let stdout = String::from_utf8_lossy(&build_output.stdout);
-        if !stderr.trim().is_empty() {
-            crate::logging::error(&format!("auto-update cargo stderr:\n{}", stderr.trim()));
-        }
-        if !stdout.trim().is_empty() {
-            crate::logging::info(&format!("auto-update cargo stdout:\n{}", stdout.trim()));
-        }
-        anyhow::bail!("cargo build failed");
-    }
-
-    build::install_local_release(&repo_dir)?;
-
-    let version = format!("main-{hash}");
-    Bus::global().publish(BusEvent::UpdateStatus(UpdateStatus::Installed {
-        version: version.clone(),
-    }));
-
-    // With a live TUI session, let the app reload gracefully (input line
-    // saved, current turn finished, session resumed) instead of exec-ing over
-    // the running interface, which visibly resets the screen.
-    if let Some(session_id) = crate::get_current_session() {
-        use crate::bus::{ClientMaintenanceAction, SessionUpdateStatus};
-        crate::logging::info(&format!(
-            "Updated to {}. Requesting graceful session reload...",
-            version
-        ));
-        Bus::global().publish(BusEvent::SessionUpdateStatus(
-            SessionUpdateStatus::ReadyToReload {
-                session_id,
-                action: ClientMaintenanceAction::Update,
-                version,
-            },
-        ));
-        return Ok(());
-    }
-
-    crate::logging::info(&format!("Updated to {}. Restarting...", version));
-    std::thread::sleep(std::time::Duration::from_millis(250));
-
-    let exe = build::client_update_candidate(false)
-        .map(|(p, _)| p)
-        .or_else(|| std::env::current_exe().ok())
-        .ok_or_else(|| anyhow::anyhow!("No executable path found after update"))?;
-    let args: Vec<String> = std::env::args()
-        .skip(1)
-        .filter(|arg| arg != "--serverless" && arg != "--no-serverless")
-        .collect();
-
-    let err = crate::platform::replace_process(reexec_command(&exe).args(&args).arg("--no-update"));
-
-    Err(anyhow::anyhow!(
-        "Failed to exec new binary {:?}: {}",
-        exe,
-        err
-    ))
-}
-
-/// Explicit updates follow the configured channel for release and dev builds alike.
-/// Source rebuilds belong to self-dev and /rebuild, not the stable update path.
-pub fn run_update(channel: Option<&str>, set_channel_only: bool) -> Result<()> {
-    let explicit_channel = channel
-        .map(|value| {
-            crate::config::UpdateChannel::parse(value)
-                .ok_or_else(|| anyhow::anyhow!("Unknown update channel: {value}"))
-        })
-        .transpose()?;
-    if let Some(channel) = explicit_channel {
-        crate::config::Config::set_update_channel(channel)?;
-        if set_channel_only {
-            return Ok(());
-        }
-        super::output::print_centered(&format!("Update channel: {channel}"));
-    } else if set_channel_only {
-        anyhow::bail!("--set-channel-only requires --channel, --prerelease, or --stable");
-    }
-    let check_label =
-        match explicit_channel.unwrap_or_else(|| crate::config::config().features.update_channel) {
-            crate::config::UpdateChannel::Preview => "Checking GitHub for latest prerelease...",
-            crate::config::UpdateChannel::Main => "Checking GitHub for latest source commit...",
-            _ => "Checking GitHub for latest release...",
-        };
-    super::output::print_centered(check_label);
-    let update = update::prepare_update_with_channel_blocking(explicit_channel).map_err(|e| {
-        anyhow::anyhow!(
-            "Update check failed: {}",
-            update::summarize_update_error(&format!("{e:#}"))
-        )
-    })?;
-    install_update(update)?;
-    Ok(())
-}
-
-fn repair_stale_shared_server_after_update_check() -> bool {
-    match build::repair_stale_shared_server_channel() {
-        Ok(build::SharedServerRepair::Repaired {
-            previous,
-            repaired_to,
-        }) => {
-            crate::logging::info(&format!(
-                "update: repaired stale shared-server channel {:?} -> {}",
-                previous, repaired_to
-            ));
-            super::output::print_centered(&format!(
-                "Repaired stale server reload target: {}",
-                repaired_to
-            ));
-            true
-        }
-        Ok(build::SharedServerRepair::AlreadyCurrent) => false,
-        Err(error) => {
-            crate::logging::warn(&format!(
-                "update: failed to repair stale shared-server channel: {}",
-                error
-            ));
-            false
-        }
-    }
-}
-
-fn reload_server_after_update(reason: &str) -> bool {
-    let exe = build::client_update_candidate(false)
-        .map(|(path, _)| path)
-        .or_else(|| std::env::current_exe().ok());
-    let Some(exe) = exe else {
-        crate::logging::warn("update: could not find jcode binary to reload stale server");
-        return false;
-    };
-
-    let output = ProcessCommand::new(&exe)
-        .args(["--no-update", "server", "reload", "--force", "--json"])
-        .output();
-    match output {
-        Ok(output) if output.status.success() => {
-            let reloaded = serde_json::from_slice::<serde_json::Value>(&output.stdout)
-                .ok()
-                .and_then(|v| v.get("reloaded").and_then(|flag| flag.as_bool()))
-                .unwrap_or(false);
-            crate::logging::info(&format!(
-                "update: requested server reload after {} via {:?} (reloaded={})",
-                reason, exe, reloaded
-            ));
-            reloaded
-        }
-        Ok(output) => {
-            crate::logging::warn(&format!(
-                "update: server reload after {} failed with status {:?}: {}",
-                reason,
-                output.status.code(),
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-            false
-        }
-        Err(error) => {
-            crate::logging::warn(&format!(
-                "update: failed to request server reload after {} via {:?}: {}",
-                reason, exe, error
-            ));
-            false
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn hot_restart_local_drops_serverless_route_and_grant() {
-        let _lock = crate::storage::lock_test_env();
-        let _socket = jcode_env::EnvVarGuard::set("JCODE_SOCKET", "/tmp/jcode-serverless-42.sock");
-        let _owner = jcode_env::EnvVarGuard::set("JCODE_PER_RUN_SERVER_OWNER_PID", "42");
-        let _runtime = jcode_env::EnvVarGuard::set("JCODE_SERVERLESS_RUNTIME", "serverless");
-        let _grant = jcode_env::EnvVarGuard::set("JCODE_SERVERLESS_GRANT", "test-grant");
-        let _dir = jcode_env::EnvVarGuard::set("JCODE_RUNTIME_DIR", "local-runtime");
-        let exe = std::env::current_exe().unwrap();
-        let cmd = restart_command(&exe, "session_test", RestartMode::Local, false);
-        assert_eq!(cmd.get_program(), exe.as_os_str());
-        let args: Vec<_> = cmd.get_args().collect();
-        assert_eq!(&args[..3], ["--no-serverless", "--resume", "session_test"]);
-        let marker = format!("{}:session_test", std::process::id());
-        assert!(
-            cmd.get_envs().any(|(key, value)| key == LOCAL_RESUME_ENV
-                && value == Some(std::ffi::OsStr::new(&marker)))
-        );
-        assert!(
-            !args
-                .iter()
-                .any(|arg| *arg == "--serverless" || *arg == "--socket")
-        );
-        for key in [
-            "JCODE_SOCKET",
-            "JCODE_PER_RUN_SERVER_OWNER_PID",
-            "JCODE_SERVERLESS",
-            "JCODE_SERVERLESS_HOST",
-            "JCODE_SERVERLESS_GRANT",
-        ]
-        .into_iter()
-        .chain(
-            crate::serverless_client::SERVERLESS_SESSION_ENV
-                .iter()
-                .copied(),
-        ) {
-            assert!(
-                cmd.get_envs().any(|(k, v)| k == key && v.is_none()),
-                "{key}"
-            );
-        }
-        assert!(
-            cmd.get_envs().any(|(k, v)| k == "JCODE_RUNTIME_DIR"
-                && v == Some(std::ffi::OsStr::new("local-runtime")))
-        );
-        assert_eq!(
-            jcode_env::var("JCODE_SERVERLESS_GRANT").unwrap(),
-            "test-grant"
-        );
-    }
-
-    #[test]
-    fn hot_restart_local_marker_is_session_scoped_and_consumed_before_spawn() {
-        let _lock = crate::storage::lock_test_env();
-        for (marker, local, expected) in [
-            ("42:session_test", true, Some(42)),
-            ("42:session_test", false, None),
-            ("42:other", true, None),
-            ("0:session_test", true, None),
-            ("invalid:session_test", true, None),
-            ("4294967296:session_test", true, None),
-            ("session_test", true, None),
-        ] {
-            let _marker = jcode_env::EnvVarGuard::set(LOCAL_RESUME_ENV, marker);
-            assert_eq!(take_local_resume(Some("session_test"), local), expected);
-            assert!(jcode_env::var_os(LOCAL_RESUME_ENV).is_none());
-            assert!(take_local_resume(Some("session_test"), true).is_none());
-        }
-    }
-
-    #[test]
-    fn hot_restart_preserves_serverless_socket_and_selfdev() {
-        let _lock = crate::storage::lock_test_env();
-        let _runtime = jcode_env::EnvVarGuard::set("JCODE_SERVERLESS_RUNTIME", "serverless");
-        let _socket = jcode_env::EnvVarGuard::set("JCODE_SOCKET", "private.sock");
-        let cmd = restart_command(
-            std::path::Path::new("jcode"),
-            "session_test",
-            RestartMode::Preserve,
-            true,
-        );
-        let args: Vec<_> = cmd.get_args().take(4).collect();
-        assert_eq!(
-            args,
-            ["--serverless", "self-dev", "--resume", "session_test"]
-        );
-        assert!(
-            cmd.get_envs().any(
-                |(k, v)| k == "JCODE_SOCKET" && v == Some(std::ffi::OsStr::new("private.sock"))
-            )
-        );
-    }
 
     fn assert_reexec_mode(runtime: Option<&str>, expected_arg: &str) {
         let _lock = crate::storage::lock_test_env();
