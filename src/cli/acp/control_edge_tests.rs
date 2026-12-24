@@ -280,6 +280,7 @@ async fn send_drains_daemon_events_while_its_write_is_blocked() {
         system_reminder: None,
         active_skill: None,
         no_reply: false,
+        typed: None,
     };
     tokio::time::timeout(Duration::from_secs(10), session.send(&request))
         .await

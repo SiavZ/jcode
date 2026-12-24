@@ -64,6 +64,16 @@ use super::*;
 #[cfg(test)]
 use crate::tui::app as app_mod;
 
+/// Submit a prompt a person just entered; it lifts a lost tool approval.
+pub(in crate::tui::app) async fn submit_typed_remote_input(
+    app: &mut App,
+    remote: &mut RemoteConnection,
+    prepared: input::PreparedInput,
+) -> Result<()> {
+    input::note_typed_prompt(app, &prepared.expanded);
+    submit_prepared_remote_input(app, remote, prepared).await
+}
+
 pub(in crate::tui::app) async fn submit_prepared_remote_input(
     app: &mut App,
     remote: &mut RemoteConnection,

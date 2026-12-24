@@ -81,6 +81,7 @@ async fn terminal_done_then_immediate_message_reconciles_finished_turn() {
             system_reminder: None,
             active_skill: None,
             server_failover: false,
+            typed: None,
         },
         session_id,
         &mut state,
@@ -110,6 +111,7 @@ async fn terminal_done_then_immediate_message_reconciles_finished_turn() {
                 system_reminder: None,
                 active_skill: None,
                 server_failover: false,
+                typed: None,
             })
             .unwrap();
         // Force the real actor's worst-case ordering: after Done, both input

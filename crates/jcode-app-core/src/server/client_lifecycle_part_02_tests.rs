@@ -110,6 +110,7 @@ async fn client_initiated_turn_fans_out_stream_and_terminal_events_to_live_attac
             system_reminder: None,
             active_skill: None,
             server_failover: false,
+            typed: None,
         },
         session_id,
         &mut ProcessingState {

@@ -361,3 +361,78 @@ async fn b9r4_a5_a_stale_full_access_answer_grants_nothing_after_a_new_route() {
     let access: Vec<_> = bindings.iter().map(|bound| bound.full_access).collect();
     assert_eq!(access, [false, false]);
 }
+
+/// A client lost with its approval open and a terminal attached; the turn is over.
+async fn marked() -> (Turn, Side) {
+    let mut turn = Turn::start(true, false).await;
+    turn.asked().await;
+    let side = tui(&turn).await;
+    tokio::io::AsyncWriteExt::shutdown(&mut turn.writer)
+        .await
+        .unwrap();
+    model_calls(&turn, 2).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(turn.runs(), 0);
+    (turn, side)
+}
+
+/// How often the gated call ran in the turn that `request` starts.
+async fn runs_after(request: serde_json::Value) -> usize {
+    let (turn, mut side) = marked().await;
+    send(&mut side.1, request).await;
+    model_calls(&turn, 4).await;
+    side.2.abort();
+    turn.task.abort();
+    turn.runs()
+}
+
+#[tokio::test]
+async fn b9r6_3_only_a_prompt_a_person_typed_lifts_the_refusal() {
+    let _lock = crate::storage::lock_test_env();
+    let looped = "[Timed loop: 3000s remaining] Continue the task.";
+    let overnight = "Overnight auto-poke for run `r1`. Continue the overnight run.";
+    let notice =
+        "**Background task** `ab12` · `bash` failed\n\nWhy did this fail? Run it again.";
+    let mut runs = vec![];
+    for (content, typed) in [
+        (looped, None),
+        (overnight, None),
+        ("resent by the terminal", Some(false)),
+        (notice, None),
+        (notice, Some(true)),
+        (looped, Some(true)),
+        ("go on", None),
+    ] {
+        let mut request = json!({"type":"message","id":8,"content":content});
+        if let Some(typed) = typed {
+            request["typed"] = json!(typed);
+        }
+        runs.push(runs_after(request).await);
+    }
+    assert_eq!(runs, [0, 0, 0, 0, 1, 1, 1]);
+}
+
+#[tokio::test]
+async fn b9r6_1_a_refused_prompt_does_not_lift_the_refusal() {
+    let _lock = crate::storage::lock_test_env();
+    let (turn, mut side) = marked().await;
+    send(
+        &mut side.1,
+        json!({"type":"message","id":8,"content":"use it","active_skill":"not-installed"}),
+    )
+    .await;
+    until(&mut side.0, |e| {
+        matches!(e, ServerEvent::Error { id: 8, .. })
+    })
+    .await;
+    let session = session_id(&turn).await;
+    send(
+        &mut side.1,
+        json!({"type":"notify_session","id":9,"session_id":session,"message":"wake"}),
+    )
+    .await;
+    model_calls(&turn, 4).await;
+    side.2.abort();
+    turn.task.abort();
+    assert_eq!(turn.runs(), 0);
+}

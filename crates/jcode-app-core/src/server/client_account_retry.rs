@@ -150,6 +150,7 @@ mod tests {
             system_reminder: Some("remember".into()),
             active_skill: None,
             server_failover: false,
+            typed: None,
         }
     }
 

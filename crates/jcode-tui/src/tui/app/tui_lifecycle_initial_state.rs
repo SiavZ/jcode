@@ -233,6 +233,7 @@ impl App {
             power_inhibitor: crate::power_inhibit::PowerInhibitor::new(),
             should_quit: false,
             queued_messages: Vec::new(),
+            typed_prompts: Vec::new(),
             queued_message_images: Vec::new(),
             queued_commands: Vec::new(),
             queued_command_attachments: Vec::new(),

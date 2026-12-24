@@ -30,6 +30,7 @@ impl Connection<'_> {
                 system_reminder,
                 active_skill,
                 no_reply,
+                typed,
             } => {
                 // The terminal the user types in is the one to ask.
                 tool::ask_user_route::touch(&self.client_connection_id);
@@ -137,6 +138,7 @@ impl Connection<'_> {
                         system_reminder,
                         active_skill,
                         server_failover: self.supports_server_failover,
+                        typed,
                     },
                     &self.client_session_id,
                     &mut ProcessingState {
@@ -229,6 +231,7 @@ impl Connection<'_> {
                             system_reminder: None,
                             active_skill: None,
                             server_failover: self.supports_server_failover,
+                            typed: None,
                         },
                         &self.client_session_id,
                         &mut ProcessingState {
@@ -335,6 +338,7 @@ impl Connection<'_> {
                         system_reminder: None,
                         active_skill: None,
                         server_failover: false,
+                        typed: None,
                     },
                     &self.client_session_id,
                     &mut ProcessingState {

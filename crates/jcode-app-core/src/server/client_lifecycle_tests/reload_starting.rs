@@ -49,6 +49,7 @@ fn reload_starting_rejects_new_turn_without_spawning_processing_task() {
                 system_reminder: None,
                 active_skill: None,
                 server_failover: false,
+                typed: None,
             },
             "session_guard",
             &mut ProcessingState {

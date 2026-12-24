@@ -231,6 +231,7 @@ impl AcpRuntime {
                                 system_reminder: planning.then(|| PLAN_MODE_REMINDER.to_string()),
                                 active_skill: None,
                                 no_reply: false,
+                                typed: None,
                             })
                             .await;
                         match sent {

@@ -142,6 +142,7 @@ async fn start_message_in(
             images: Vec::new(),
             system_reminder: None,
             active_skill,
+            typed: None,
         },
         &session_id,
         &mut ProcessingState {

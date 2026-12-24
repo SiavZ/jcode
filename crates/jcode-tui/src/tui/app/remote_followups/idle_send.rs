@@ -64,6 +64,7 @@ pub(super) async fn dispatch_idle_followup(app: &mut App, remote: &mut RemoteCon
             return;
         }
         let combined = messages.join("\n\n");
+        crate::tui::app::input::note_typed_batch(app, &messages, &combined);
         let preserve_visible_turn =
             crate::tui::app::commands::queued_messages_are_only_pokes(&messages);
         if !messages.is_empty() && !preserve_visible_turn {

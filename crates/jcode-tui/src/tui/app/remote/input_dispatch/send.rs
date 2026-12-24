@@ -94,6 +94,11 @@ pub(in crate::tui::app) async fn begin_remote_send_with_origin(
             reminder
         }
     });
+    let typed = if retry_attempts > 0 {
+        Some(false)
+    } else {
+        app.typed_prompts.contains(&content).then_some(true)
+    };
     let msg_id = remote
         .send_message_with_origin(
             content.clone(),
@@ -101,6 +106,7 @@ pub(in crate::tui::app) async fn begin_remote_send_with_origin(
             system_reminder.clone(),
             app.active_skill.clone(),
             jarvis_voice,
+            typed,
         )
         .await;
     let msg_id = match msg_id {
@@ -118,6 +124,7 @@ pub(in crate::tui::app) async fn begin_remote_send_with_origin(
             return Err(error);
         }
     };
+    app.typed_prompts.retain(|prompt| *prompt != content);
     crate::logging::info(&format!(
         "RECOVERY_SEND_SUBMITTED session_id={:?} request_id={} content_bytes={} images={} retry_attempts={} is_system={}",
         app.remote_session_id,

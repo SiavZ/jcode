@@ -132,6 +132,7 @@ impl Connection<'_> {
                                     system_reminder: None,
                                     active_skill: None,
                                     server_failover: true,
+                                    typed: None,
                                 },
                                 &self.client_session_id,
                                 &mut ProcessingState {

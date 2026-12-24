@@ -62,6 +62,7 @@ pub(super) async fn launch(
         system_reminder,
         active_skill: _,
         server_failover,
+        typed: _,
     } = message;
     let publication = crate::server::swarm::begin_turn_publication(client_session_id).await;
     publication

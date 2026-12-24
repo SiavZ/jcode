@@ -37,6 +37,7 @@ fn test_protocol_request_roundtrip_randomized_samples() -> Result<()> {
             images: images.clone(),
             system_reminder: system_reminder.clone(),
             no_reply: rng.random_bool(0.5),
+            typed: None,
         };
         let decoded = parse_request_json(&serde_json::to_string(&req)?)?;
         let Request::Message {
@@ -45,6 +46,7 @@ fn test_protocol_request_roundtrip_randomized_samples() -> Result<()> {
             images: decoded_images,
             system_reminder: decoded_system_reminder,
             no_reply: decoded_no_reply,
+            typed,
         } = decoded
         else {
             return Err(anyhow!("expected randomized Message"));

@@ -347,6 +347,7 @@ async fn client_turn_usage_limit_error_carries_retry_after_secs() {
             images: Vec::new(),
             system_reminder: None,
             active_skill: None,
+            typed: None,
         },
         session_id,
         &mut ProcessingState {

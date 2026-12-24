@@ -307,7 +307,7 @@ async fn dispatch_prepared(
                 // Local prefix parsers are not a remote skill resolver. In
                 // particular /plan-custom and /improve-custom must not become
                 // client-side loop commands or consult laptop session storage.
-                return submit_prepared_remote_input(app, remote, prepared).await;
+                return submit_typed_remote_input(app, remote, prepared).await;
             }
         }
 
@@ -365,7 +365,7 @@ async fn dispatch_prepared(
                 {
                     return Ok(());
                 }
-                return submit_prepared_remote_input(app, remote, prepared).await;
+                return submit_typed_remote_input(app, remote, prepared).await;
             }
             // Skills and paths are not actions. The local fallback logs only
             // the built-ins it actually claims, including command sequences.
@@ -380,7 +380,7 @@ async fn dispatch_prepared(
         }
 
         match app.send_action(false) {
-            SendAction::Submit => submit_prepared_remote_input(app, remote, prepared).await?,
+            SendAction::Submit => submit_typed_remote_input(app, remote, prepared).await?,
             SendAction::Queue => {
                 queue_prepared_remote_input(app, prepared);
             }
