@@ -18,6 +18,7 @@
 // ├── crates/jcode-serverless/src/gateway/turns/checkpoint.rs
 // ├── crates/jcode-serverless/src/gateway/turns/client_error_body_tests.rs
 // ├── crates/jcode-serverless/src/gateway/turns/errors.rs
+// ├── crates/jcode-serverless/src/gateway/turns/reply.rs
 // ├── crates/jcode-serverless/src/gateway/turns_tests.rs
 // ├── crates/jcode-serverless/src/gateway/usage.rs
 // ├── crates/jcode-serverless/src/lib.rs
@@ -30,6 +31,7 @@
 // ├── crates/jcode-serverless/src/gateway.rs
 // ├── crates/jcode-serverless/src/gateway/sessions.rs
 // ├── crates/jcode-serverless/src/gateway/startup.rs
+// ├── crates/jcode-serverless/src/gateway/turns/reply.rs
 // └── crates/jcode-serverless/src/gateway/turns_tests.rs
 //! Durable live-turn execution, crash recovery, and transcript persistence.
 
@@ -37,6 +39,7 @@ use super::*;
 
 mod checkpoint;
 mod errors;
+mod reply;
 use anyhow::Context;
 pub(super) use checkpoint::{StoredTranscript, StoredTurn, handle_result, resume_checkpoint};
 use checkpoint::{
@@ -454,70 +457,13 @@ pub(super) async fn handle_live_turn(
             turn,
         );
     }
-    match outcome {
-        Ok((response, turn_count, served_account, usage, response_usage)) => {
-            let mut out = serde_json::json!({
-                "served_account": served_account,
-                "session_id": session_id,
-                "tenant_id": ctx.tenant_id().as_key(),
-                "response": response,
-                "turn_count": turn_count,
-            });
-            if let Some(model) = usage
-                .as_ref()
-                .and_then(|(model, _)| receipt_model(&req.provider, model))
-            {
-                out["served_model"] = model.into();
-            }
-            if include_response_usage && let Some(usage) = response_usage {
-                out["response_usage"] = serde_json::to_value(usage)?;
-            }
-            let out = out.to_string();
-            if let Some(emitter) = events.as_mut() {
-                return emitter.finish(stream, "200 OK", &out).await;
-            }
-            respond(stream, "200 OK", "application/json", out.as_bytes()).await
-        }
-        Err((status, error)) => {
-            crate::gateway::oplog::log(format!("gateway turn failed ({status}): {error:#}"));
-            // Only an ordinary pre-work quota rejection is a usage notice.
-            // Downcasting through a terminal context would discard the stop.
-            if status == "402 Payment Required"
-                && let Some(exhausted) = error.downcast_ref::<super::usage::Exhausted>()
-            {
-                let body = serde_json::to_vec(exhausted)?;
-                if let Some(emitter) = events.as_mut() {
-                    errors.record(status, &exhausted.to_string());
-                    return emitter
-                        .finish(stream, status, &String::from_utf8_lossy(&body))
-                        .await;
-                }
-                return errors
-                    .send(
-                        stream,
-                        status,
-                        "application/json",
-                        &body,
-                        &exhausted.to_string(),
-                    )
-                    .await;
-            }
-            let body = client_error_body(&format!("{error:#}"));
-            let prompt = jcode_provider_core::parse_failover_prompt_message(&body);
-            let summary = prompt
-                .as_ref()
-                .map(|p| p.reason.as_str())
-                .unwrap_or_else(|| {
-                    body.strip_prefix("turn execution or persistence failed: ")
-                        .unwrap_or(&body)
-                });
-            if let Some(emitter) = events.as_mut() {
-                errors.record(status, summary);
-                return emitter.finish(stream, status, &body).await;
-            }
-            errors
-                .send(stream, status, "text/plain", body.as_bytes(), summary)
-                .await
-        }
-    }
+    reply::send_outcome(
+        stream,
+        &errors,
+        &req.provider,
+        include_response_usage,
+        events,
+        outcome,
+    )
+    .await
 }
