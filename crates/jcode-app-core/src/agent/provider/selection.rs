@@ -102,6 +102,40 @@ impl Agent {
         )
     }
 
+    /// Move to another Claude Code account because this one ran out of usage. The
+    /// user chose nothing: the account the session leaves stays its assigned one.
+    pub(crate) fn fail_over_to_route(
+        &mut self,
+        selection: &crate::provider::RouteSelection,
+    ) -> Result<()> {
+        let kind = crate::provider::AccountProviderKind::ClaudeCode;
+        let home = self
+            .provider
+            .account_failover_home(kind)
+            .or_else(|| self.provider.account_pin(kind))
+            .or_else(|| {
+                let label = self.provider.resolved_account_label(kind)?;
+                match crate::session_accounts::pin_for_label(kind, &label) {
+                    Ok(pin) => Some(pin),
+                    Err(error) => {
+                        logging::warn(&format!("Failover keeps no home account: {error:#}"));
+                        None
+                    }
+                }
+            });
+        self.set_route_selection_from_provider_state_event(
+            selection,
+            crate::provider::ProviderModelSelectionSource::Startup,
+        )?;
+        self.provider.set_account_failover_home(kind, home.clone());
+        if let Some(home) = home {
+            let homes = &mut self.session.account_failover_home;
+            homes.insert(kind.key().to_string(), home);
+        }
+        self.persist_session_best_effort("account failover home");
+        Ok(())
+    }
+
     pub(crate) fn set_route_selection_from_auth(
         &mut self,
         selection: &crate::provider::RouteSelection,

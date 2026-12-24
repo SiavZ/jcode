@@ -24,6 +24,7 @@
 
 use super::markup::{TOOL_CALL_END, TOOL_CALL_START, transcript_answer};
 use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// ChatGPT built-ins that execute in OpenAI's remote sandbox. Their view of
 /// files, disks, processes and the environment is not the user's computer.
@@ -34,6 +35,28 @@ pub(super) fn sandbox_tools(builtin: &[String]) -> Vec<String> {
         .filter(|tool| tool.starts_with("container.") || tool.starts_with("python"))
         .cloned()
         .collect()
+}
+
+/// Whether a page state shows that ChatGPT used its sandbox in this turn, even
+/// when the answer itself never arrives.
+pub(super) fn sandbox_ran(state: &Value) -> bool {
+    let builtin = state["builtin"].as_array().into_iter().flatten();
+    SandboxCall::from_state(state).is_some()
+        || !sandbox_tools(
+            &builtin
+                .filter_map(|tool| tool.as_str().map(str::to_string))
+                .collect::<Vec<_>>(),
+        )
+        .is_empty()
+}
+
+/// A failure after sandbox use says so, so a restart does not send the turn again.
+pub(super) fn sandbox_failure(error: anyhow::Error, ran: &AtomicBool) -> anyhow::Error {
+    if ran.load(Ordering::Relaxed) {
+        error.context(jcode_provider_core::recovery::INFERENCE_NO_REPLAY)
+    } else {
+        error
+    }
 }
 
 /// Correction appended to the prompt when the model answered from ChatGPT's
@@ -137,6 +160,27 @@ pub(super) fn redirected_response(call: &SandboxCall) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failure_after_sandbox_use_counts_as_work() {
+        use jcode_provider_core::recovery::{TurnStop, turn_stop};
+        for (state, stop) in [
+            (json!({"builtin": ["web.run"], "sandboxCall": null}), None),
+            (json!({"error": "limited"}), None),
+            (
+                json!({"builtin": ["python"], "complete": false}),
+                Some(TurnStop::CommittedWork),
+            ),
+            (
+                json!({"sandboxCall": {"code": "bash -lc ls", "before": []}}),
+                Some(TurnStop::CommittedWork),
+            ),
+        ] {
+            let ran = AtomicBool::new(sandbox_ran(&state));
+            let error = sandbox_failure(anyhow::anyhow!("HTTP 503"), &ran);
+            assert_eq!(turn_stop(&format!("{error:#}")), stop, "{state}");
+        }
+    }
 
     #[test]
     fn only_remote_execution_builtins_count_as_sandbox() {

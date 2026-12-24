@@ -207,6 +207,7 @@ pub(crate) use await_members_state::subscribe_dependency as subscribe_await_depe
 mod background_tasks;
 mod client_actions;
 pub use self::client_actions::fork_session;
+pub use self::usage_limit_resume::cancel_pending_resume;
 mod client_api;
 mod client_comm;
 mod client_comm_channels;

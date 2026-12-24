@@ -133,7 +133,7 @@ async fn finalize_failure_keeps_committed_memory_disk_and_files_coherent() {
     let mut session = Session::create(None, None);
     let cp = user(&mut session, "first");
     mutate(&session.id, &path, Some(b"edited")).unwrap();
-    FAIL_NEXT_FINALIZE.with(|flag| flag.set(true));
+    FAIL_NEXT_FINALIZE.set(Some(|| ()));
     assert!(
         session
             .rewind_checkpoint(&cp.id, ConversationAndFiles)
@@ -150,7 +150,7 @@ async fn finalize_failure_keeps_committed_memory_disk_and_files_coherent() {
 
     let cp = user(&mut session, "second");
     mutate(&session.id, &path, Some(b"keep files")).unwrap();
-    FAIL_NEXT_FINALIZE.with(|flag| flag.set(true));
+    FAIL_NEXT_FINALIZE.set(Some(|| ()));
     assert!(
         session
             .rewind_checkpoint(&cp.id, ConversationOnly)
@@ -286,8 +286,8 @@ fn links_preserve_edit_behavior_but_disable_unsafe_restore() {
     assert!(restore("s", &cp.id).is_err());
 }
 
-/// A rewind holds the history lock while it waits to persist. Prompts in other
-/// sessions take that lock from Tokio workers.
+/// A rewind holds its session's history lock while it waits to persist. Prompts
+/// in that session take it from Tokio workers; those in others do not wait.
 #[cfg(unix)]
 #[test]
 fn waiting_for_the_history_lock_leaves_the_runtime_responsive() {
@@ -300,8 +300,9 @@ fn waiting_for_the_history_lock_leaves_the_runtime_responsive() {
     let mut rewound = Session::create(None, None);
     let checkpoint = user(&mut rewound, "edit");
     mutate(&rewound.id, &work.path().join("f"), Some(b"edit")).unwrap();
-    let mut other = Session::create(None, None);
-    let bound = user(&mut other, "other");
+    let mut unrelated = Session::create(None, None);
+    let mut other = rewound.clone();
+    let bound = checkpoint.clone();
     let input_id = other.messages.last().unwrap().id.clone();
     let listed = other.clone();
     let mut created = other.clone();
@@ -342,7 +343,21 @@ fn waiting_for_the_history_lock_leaves_the_runtime_responsive() {
             .unwrap()
             .block_on(rewound.rewind_checkpoint(&checkpoint.id, RewindMode::ConversationAndFiles))
     });
-    let rewind_waits = eventually(&|| HISTORY_LOCK.try_lock().is_err());
+    let rewind_waits = eventually(&|| {
+        let (free_tx, free) = channel();
+        let id = listed.id.clone();
+        std::thread::spawn(move || {
+            let _ = checkpoints(&id);
+            let _ = free_tx.send(());
+        });
+        free.recv_timeout(Duration::from_millis(200)).is_err()
+    });
+    let (prompted_tx, prompted) = channel();
+    std::thread::spawn(move || {
+        user(&mut unrelated, "prompt in another session");
+        let _ = prompted_tx.send(());
+    });
+    let unrelated_ran = prompted.recv_timeout(wait).is_ok();
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
@@ -379,6 +394,7 @@ fn waiting_for_the_history_lock_leaves_the_runtime_responsive() {
 
     assert!(save_stalled, "the journal open did not stall");
     assert!(rewind_waits, "the rewind never took the history lock");
+    assert!(unrelated_ran, "a prompt in another session waited");
     assert!(ran_during_create, "a checkpoint capture stopped the timer");
     assert!(ran_during_bind, "a checkpoint binding stopped the timer");
     assert!(ran_during_list, "a checkpoint listing stopped the timer");
@@ -386,8 +402,10 @@ fn waiting_for_the_history_lock_leaves_the_runtime_responsive() {
     line.unwrap().unwrap();
     stalled_save.join().unwrap().unwrap();
     rewind.join().unwrap().unwrap();
+    // The rewind removed the checkpoint, so a binding that waited may refuse.
     let (created, bound, listed) = results.unwrap();
-    assert!(created.unwrap() && bound.unwrap() && listed.unwrap());
+    assert!(created.unwrap() && listed.unwrap());
+    bound.unwrap();
 }
 
 /// Every read of the rewound session's own history can stall: while resolving

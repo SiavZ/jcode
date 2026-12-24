@@ -347,6 +347,11 @@ impl Provider for ClaudeCodeProvider {
         tokens.is_stale(text) && (kept || !tokens.is_unfinished(text))
     }
 
+    fn take_back_wake(&self, text: &str) {
+        let mut tokens = self.wake_tokens.lock().unwrap_or_else(|p| p.into_inner());
+        tokens.take_back(text);
+    }
+
     async fn complete_simple(&self, prompt_text: &str, system: &str) -> Result<String> {
         self.complete_simple_with_usage(prompt_text, system)
             .await

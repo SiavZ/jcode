@@ -127,6 +127,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
     let mut overload_used = restored.as_ref().map_or(0, |s| s.overload_resumes_used);
     let mut restored = restored;
     let mut persisted = restored.is_some();
+    let mut from_earlier_daemon = persisted;
     let ran = turn_lease.zip(restored.as_ref().map_or(Some(false), |s| s.ran_tools));
     let margin = restored.as_ref().map_or(Duration::ZERO, |s| s.margin);
     let text = "This turn was waiting to retry when Jcode restarted and was not continued. Send a message to continue.";
@@ -140,8 +141,20 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
     }
     loop {
         let wait_started = Utc::now().timestamp_millis();
+        // Work the provider reports only with its failure.
+        if let Some(lease) = turn_lease
+            && jcode_provider_core::recovery::turn_stop(&crate::util::format_error_chain(&error))
+                == Some(jcode_provider_core::recovery::TurnStop::CommittedWork)
+        {
+            lease.ran_tools.store(true, Ordering::Relaxed);
+        }
         let decision = if let Some(state) = restored.take() {
             restored_decision(&state, Utc::now())
+        } else if held
+            .as_deref()
+            .is_some_and(|agent| hidden_agent_ran(agent, turn_lease))
+        {
+            UsageLimitDecision::NotUsageLimit
         } else {
             decide_with_budgets(&error, quota_used, overload_used)
         };
@@ -161,10 +174,9 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
                         };
                     }
                 }
-                let retry_after_secs = error_retry_after_secs(&error);
                 return ResumeOutcome::Failed {
                     error,
-                    retry_after_secs,
+                    retry_after_secs: None,
                     guard: held,
                 };
             }
@@ -315,6 +327,14 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
                 guard,
                 completion_report: None,
             };
+        }
+        // The process that held the wake's follow-up is gone, and the follow-up
+        // did nothing before the limit: have its session go on with it.
+        if std::mem::take(&mut from_earlier_daemon)
+            && guard.pending_input_has_wake()
+            && let Some(wake) = guard.last_message_text()
+        {
+            guard.provider_handle().take_back_wake(wake);
         }
         match plan.kind {
             ResumeKind::UsageLimit => quota_used += 1,

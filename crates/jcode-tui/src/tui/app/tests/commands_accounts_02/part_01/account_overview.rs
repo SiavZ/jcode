@@ -49,6 +49,7 @@ fn test_account_ux_overview_focuses_current_claude_code_instance() {
             label: Some("work".to_string()),
             pinned: true,
             is_default: false,
+            home: None,
         }]);
 
         app.open_account_picker(None);

@@ -113,23 +113,34 @@ pub(super) async fn set_session_model(
     }
     Ok(())
 }
-/// Every event the bridge holds was sent before the reply just read, so what it says
-/// about the current model is out of date. A catalog keeps its lists.
-fn drop_older_model_reports(session: &DaemonSession) {
-    let keep = |event: &mut ServerEvent| {
-        if let ServerEvent::AvailableModelsUpdated {
+/// Every event the bridge holds was sent before the reply just read. Apply what it
+/// says about the current model now, in order, so its replay cannot undo the reply.
+/// A catalog keeps its lists for the replay.
+fn settle_older_model_reports(session: &DaemonSession, state: &mut SessionUiState) {
+    let mut keep = |event: &mut ServerEvent| match event {
+        ServerEvent::AvailableModelsUpdated {
             provider_name,
             provider_model,
             ..
-        } = event
-        {
-            (*provider_name, *provider_model) = (None, None);
+        } => {
+            state.name_model(provider_name.take(), provider_model.take());
+            true
         }
-        !matches!(event, ServerEvent::ModelChanged { id: 0, .. })
+        // Read again, a reply applied here changes nothing: its id is known.
+        ServerEvent::ModelChanged { id, .. } => {
+            let reply = *id != 0;
+            state.apply_model_event(event);
+            reply
+        }
+        ServerEvent::ReasoningEffortChanged { .. } => {
+            state.apply_model_event(event);
+            false
+        }
+        _ => true,
     };
     // The wake first: `claim_wake` moves its events to `deferred`.
     if let Some(wake) = &mut *session.wake.lock().unwrap_or_else(|e| e.into_inner()) {
-        wake.events.retain_mut(keep);
+        wake.events.retain_mut(&mut keep);
     }
     let mut deferred = session.deferred.lock().unwrap_or_else(|e| e.into_inner());
     deferred.retain_mut(keep);
@@ -154,8 +165,9 @@ pub(super) async fn wait_for_model_changed(
     {
         anyhow::bail!(error.clone());
     }
-    drop_older_model_reports(session);
-    session.ui_state.lock().await.apply_model_event(&event);
+    let mut state = session.ui_state.lock().await;
+    settle_older_model_reports(session, &mut state);
+    state.apply_model_event(&event);
     Ok(true)
 }
 /// False when the daemon deferred the change to the end of the running turn.
@@ -167,22 +179,13 @@ pub(super) async fn wait_for_effort_changed(
         return Ok(false);
     };
     if let ServerEvent::ReasoningEffortChanged {
-        effort,
-        model,
-        error,
-        ..
-    } = event
+        error: Some(error), ..
+    } = &event
     {
-        if let Some(error) = error {
-            anyhow::bail!(error);
-        }
-        let mut state = session.ui_state.lock().await;
-        state.reasoning_effort = effort;
-        if model.is_some() && model != state.model {
-            state.forget_route();
-            state.model = model;
-            drop_older_model_reports(session);
-        }
+        anyhow::bail!(error.clone());
     }
+    let mut state = session.ui_state.lock().await;
+    settle_older_model_reports(session, &mut state);
+    state.apply_model_event(&event);
     Ok(true)
 }

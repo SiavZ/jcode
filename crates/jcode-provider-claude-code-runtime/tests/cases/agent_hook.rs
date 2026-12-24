@@ -17,6 +17,7 @@
 use super::*;
 use jcode_provider_core::SessionLaunchContext;
 
+const FINISHED: &str = "That agent has finished; a message would resume it in the background. Call Agent with run_in_background:false and tell the new agent what it needs from the earlier one, or use mcp__t3-code__delegate_task for a background agent.";
 const DENIED: &str = "Use mcp__t3-code__delegate_task for a background agent, or call Agent with run_in_background:false.";
 
 /// Clears the variable for one test, whoever started the test run.
@@ -88,7 +89,8 @@ async fn only_a_t3_session_gets_foreground_agents_and_the_agent_hook() {
     assert_eq!(
         hosted.as_object_mut().unwrap().remove("hooks"),
         Some(json!({"PreToolUse": [
-            {"matcher": "Agent", "hookCallbackIds": ["jcode-agent-foreground"]}
+            {"matcher": "Agent", "hookCallbackIds": ["jcode-agent-foreground"]},
+            {"matcher": "SendMessage", "hookCallbackIds": ["jcode-agent-foreground"]}
         ]}))
     );
     assert_eq!(hosted, plain, "nothing else changes");
@@ -125,18 +127,25 @@ async fn agent_calls_in_a_turn_run_in_the_foreground_or_are_refused() {
     let fake = Fake::new();
     let provider = fake.provider();
     host_server(&provider, "t3-code");
-    let refused = json!({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": DENIED,
-    }});
+    let refused = |reason: &str| {
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }})
+    };
     for (call, expected) in [
         ("jcode-agent-foreground absent", rewritten()),
         ("jcode-agent-foreground false", json!({})),
-        ("jcode-agent-foreground true", refused),
+        ("jcode-agent-foreground true", refused(DENIED)),
         ("jcode-agent-foreground 7", json!({})),
         ("jcode-agent-foreground no-input", json!({})),
         ("another-hook true", json!({})),
+        (
+            "jcode-agent-foreground send a15d26fc3f8113dd0",
+            refused(FINISHED),
+        ),
+        ("jcode-agent-foreground send reviewer", json!({})),
     ] {
         let events = run_turn(&provider, &[Message::user(&format!("agent {call}"))], None).await;
         assert!(errors(&events).is_empty(), "{call}: {events:?}");

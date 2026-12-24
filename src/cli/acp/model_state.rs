@@ -16,22 +16,7 @@ pub(super) fn apply_model_catalog(
     routes: Vec<crate::provider::ModelRoute>,
     effort: Option<String>,
 ) {
-    let provider_changed = provider
-        .as_ref()
-        .is_some_and(|p| state.provider_name.as_ref() != Some(p));
-    if model
-        .as_ref()
-        .is_some_and(|m| state.model.as_ref() != Some(m))
-        || provider_changed
-    {
-        state.forget_route();
-    }
-    if provider.is_some() {
-        state.provider_name = provider;
-    }
-    if model.is_some() {
-        state.model = model;
-    }
+    let provider_changed = state.name_model(provider, model);
     state.available_models = models;
     // The daemon strips routes from catalogs too large to broadcast. Like the TUI,
     // keep the routes this session knows until the provider changes.
@@ -43,6 +28,29 @@ pub(super) fn apply_model_catalog(
     }
 }
 impl SessionUiState {
+    /// Whether `model` names the model this session is on. OpenRouter's own reports
+    /// leave out the upstream a route pins: `vendor/m` for `vendor/m@Upstream`.
+    fn is_on_model(&self, model: &str) -> bool {
+        let known = self.model.as_deref();
+        known == Some(model)
+            || known
+                .and_then(|known| known.split_once('@'))
+                .is_some_and(|(unpinned, _)| unpinned == model)
+    }
+    /// The daemon says what the session is on; `None` says nothing. A model or
+    /// provider it was not on ends the selected route. True for another provider.
+    pub(super) fn name_model(&mut self, provider: Option<String>, model: Option<String>) -> bool {
+        let provider_changed = provider
+            .as_ref()
+            .is_some_and(|provider| self.provider_name.as_ref() != Some(provider));
+        let model = model.filter(|model| provider_changed || !self.is_on_model(model));
+        if provider_changed || model.is_some() {
+            self.forget_route();
+        }
+        self.provider_name = provider.or(self.provider_name.take());
+        self.model = model.or(self.model.take());
+        provider_changed
+    }
     /// The daemon left the model or provider the route was selected with. The route
     /// that a refusal of a queued change would restore belongs to that model too.
     pub(super) fn forget_route(&mut self) {
@@ -70,7 +78,9 @@ impl SessionUiState {
     pub(super) fn adopt_accounts(&mut self, accounts: &[crate::protocol::SessionAccountInfo]) {
         let account = accounts
             .iter()
-            .find(|account| account.provider == "claude-code");
+            .find(|account| account.provider == "claude-code")
+            // A failover's backup is not the choice; the account it stands in for is.
+            .map(|account| account.home.as_deref().unwrap_or(account));
         if let (None, Some(account)) = (&self.selected_route, account) {
             let pinned = account.label.as_deref().filter(|_| account.pinned);
             self.claude_code_method = pinned.map(|label| {
@@ -118,7 +128,7 @@ impl SessionUiState {
                 route_selection,
                 ..
             } => {
-                if *id != 0 && *id < self.last_model_reply {
+                if *id != 0 && *id <= self.last_model_reply {
                     return false;
                 }
                 let deferred = self.deferred_route.take_if(|deferred| deferred.id == *id);
@@ -135,13 +145,8 @@ impl SessionUiState {
                     // The daemon answers in order, so an older queued change is settled.
                     self.deferred_route.take_if(|deferred| deferred.id < *id);
                 }
-                if *id == 0
-                    && (self.model.as_ref() != Some(model)
-                        || provider_name
-                            .as_ref()
-                            .is_some_and(|provider| self.provider_name.as_ref() != Some(provider)))
-                {
-                    self.forget_route();
+                if *id == 0 {
+                    self.name_model(provider_name.clone(), Some(model.clone()));
                 }
                 if let Some(route) = route_selection {
                     self.select_route(Some(route.clone()));
@@ -154,11 +159,31 @@ impl SessionUiState {
                     // request this client does not track is one it cannot explain.
                     self.selected_route = None;
                 }
-                self.apply_model_changed(
-                    model.clone(),
-                    provider_name.clone(),
-                    reasoning_effort.clone(),
-                );
+                let model = match &self.model {
+                    // Keep the pinned spelling, which finds the route again.
+                    Some(known) if *id == 0 => known.clone(),
+                    _ => model.clone(),
+                };
+                self.apply_model_changed(model, provider_name.clone(), reasoning_effort.clone());
+                true
+            }
+            // An effort can live in the model's name, so its change can name a model.
+            ServerEvent::ReasoningEffortChanged {
+                id,
+                effort,
+                model,
+                error,
+            } => {
+                let queued = self.deferred_effort.take_if(|(queued, _)| queued == id);
+                if error.is_some() {
+                    let Some((_, previous)) = queued else {
+                        return false;
+                    };
+                    self.reasoning_effort = previous;
+                    return true;
+                }
+                self.name_model(None, model.clone());
+                self.reasoning_effort = effort.clone();
                 true
             }
             _ => false,

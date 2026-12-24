@@ -57,9 +57,8 @@ pub(super) fn checkpoint_with_anchor(
     prompt: &str,
     boundary_message_id: Option<String>,
 ) -> Result<RewindCheckpoint> {
-    let _guard = HISTORY_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
+    let lock = history_lock(session_id);
+    let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
     let dir = directory(session_id)?;
     let mut history = load(&dir)?;
     let mut before = BTreeMap::new();
@@ -120,9 +119,8 @@ pub(super) fn checkpoint_with_anchor(
 }
 
 pub fn checkpoints(session_id: &str) -> Result<Vec<RewindCheckpoint>> {
-    let _guard = HISTORY_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
+    let lock = history_lock(session_id);
+    let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
     let dir = directory(session_id)?;
     let history = load(&dir)?;
     Ok(history
@@ -135,9 +133,8 @@ pub fn checkpoints(session_id: &str) -> Result<Vec<RewindCheckpoint>> {
 /// Paths are exposed for the caller to take the same locks as editing tools.
 /// Restore still performs a complete fresh preflight under the history lock.
 pub fn restore_paths(session_id: &str, checkpoint_id: &str) -> Result<Vec<PathBuf>> {
-    let _guard = HISTORY_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
+    let lock = history_lock(session_id);
+    let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
     let history = load(&directory(session_id)?)?;
     let checkpoint = history
         .checkpoints
@@ -157,9 +154,8 @@ pub(super) fn restore_with_commit(
     conversation_commit: Option<ConversationCommit>,
     commit: impl FnOnce() -> Result<()>,
 ) -> Result<usize> {
-    let _guard = HISTORY_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
+    let lock = history_lock(session_id);
+    let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
     let dir = directory(session_id)?;
     let mut history = load(&dir)?;
     let checkpoint = history
@@ -266,9 +262,8 @@ pub(super) fn restore_with_commit(
 }
 
 pub(super) fn mutate(session_id: &str, path: &Path, content: Option<&[u8]>) -> Result<()> {
-    let _guard = HISTORY_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
+    let lock = history_lock(session_id);
+    let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
     let dir = directory(session_id)?;
     let mut history = load(&dir)?;
     if history.checkpoints.is_empty() {

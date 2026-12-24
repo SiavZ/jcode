@@ -396,6 +396,22 @@ async fn a_parked_turn_stays_waiting_across_a_reattach() {
     expect(&mut output, &["running 3", "text Resumed."]).await;
 }
 
+/// T3 restarted while the turn ran or waited: Stop still names it.
+#[tokio::test]
+async fn stop_ends_a_turn_found_open_at_a_fresh_attach() {
+    let (runtime, _session, _daemon, _write, mut output, _thread) = hosted(true).await;
+    opt_in(&runtime);
+    runtime.sessions.lock().await.clear();
+    let mut next = reattached(&runtime, vec![turn_state("runtime-test", Some(3), 3)]).await;
+    expect(&mut output, &["running 3"]).await;
+    let session = runtime.sessions.lock().await["fixture"].clone();
+    assert_eq!(session.open_turn(), Some(turn(3)));
+    cancel(&runtime).await;
+    assert!(!session.cancel_requested.load(Ordering::SeqCst));
+    emit(&mut next, scoped(3, ServerEvent::Interrupted)).await;
+    expect(&mut output, &["ended 3"]).await;
+}
+
 #[test]
 fn a_replaced_runtime_and_an_ended_turn_never_reopen() {
     let mut tracker = TurnTracker::default();

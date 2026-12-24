@@ -182,6 +182,7 @@ impl App {
                         is_default: default.as_deref() == Some(label.as_str()),
                         label: Some(label.clone()),
                         pinned: true,
+                        home: None,
                     });
                 }
                 self.context_warning_shown = false;
@@ -223,6 +224,7 @@ impl App {
                         is_default: default.is_some(),
                         label: default,
                         pinned: false,
+                        home: None,
                     });
                 }
                 self.push_display_message(DisplayMessage::system(format!(

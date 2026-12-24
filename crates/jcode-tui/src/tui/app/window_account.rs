@@ -327,6 +327,7 @@ impl App {
                     label: Some(pin.label),
                     pinned: true,
                     is_default: false,
+                    home: None,
                 }
             }
             None => return None,
@@ -371,6 +372,7 @@ impl App {
             label: label.clone(),
             pinned,
             is_default,
+            home: None,
         });
         crate::auth::AuthStatus::invalidate_cache();
         // The answer to this window's own request: its Done announces it.

@@ -125,7 +125,7 @@ pub(super) async fn register_owned_durable_resume(
 
 /// Cancel the pending resume for `session_id`, if any. A user message
 /// supersedes the resume, and an explicit cancellation stops it.
-pub(in crate::server) fn cancel_pending_resume(session_id: &str) -> bool {
+pub fn cancel_pending_resume(session_id: &str) -> bool {
     let mut pending = PENDING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -148,6 +148,34 @@ pub(in crate::server) fn cancel_pending_resume(session_id: &str) -> bool {
             true
         }
         None => durable_removed,
+    }
+}
+
+/// Writes a provider wait back once the session that owned it is unloaded, as a
+/// daemon restart would have left it.
+pub(in crate::server) struct KeptWait(ResumeState);
+
+/// Hold this while unloading a session nobody stopped.
+pub(in crate::server) fn keep_wait_for_next_attach(session_id: &str) -> Option<KeptWait> {
+    let mut state = pending_state(session_id).unwrap_or_else(|error| {
+        crate::logging::error(&format!(
+            "Could not read the provider wait of {session_id}: {error:#}"
+        ));
+        None
+    })?;
+    // The cancelled runner still clears the record under its own generation.
+    state.generation = uuid::Uuid::new_v4().to_string();
+    Some(KeptWait(state))
+}
+
+impl Drop for KeptWait {
+    fn drop(&mut self) {
+        if let Err(error) = durable::save(&self.0, None) {
+            crate::logging::error(&format!(
+                "Could not keep the provider wait of {}: {error:#}",
+                self.0.session_id
+            ));
+        }
     }
 }
 

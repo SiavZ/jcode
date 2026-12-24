@@ -381,6 +381,7 @@ fn test_credentials_changed_for_another_label_does_not_resend_held_turn() {
         label: Some("claude-otter".to_string()),
         pinned: true,
         is_default: false,
+        home: None,
     });
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();

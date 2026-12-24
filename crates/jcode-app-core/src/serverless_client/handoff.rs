@@ -380,6 +380,15 @@ impl Submission<'_> {
                 .context("hosted turn outcome unknown: invalid turn response encoding")?;
             (status, body.to_owned())
         };
+        // A resumed leg follows a completed tool round.
+        if !resumed
+            && !status.is_success()
+            && let Some(context) = &self.request.context
+            && let Some(binding) = &context.inference_binding
+            && let Some(refusal) = inference::harmless_refusal(binding, self.session_id, &body)
+        {
+            return Err(refusal);
+        }
         finish(&self.request, status, body, observed)
     }
 

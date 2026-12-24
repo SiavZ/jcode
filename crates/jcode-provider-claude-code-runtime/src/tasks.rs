@@ -61,6 +61,13 @@ impl NativeTasks {
             .collect()
     }
 
+    /// Whether the task `id` runs; `None` when it is not known here.
+    pub(crate) fn is_running(&self, id: &str) -> Option<bool> {
+        let tasks = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        let task = tasks.iter().find(|task| task.view.task_id == id)?;
+        Some(task.view.is_running())
+    }
+
     pub(crate) fn stopped(&self, task_id: &str, run_id: &str) {
         if let Some(task) = self
             .0

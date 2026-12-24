@@ -91,6 +91,7 @@ fn remote_cli_usage_payload_replaces_previous_accounts_and_drives_the_panel() {
         label: Some("work".into()),
         pinned: true,
         is_default: false,
+        home: None,
     }];
     let event = |reports| ServerEvent::AccountUsage {
         id: 1,

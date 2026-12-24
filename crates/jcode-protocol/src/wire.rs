@@ -81,6 +81,10 @@ pub struct SessionAccountInfo {
     /// True when `label` is also the stored default account.
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_default: bool,
+    /// The account the session was assigned, while a usage-limit failover has it
+    /// on `label` instead. Clients that show or save the choice use this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<Box<SessionAccountInfo>>,
 }
 
 /// SDK-owned session tool declaration. Parameters is a JSON schema object.

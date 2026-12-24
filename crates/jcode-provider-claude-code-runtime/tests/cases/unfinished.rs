@@ -159,6 +159,31 @@ async fn wake_of_an_earlier_daemon_is_stale_and_silent() {
 }
 
 /// A turn Claude Code started itself after `command`, held or still running.
+/// jcode kept the limited follow-up's wait over a daemon restart: the resumed
+/// session goes on with it, once.
+#[tokio::test]
+async fn limited_follow_up_goes_on_after_a_daemon_restart() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let session = "session-fake-limit-restart";
+    let (wake, first, mut messages) = held_follow_up(&provider, session, "selflimit").await;
+    messages.push(Message::user(&wake));
+    run_turn(&provider, &messages, None).await;
+    provider.shutdown().await;
+
+    let provider = fake.provider();
+    provider.take_back_wake(&wake);
+    assert!(!provider.is_stale_wake(&wake));
+    let hint = Some(session_id(&first));
+    let events = collect_with_hint(&provider, &messages, hint).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
+    let sent = sent(&fake);
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent[1].contains("its notification is above"), "{sent:?}");
+    assert!(provider.is_stale_wake(&wake), "answered");
+    provider.shutdown().await;
+}
+
 async fn held_follow_up(
     provider: &ClaudeCodeProvider,
     session: &str,

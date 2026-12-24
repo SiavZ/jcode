@@ -69,12 +69,26 @@ use link_count::aliased_target;
 use link_count::single_link;
 
 const MAX_CHECKPOINTS: usize = 100;
-static HISTORY_LOCK: Mutex<()> = Mutex::new(());
+
+/// Serializes the use of one session's history. A rewind holds it while it
+/// waits for its files, so other sessions must not share it. Edited files have
+/// their own locks (see [`lock`]).
+fn history_lock(session_id: &str) -> Arc<Mutex<()>> {
+    static LOCKS: Mutex<BTreeMap<String, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+    let mut locks = LOCKS.lock().unwrap_or_else(|error| error.into_inner());
+    locks.retain(|_, lock| Arc::strong_count(lock) > 1);
+    locks.entry(session_id.to_owned()).or_default().clone()
+}
 
 #[cfg(test)]
 thread_local! {
-    static FAIL_NEXT_FINALIZE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Runs, then makes the next finalization fail.
+    static FAIL_NEXT_FINALIZE: std::cell::Cell<Option<fn()>> = const { std::cell::Cell::new(None) };
 }
+
+/// A path whose lookup does not return, like one on a lost network volume.
+#[cfg(test)]
+static STALLED_LOOKUP: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct FileState {
@@ -141,16 +155,31 @@ struct ConversationBoundary {
 
 type PathLocks = Mutex<BTreeMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>;
 
+fn physical(path: &Path) -> PathBuf {
+    #[cfg(test)]
+    while STALLED_LOOKUP
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_deref()
+        == Some(path)
+    {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
 /// Shared with the editing tools, including batch subcalls and local clients.
 pub async fn lock(path: &Path) -> tokio::sync::OwnedMutexGuard<()> {
     static LOCKS: OnceLock<PathLocks> = OnceLock::new();
+    // The lookup can stall on its file system: not on a worker, and not while
+    // every other edit waits for the registry.
+    let key = crate::util::run_blocking_io(|| physical(path));
     let mutex = {
         let mut locks = LOCKS
             .get_or_init(Default::default)
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         locks.retain(|_, mutex| Arc::strong_count(mutex) > 1);
-        let key = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
         locks.entry(key).or_default().clone()
     };
     mutex.lock_owned().await
@@ -159,9 +188,8 @@ pub async fn lock(path: &Path) -> tokio::sync::OwnedMutexGuard<()> {
 pub async fn lock_all(
     paths: impl IntoIterator<Item = PathBuf>,
 ) -> Vec<tokio::sync::OwnedMutexGuard<()>> {
-    let canonical = |path| fs::canonicalize(&path).unwrap_or(path);
     let mut paths: Vec<_> =
-        crate::util::run_blocking_io(|| paths.into_iter().map(canonical).collect());
+        crate::util::run_blocking_io(|| paths.into_iter().map(|path| physical(&path)).collect());
     paths.sort();
     paths.dedup();
     let mut guards = Vec::with_capacity(paths.len());
@@ -219,7 +247,10 @@ fn directory(session_id: &str) -> Result<PathBuf> {
 
 fn save(dir: &Path, history: &History) -> Result<()> {
     #[cfg(test)]
-    if history.restoring.is_empty() && FAIL_NEXT_FINALIZE.with(|flag| flag.replace(false)) {
+    if history.restoring.is_empty()
+        && let Some(before) = FAIL_NEXT_FINALIZE.take()
+    {
+        before();
         anyhow::bail!("injected checkpoint finalization failure");
     }
     crate::storage::write_json_secret(&dir.join("history.json"), history)

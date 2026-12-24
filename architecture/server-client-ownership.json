@@ -671,6 +671,7 @@
         {"target": "crates/jcode-agent-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "InterruptSignal, jcode_agent_runtime::InterruptSignal"},
         {"target": "crates/jcode-app-core/src/agent.rs", "kind": "static", "usage": "test", "evidence": "crate::agent::Agent"},
         {"target": "crates/jcode-app-core/src/agents_status.rs", "kind": "static", "usage": "runtime", "evidence": "crate::agents_status::session_closed"},
+        {"target": "crates/jcode-app-core/src/server/client_disconnect_finish.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod client_disconnect_finish", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/client_disconnect_grace_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod grace_tests via client_disconnect_grace_tests.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/client_disconnect_policy_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests via client_disconnect_policy_tests.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/debug.rs", "kind": "static", "usage": "runtime", "evidence": "ClientConnectionInfo, ClientDebugState"},

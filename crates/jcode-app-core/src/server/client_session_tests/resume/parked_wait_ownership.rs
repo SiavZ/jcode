@@ -247,6 +247,68 @@ fn closing_the_session_ends_a_parked_wait_for_good() {
     }
 }
 
+/// `/clear` in the only window ends the wait, and leaves no record behind.
+#[test]
+fn clearing_the_session_ends_a_parked_wait() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let provider = ClaudeProvider::new(1);
+    let (id, _) = park_wake(&provider);
+    let (session, calls) = (id.clone(), provider.clone());
+    daemon(&provider, move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(parked).await;
+        client
+            .send(&json!({"type":"clear","id":2}).to_string())
+            .await;
+        client
+            .until(|event| match event {
+                ServerEvent::Error { id: 2, message, .. } => panic!("clear refused: {message}"),
+                event => matches!(event, ServerEvent::Done { id: 2 }),
+            })
+            .await;
+        pass(DAY).await;
+        assert_eq!(calls.calls(), 1);
+    });
+    assert!(usage_limit_resume::pending_state(&id).unwrap().is_none());
+}
+
+/// The last client drops while the daemon lives on (T3 restarted). Nobody pressed
+/// Stop, so the next attach takes the wait up again, and sends it once.
+#[test]
+fn losing_the_last_client_does_not_end_a_parked_wait() {
+    for wait in [Wait::Live, Wait::Restored] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let provider = ClaudeProvider::new(1);
+        let id = match wait {
+            Wait::Live => idle_session(),
+            _ => park_wake(&provider).0,
+        };
+        let calls = provider.clone();
+        daemon(&provider, move |server| async move {
+            let mut client = Client::connect(&server, &id, &[]).await;
+            if wait == Wait::Live {
+                client
+                    .until(|event| matches!(event, ServerEvent::Done { id: 1 }))
+                    .await;
+                let wake = format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+                let swarm = context(&server);
+                assert!(run_live_turn_if_idle(&id, &wake, None, &server.sessions, swarm).await);
+            }
+            client.until(parked).await;
+            client.disconnect().await;
+            assert_eq!(calls.calls(), 1, "{wait:?}: nothing runs unattended");
+            let mut again = Client::connect(&server, &id, &[]).await;
+            again.until(parked).await;
+            pass(DAY).await;
+            assert_eq!(calls.calls(), 2, "{wait:?}");
+            again.disconnect().await;
+            let _third = Client::connect(&server, &id, &[]).await;
+            pass(DAY).await;
+            assert_eq!(calls.calls(), 2, "{wait:?}: answered once");
+        });
+    }
+}
+
 /// The narrowest race: the restore has read the record, and owns nothing yet.
 #[test]
 fn cancel_beats_a_restore_that_already_read_the_record() {

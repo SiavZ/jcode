@@ -296,6 +296,7 @@ fn test_delta_history_without_prefix_requests_full_history() {
         label: Some("work".into()),
         pinned: true,
         is_default: false,
+        home: None,
     }]);
     app.handle_server_event(
         delta_history_event("ses_delta", vec![], Some(5)),

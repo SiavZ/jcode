@@ -34,6 +34,7 @@ fn test_session_account_changed_updates_window_account_and_explains_moves() {
         label: Some("claude-otter".to_string()),
         pinned: false,
         is_default: true,
+        home: None,
     });
     let before = app.display_messages().len();
     app.handle_server_event(
@@ -93,6 +94,7 @@ fn test_confirmed_account_switch_resumes_held_turn_without_auth_broadcast() {
                 label: Some("old-account".into()),
                 pinned: true,
                 is_default: false,
+                home: None,
             });
             app.rate_limit_pending_message
                 .as_mut()

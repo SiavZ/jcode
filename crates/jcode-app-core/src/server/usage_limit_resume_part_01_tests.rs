@@ -215,6 +215,13 @@ fn hosted_turn_that_must_not_be_replayed_never_parks() {
                 "{error:#}"
             );
         }
+        // Clients resend on a retry time, so this error has none.
+        for error in [
+            limit(Some(Duration::from_secs(600))).context(marker),
+            jcode_agent_runtime::StreamError::new(format!("{marker}: limited"), Some(42)).into(),
+        ] {
+            assert_eq!(error_retry_after_secs(&error), None, "{error:#}");
+        }
     }
     // The same wording without a stop marker still parks.
     let plain = anyhow::anyhow!("HTTP 503: Service temporarily unavailable");

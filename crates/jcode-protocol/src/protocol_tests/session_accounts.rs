@@ -162,6 +162,7 @@ fn test_history_account_labels_roundtrip_and_old_json() -> Result<()> {
         label: Some("claude-fox".to_string()),
         pinned: true,
         is_default: false,
+        home: None,
     };
     let json = serde_json::to_string(&info)?;
     assert_eq!(serde_json::from_str::<SessionAccountInfo>(&json)?, info);
@@ -177,6 +178,7 @@ fn test_history_account_labels_roundtrip_and_old_json() -> Result<()> {
             label: Some("openai-otter".to_string()),
             pinned: false,
             is_default: true,
+            home: None,
         }]
     );
 

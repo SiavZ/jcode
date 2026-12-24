@@ -473,6 +473,12 @@ impl Provider for MultiProvider {
         self.runtime_is_stale_wake(text)
     }
 
+    fn take_back_wake(&self, text: &str) {
+        if let Some(provider) = self.active_runtime_provider() {
+            provider.take_back_wake(text);
+        }
+    }
+
     async fn reset_conversation_state(&self) -> Result<()> {
         self.reset_existing_conversation_state().await
     }

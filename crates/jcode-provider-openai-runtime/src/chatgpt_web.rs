@@ -37,7 +37,7 @@ use jcode_base::provider::chatgpt_web_instance as web_instance;
 use jcode_message_types::{ContentBlock, Message, Role, StreamEvent, ToolDefinition};
 use sandbox::SandboxCall;
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Mutex, mpsc};
 
@@ -80,11 +80,17 @@ async fn send_phase(
 struct Tab<'a> {
     instance: &'a web_instance::Instance,
     page: &'a web_instance::Page,
+    /// Set once any page state shows sandbox use.
+    sandbox_ran: &'a AtomicBool,
 }
 
 impl Tab<'_> {
     async fn ui(&self, request: Value) -> Result<Value> {
-        web_instance::ui_request(self.instance, self.page, &request).await
+        let state = web_instance::ui_request(self.instance, self.page, &request).await?;
+        if sandbox::sandbox_ran(&state) {
+            self.sandbox_ran.store(true, Ordering::Relaxed);
+        }
+        Ok(state)
     }
 }
 

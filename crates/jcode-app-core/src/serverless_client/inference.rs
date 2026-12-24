@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
 // ├── crates/jcode-app-core/src/serverless_client/exact_route.rs
 // ├── crates/jcode-app-core/src/serverless_client/exec_worker.rs
+// ├── crates/jcode-app-core/src/serverless_client/inference/proof.rs
 // ├── crates/jcode-app-core/src/serverless_client/inference/tests.rs
 // ├── crates/jcode-app-core/src/serverless_client/inference_routing_tests.rs
 // ├── crates/jcode-app-core/src/serverless_client/routing_catalog.rs
@@ -42,6 +43,9 @@ use jcode_serverless::gateway::ResponseUsage;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 use tokio::sync::watch;
 
+mod proof;
+pub(super) use proof::harmless_refusal;
+
 /// One replaceable snapshot. A model refinement can arrive before the client
 /// polls the accepted request, and must not overwrite its access method.
 #[derive(Clone, Debug, Default)]
@@ -58,6 +62,8 @@ struct ActiveBinding {
     route: watch::Sender<WorkerRoute>,
     call: u64,
     response: Option<LocalResponse>,
+    /// Kept across a handoff: work done before it stays done.
+    turn: Arc<Mutex<proof::TurnProof>>,
 }
 
 impl ActiveBinding {
@@ -88,6 +94,7 @@ impl Binding {
             route,
             call: 0,
             response: None,
+            turn: Default::default(),
         };
         ACTIVE
             .lock()
@@ -131,7 +138,10 @@ pub(super) fn reset_response_usage(binding: &str, session: &str) {
     }
 }
 
-pub(crate) struct InferenceObserver(Option<Arc<Coordinator>>);
+pub(crate) struct InferenceObserver {
+    root: Option<Arc<Coordinator>>,
+    call: proof::Call,
+}
 
 struct Coordinator {
     binding: String,
@@ -201,16 +211,29 @@ pub(crate) fn bound_inference_provider(
             draft: Default::default(),
         })
     });
-    Ok((provider, InferenceObserver(observer)))
+    let call = proof::Call::start(&active.turn);
+    Ok((
+        provider,
+        InferenceObserver {
+            root: observer,
+            call,
+        },
+    ))
 }
 
 impl InferenceObserver {
     /// Capture the same transport layout as the reverse RPC, after complete()
     /// accepted the request. A different fork may switch providers mid-stream.
     pub(crate) fn observe(&self, provider: &dyn Provider) -> impl Fn(&Result<StreamEvent>) + use<> {
-        let observer = self.0.clone();
+        let observer = self.root.clone();
+        let call = self.call.clone();
+        call.opened(provider);
+        let runs_tools = provider.handles_tools_internally() || provider.owns_agent_loop();
         let layout = jcode_provider_core::input_includes_cache(provider.name());
         move |item: &Result<StreamEvent>| {
+            if let Ok(event) = item {
+                call.saw(event, runs_tools);
+            }
             let Some(root) = &observer else { return };
             match item {
                 Err(_) | Ok(StreamEvent::Error { .. }) => root.draft().failed = true,
@@ -258,7 +281,8 @@ impl InferenceObserver {
     /// successful snapshot once the worker queues its terminal frame. Hold the
     /// binding lock across that nonblocking send so the client can't race it.
     pub(crate) fn finish(self, send_end: impl FnOnce() -> bool) -> bool {
-        let Some(root) = self.0 else {
+        self.call.settle(None);
+        let Some(root) = self.root else {
             return send_end();
         };
         let Some(usage) = root.draft().completed() else {
@@ -272,6 +296,20 @@ impl InferenceObserver {
                 .filter(|a| a.call == root.call)
         {
             active.response = Some(usage);
+        }
+        sent
+    }
+}
+
+impl InferenceObserver {
+    /// End a failed RPC. The failure is on record before the gateway hears it.
+    pub(crate) fn fail(self, error: anyhow::Error, send_end: impl FnOnce(String) -> bool) -> bool {
+        let text = format!("{error:#}");
+        self.call.settle(Some(error));
+        let sent = send_end(text);
+        if !sent {
+            // The gateway will report its own reason, not this one.
+            self.call.acted();
         }
         sent
     }

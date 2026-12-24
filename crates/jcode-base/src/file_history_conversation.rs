@@ -217,9 +217,8 @@ pub(super) fn checkpoint_info(history: &History, checkpoint: &Checkpoint) -> Rew
 }
 
 pub(super) fn checkpoints(session: &Session) -> Result<Vec<RewindCheckpoint>> {
-    let _guard = HISTORY_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
+    let lock = history_lock(&session.id);
+    let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
     let mut history = load_optional(&directory(&session.id)?)?;
     let history: &History = history.get_or_insert_default();
     let assistants: BTreeSet<_> = session
@@ -280,9 +279,8 @@ fn resolve_user_checkpoint(
     target_id: &str,
     mode: RewindMode,
 ) -> Result<(Checkpoint, Vec<(String, String)>)> {
-    let _guard = HISTORY_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
+    let lock = history_lock(&session.id);
+    let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
     let mut history = load_optional(&directory(&session.id)?)?;
     ensure!(
         history.is_some() || !mode.restores_files(),

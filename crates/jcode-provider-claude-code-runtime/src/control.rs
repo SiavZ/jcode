@@ -134,22 +134,46 @@ const AGENT_HOOK_ID: &str = "jcode-agent-foreground";
 /// Message returned when Claude starts a background `Agent` in a T3 Code session.
 pub const BACKGROUND_AGENT_DENIED_MESSAGE: &str = "Use mcp__t3-code__delegate_task for a background agent, or call Agent with run_in_background:false.";
 
+/// Message returned when Claude continues a finished agent in a T3 Code session.
+pub const FINISHED_AGENT_DENIED_MESSAGE: &str = "That agent has finished; a message would resume it in the background. Call Agent with run_in_background:false and tell the new agent what it needs from the earlier one, or use mcp__t3-code__delegate_task for a background agent.";
+
 /// `hooks` of the `initialize` request that keep native agents in the
 /// foreground. A hook, because `bypassPermissions` never asks `can_use_tool`
 /// about `Agent`. The CLI also applies the matcher to the older name `Task`.
+/// `SendMessage` to a finished agent runs it again in the background, with no
+/// `Agent` call.
 pub fn agent_hooks() -> Value {
-    json!({"PreToolUse": [{"matcher": "Agent", "hookCallbackIds": [AGENT_HOOK_ID]}]})
+    let hook = |tool| json!({"matcher": tool, "hookCallbackIds": [AGENT_HOOK_ID]});
+    json!({"PreToolUse": [hook("Agent"), hook("SendMessage")]})
 }
 
 /// Answer a `hook_callback` request. `{}` leaves the tool call as it is, which
-/// is also the answer to any callback this cannot read.
-pub fn hook_answer(request: &Value) -> Value {
+/// is also the answer to any callback this cannot read. `running` tells whether
+/// the agent with that id runs, when it is known.
+pub fn hook_answer(request: &Value, running: impl Fn(&str) -> Option<bool>) -> Value {
     let Some(input) = request["input"]["tool_input"]
         .as_object()
         .filter(|_| request["callback_id"] == AGENT_HOOK_ID)
     else {
         return json!({});
     };
+    let deny = |reason: &str| {
+        json!({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }})
+    };
+    if request["input"]["tool_name"] == "SendMessage" {
+        let to = input.get("to").and_then(Value::as_str).unwrap_or("");
+        // An id nobody reports as running is of an agent that finished earlier.
+        let finished = running(to).map_or_else(|| is_agent_id(to), |running| !running);
+        return if finished {
+            deny(FINISHED_AGENT_DENIED_MESSAGE)
+        } else {
+            json!({})
+        };
+    }
     match input.get("run_in_background") {
         // Unset, the CLI picks the background.
         None => {
@@ -157,13 +181,14 @@ pub fn hook_answer(request: &Value) -> Value {
             input.insert("run_in_background".into(), false.into());
             json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": input}})
         }
-        Some(Value::Bool(true)) => json!({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": BACKGROUND_AGENT_DENIED_MESSAGE,
-        }}),
+        Some(Value::Bool(true)) => deny(BACKGROUND_AGENT_DENIED_MESSAGE),
         Some(_) => json!({}),
     }
+}
+
+/// The CLI names its agents `a` and 16 hex digits; peers and teammates differ.
+fn is_agent_id(to: &str) -> bool {
+    to.len() == 17 && to.starts_with('a') && to.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Outcome of a `can_use_tool` request.

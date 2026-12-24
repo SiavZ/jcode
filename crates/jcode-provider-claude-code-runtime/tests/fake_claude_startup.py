@@ -120,14 +120,18 @@ def mcp_handshake(control_request, wait_response):
 
 def agent_call(words, control_request, wait_response, finish):
     # The real CLI's PreToolUse callback for an Agent call (2.1.357):
-    # `<callback id> <run_in_background as JSON | absent | no-input> [idle | own-turn]`.
+    # `<callback id> <run_in_background as JSON | absent | no-input> [idle | own-turn]`,
+    # or `<callback id> send <to>` for a SendMessage call.
     callback, flag, when = words[0], words[1], words[2:]
     request = {"subtype": "hook_callback", "callback_id": callback, "tool_use_id": "toolu_agent"}
     if flag != "no-input":
         tool_input = {"description": "d", "prompt": "p"}
-        if flag != "absent":
+        if flag not in ("absent", "send"):
             tool_input["run_in_background"] = json.loads(flag)
         request["input"] = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_input": tool_input}
+    if flag == "send":
+        request["input"] = {"hook_event_name": "PreToolUse", "tool_name": "SendMessage",
+                            "tool_input": {"to": when.pop(), "message": "more"}}
     if when:
         finish("ended")
         time.sleep(0.3)

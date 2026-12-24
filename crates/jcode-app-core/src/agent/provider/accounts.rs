@@ -396,12 +396,36 @@ impl Agent {
         self.sync_bound_account_route();
     }
 
+    pub(crate) fn on_claude_code(&self) -> bool {
+        matches!(self.provider.name(), "Claude Code" | "claude-code")
+    }
+
+    /// Whether the provider's own process runs background work, which a switch
+    /// to another account would end.
+    pub(crate) async fn provider_work_runs(&self) -> bool {
+        let tasks = self.provider.native_tasks().await;
+        tasks.is_ok_and(|tasks| tasks.iter().any(|task| task.is_running()))
+    }
+
     /// At turn start, return to the preferred account once its usage limit
     /// has reset (the provider decides, locally). Never runs mid-turn.
-    pub(in crate::agent) fn return_account_home_at_turn_start(
+    pub(in crate::agent) async fn return_account_home_at_turn_start(
         &mut self,
         event_tx: Option<&mpsc::UnboundedSender<ServerEvent>>,
     ) {
+        let kind = crate::provider::AccountProviderKind::ClaudeCode;
+        let on_claude_code = self.on_claude_code();
+        // Leaving an account ends its CLI process. Stay while that process still
+        // runs background work, or holds the reply this turn is about to collect.
+        if on_claude_code
+            && self.provider.account_failover_home(kind).is_some()
+            && (self
+                .last_message_text()
+                .is_some_and(jcode_message_types::is_provider_wake)
+                || self.provider_work_runs().await)
+        {
+            return;
+        }
         let events = crate::session_accounts::return_home_if_reset(
             self.provider.as_ref(),
             &mut self.session,
@@ -409,6 +433,17 @@ impl Agent {
         );
         if events.is_empty() {
             return;
+        }
+        if on_claude_code && self.provider.account_failover_home(kind).is_none() {
+            // The CLI transcript belongs to the account being left, and a restart
+            // must restore the account the session is back on.
+            self.reset_provider_session();
+            let id = self.provider.resolved_account_label(kind);
+            let default = crate::auth::claude_code::default_instance_id();
+            self.session
+                .pin_route(jcode_provider_core::claude_code_api_method(
+                    id.as_deref().filter(|id| *id != default),
+                ));
         }
         if let Some(event_tx) = event_tx {
             for event in events {

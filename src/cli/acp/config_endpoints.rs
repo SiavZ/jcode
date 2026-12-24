@@ -85,7 +85,9 @@ impl AcpRuntime {
                 let replied = wait_for_effort_changed(&session, request_id).await;
                 if let Ok(false) = replied {
                     // Deferred to the running turn's end, before the host's next turn.
-                    session.ui_state.lock().await.reasoning_effort = Some(value);
+                    let mut state = session.ui_state.lock().await;
+                    let previous = state.reasoning_effort.replace(value);
+                    state.deferred_effort = Some((request_id, previous));
                 }
                 replied.map(drop)
             }

@@ -228,6 +228,7 @@ fn claude_window(label: &str, pinned: bool) -> crate::protocol::SessionAccountIn
         label: Some(label.to_string()),
         pinned,
         is_default: !pinned,
+        home: None,
     }
 }
 

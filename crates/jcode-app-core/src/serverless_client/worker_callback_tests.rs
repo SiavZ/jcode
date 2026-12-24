@@ -4,6 +4,7 @@
 // crates/jcode-app-core/src/serverless_client/worker_callback_tests.rs
 // ├── crates/jcode-app-core/src/serverless_client/exact_route.rs
 // ├── crates/jcode-app-core/src/serverless_client/inference.rs
+// ├── crates/jcode-app-core/src/serverless_client/worker_callback_tests/refusals.rs
 // ├── crates/jcode-app-core/src/serverless_client/worker_callback_tests/route_receipts.rs
 // ├── crates/jcode-app-core/src/serverless_client/worker_callback_tests/worker_rpcs.rs
 // ├── crates/jcode-base/src/message.rs
@@ -23,6 +24,8 @@ use futures::StreamExt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::mpsc;
 
+#[path = "worker_callback_tests/refusals.rs"]
+mod refusals;
 #[path = "worker_callback_tests/route_receipts.rs"]
 mod route_receipts;
 #[path = "worker_callback_tests/worker_rpcs.rs"]

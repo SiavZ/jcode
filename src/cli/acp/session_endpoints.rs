@@ -388,6 +388,10 @@ impl AcpRuntime {
                 });
                 return Ok(());
             }
+        } else {
+            // No daemon turn to stop from here, but a wait kept for the next
+            // attach would send the closed session's request again.
+            crate::server::cancel_pending_resume(&session_id);
         }
         self.client.cancel_session(&session_id);
         self.write_result(id, json!({})).await?;

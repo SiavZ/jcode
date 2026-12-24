@@ -210,6 +210,7 @@ async fn subscribe_account_pins_pin_the_new_session_and_history_reports_it() {
             label: Some("claude-fox".to_string()),
             pinned: true,
             is_default: false,
+            home: None,
         }]
     );
     crate::env::remove_var("JCODE_RUNTIME_DIR");
@@ -275,6 +276,7 @@ async fn direct_runtime_persisted_pin_is_reported_in_account_event_catalog_and_h
                 label: Some("claude-fox".to_string()),
                 pinned: true,
                 is_default: false,
+                home: None,
             }]
         );
     }

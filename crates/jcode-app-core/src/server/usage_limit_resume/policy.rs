@@ -96,6 +96,13 @@ impl UsageLimitResumePlan {
     }
 }
 
+/// The gateway may have run tools this client never saw, so no mark would stop a resend.
+fn hosted_turn_may_have_acted(error: &anyhow::Error) -> bool {
+    let chain = crate::util::format_error_chain(error).to_ascii_lowercase();
+    let stop = jcode_provider_core::recovery::turn_stop_lowercase(&chain);
+    stop == Some(HostedTurnStop::Unknown) || chain.contains(HOSTED_NO_REPLAY)
+}
+
 pub(in crate::server) fn decide(error: &anyhow::Error, resumes_used: u32) -> UsageLimitDecision {
     decide_with_jitter(error, resumes_used, usage_limit_resume_jitter())
 }
@@ -105,10 +112,7 @@ pub(in crate::server) fn decide_with_jitter(
     resumes_used: u32,
     jitter: Duration,
 ) -> UsageLimitDecision {
-    // The gateway may have run tools this client never saw, so no mark would stop a resend.
-    let chain = crate::util::format_error_chain(error).to_ascii_lowercase();
-    let stop = jcode_provider_core::recovery::turn_stop_lowercase(&chain);
-    if stop == Some(HostedTurnStop::Unknown) || chain.contains(HOSTED_NO_REPLAY) {
+    if hosted_turn_may_have_acted(error) {
         return UsageLimitDecision::NotUsageLimit;
     }
     let Some(hint) = usage_limit_hint(error) else {
@@ -178,8 +182,11 @@ pub(in crate::server) fn give_up_message(
 }
 
 /// `retry_after_secs` for a failed turn's `ServerEvent::Error`: the stream's
-/// own hint, else the usage-limit reset.
+/// own hint, else the usage-limit reset. `None` for a turn nobody may resend.
 pub(in crate::server) fn error_retry_after_secs(error: &anyhow::Error) -> Option<u64> {
+    if hosted_turn_may_have_acted(error) {
+        return None;
+    }
     error
         .downcast_ref::<jcode_agent_runtime::StreamError>()
         .and_then(|stream_error| stream_error.retry_after_secs)

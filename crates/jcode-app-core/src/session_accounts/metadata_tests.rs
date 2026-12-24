@@ -108,7 +108,7 @@ fn direct_runtime_persisted_pin_metadata_reaches_changed_event_and_history() {
         snapshot.iter().find(|row| row.provider == "openai"),
         Some(&info)
     );
-    assert_eq!(account_infos_from_pins(&pins), snapshot);
+    assert_eq!(account_infos_from_pins(&pins, &BTreeMap::new()), snapshot);
     let event = account_changed_event_with_pins(
         &provider,
         &pins,

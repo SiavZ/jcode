@@ -228,6 +228,9 @@ struct SessionUiState {
     /// Id of the newest model reply applied. A control wait replays older ones later.
     last_model_reply: u64,
     reasoning_effort: Option<String>,
+    /// An effort change the daemon queued behind its running turn: its request id,
+    /// and the effort to restore when the daemon refuses it.
+    deferred_effort: Option<(u64, Option<String>)>,
     /// The daemon's planning mode: the ACP `plan` session mode.
     planning_mode: bool,
 }

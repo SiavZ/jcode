@@ -1,4 +1,4 @@
-// Purpose: Prove a parked turn of an agent that runs its own tools and does not report them is never resent after a restart.
+// Purpose: Prove a parked turn of an agent that runs its own tools and does not report them is never resent, live or after a restart.
 // Invariants: The server driver and the restart are real; only the provider is a fake, sending what the Antigravity runtime sends.
 use super::*;
 
@@ -63,7 +63,8 @@ impl Provider for Scripted {
     }
 }
 
-/// Park once per scripted turn, restart, attach: (requests, terminal lines).
+/// Fail each scripted turn, restart, attach: (requests, terminal lines).
+/// An agent that hides its tools never parks, so half a day passes instead.
 fn after_restart(
     name: &'static str,
     (owns_loop, relays): (bool, bool),
@@ -83,7 +84,7 @@ fn after_restart(
     });
     let id = idle_session();
     let parked_id = id.clone();
-    daemon(&provider, move |server| async move {
+    let mut told = daemon(&provider, move |server| async move {
         let mut client = Client::connect(&server, &id, &[]).await;
         client.until(attached).await;
         // As a phone message starts a turn.
@@ -99,16 +100,20 @@ fn after_restart(
         let swarm = context(&server);
         let turn = spawn_tracked_live_turn_with_images(&id, agent.unwrap(), input, swarm).await;
         assert!(turn.is_some());
+        if owns_loop && !relays {
+            return lines(&mut client, DAY / 2).await;
+        }
         for _ in 0..waits {
             client.until(parked).await;
         }
+        vec![]
     });
-    let told = daemon(&provider, move |server| async move {
+    told.extend(daemon(&provider, move |server| async move {
         let mut client = Client::connect(&server, &parked_id, &[]).await;
-        let lines = lines(&mut client, DAY / 2).await.into_iter();
-        let ended = lines.filter(|(_, resumes)| !resumes);
-        ended.map(|(message, _)| message).collect()
-    });
+        lines(&mut client, DAY / 2).await
+    }));
+    let told = told.into_iter().filter(|(_, resumes)| !resumes);
+    let told = told.map(|(message, _)| message).collect::<Vec<_>>();
     let calls = *provider.calls.lock().unwrap();
     eprintln!("{name} owns={owns_loop} relays={relays}: {calls} requests, told {told:?}");
     (calls, told)
@@ -123,20 +128,24 @@ fn agy_tool() -> Vec<StreamEvent> {
         .to_vec()
 }
 
-fn refused() -> (usize, Vec<String>) {
-    (1, vec![NOT_CONTINUED.to_string()])
+/// One request, one line with the failure, and nothing after a restart.
+fn told_once(failure: &str) -> (usize, Vec<String>) {
+    (
+        1,
+        vec![format!("inference already performed work: {failure}")],
+    )
 }
 
 #[test]
 fn b8d4_1a_antigravity_tool_then_503() {
     let seen = after_restart("antigravity", (true, false), vec![(agy_tool(), AGY_503)]);
-    assert_eq!(seen, refused());
+    assert_eq!(seen, told_once(AGY_503));
 }
 
 #[test]
 fn b8d4_1b_antigravity_tool_then_usage_limit() {
     let seen = after_restart("antigravity", (true, false), vec![(agy_tool(), AGY_LIMIT)]);
-    assert_eq!(seen, refused());
+    assert_eq!(seen, told_once(AGY_LIMIT));
 }
 
 /// The mark never goes back: work in one request, a clean failure in the next.
@@ -159,6 +168,14 @@ fn b8d4_1c_mark_survives_later_clean_requests() {
         let (calls, told) = after_restart("openai", (false, false), turns);
         assert_eq!((calls, told), (2, vec![NOT_CONTINUED.to_string()]));
     }
+}
+
+/// ChatGPT web names sandbox work only in the failure that follows it.
+#[test]
+fn failure_that_names_earlier_work_is_not_resent_after_restart() {
+    let failure = "inference already performed work: ChatGPT web rejected the request: HTTP 503 Service Unavailable";
+    let seen = after_restart("openai", (false, false), vec![(vec![], failure)]);
+    assert_eq!(seen, (1, vec![NOT_CONTINUED.to_string()]));
 }
 
 /// The same events from a provider whose tools Jcode runs: no work was done.

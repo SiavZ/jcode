@@ -350,6 +350,10 @@ impl Provider for JcodeProvider {
         self.inner.is_stale_wake(text)
     }
 
+    fn take_back_wake(&self, text: &str) {
+        self.inner.take_back_wake(text)
+    }
+
     fn drain_startup_notices(&self) -> Vec<String> {
         self.inner.drain_startup_notices()
     }

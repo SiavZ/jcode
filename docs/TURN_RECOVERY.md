@@ -175,3 +175,49 @@ client sends by itself (loops, pokes, resends) carry `typed: false` and never
 lift it. When several clients are attached and the newest one leaves, the next
 newest is asked. Time spent waiting for a person does not count toward a tool's
 foreground budget.
+
+## Limits, accounts and clients: later changes
+
+These rules replace what the sections above say about the same cases: the cost
+of a harmless gateway worker turn, a client closing, the retry time of a
+gateway turn, and ChatGPT web sandbox tools.
+
+Turns that stop at a limit or an overload:
+
+- A follow-up of Claude Code that a limit cuts goes on at once on another
+  Claude Code account when one has room. It stays where it is while the spent
+  account's process still runs a background task.
+- After a daemon restart, a limited follow-up that ran no tool goes on at the
+  next attach.
+- An Antigravity turn whose stream opened is never sent again. The user sees
+  the error.
+- A gateway worker turn that was refused before any work is parked like a local
+  one. If anything of the turn was shown, even only text, it is not sent again.
+- An outcome nobody may resend carries no retry time.
+- ChatGPT web sandbox use counts as work. Gemini thoughts and tool search do
+  not.
+- When the last client's connection drops, the parked wait stays. Nothing runs
+  unattended; the next attach takes the wait up. Stop, `/clear`, a new prompt
+  and `session/close` end it. `session/close` does so for a session the ACP
+  bridge has not loaded too.
+
+Accounts and models:
+
+- A usage-limit failover does not change the assigned account. Clients are told
+  the assigned one, and the session goes back to it after its reset once the
+  backup's process holds no background work. A daemon restart forgets which
+  account was spent, so the session can go back early and fail over once more.
+- The ACP bridge applies the daemon's model and effort reports in the order
+  they were sent, also while the client does not read. A late reply to an
+  effort change is applied, and a late refusal takes the effort back.
+- OpenRouter's report of `vendor/m` keeps the route that pins `vendor/m` to an
+  upstream.
+
+Agents and stalled sessions:
+
+- Claude Code is refused when it sends a message to its own finished agent,
+  because that resumes the agent in the background. It starts a new agent
+  instead, which does not have the old one's context. Messages to running
+  agents and to peers are allowed.
+- Each session has its own file history lock. A session whose agent is stuck
+  when its client leaves is finished without the server-wide connections lock.

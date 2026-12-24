@@ -2,6 +2,8 @@
 //! Invariants: Accounts are synthetic. Protocol fixtures use private streams and never contact a daemon or provider.
 //! Outbound module/file tree:
 //! src/cli/acp/route_fallback_tests.rs
+//! ├── src/cli/acp/assigned_account_tests.rs
+//! ├── src/cli/acp/model_order_tests.rs
 //! └── src/cli/acp/route_pin_tests.rs
 use super::*;
 
@@ -253,3 +255,9 @@ async fn auth_never_again_a_refused_change_keeps_the_reports_held_for_a_wake() {
     assert_eq!(current(&session).await, fallback);
     assert_eq!(replayed.len(), 3, "a refusal drops nothing");
 }
+
+#[path = "assigned_account_tests.rs"]
+mod assigned_account_tests;
+
+#[path = "model_order_tests.rs"]
+mod model_order_tests;

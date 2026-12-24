@@ -73,7 +73,7 @@ pub fn take_relayed_round(
 }
 
 impl Agent {
-    pub(super) fn publish_starting_account_notices(
+    pub(super) async fn publish_starting_account_notices(
         &mut self,
         event_tx: &mpsc::UnboundedSender<ServerEvent>,
     ) {
@@ -84,7 +84,7 @@ impl Agent {
             }
         }
         // Return to the preferred account after its reset, at turn start only.
-        self.return_account_home_at_turn_start(Some(event_tx));
+        self.return_account_home_at_turn_start(Some(event_tx)).await;
     }
 }
 
