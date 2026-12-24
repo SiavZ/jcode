@@ -87,10 +87,32 @@ pub(super) fn consume_directives(pending: &[UserDirective]) -> Result<()> {
 }
 
 pub(super) fn pending_directives() -> Vec<UserDirective> {
-    load_directives()
+    let (read, pending): (Vec<_>, Vec<_>) = load_directives()
         .into_iter()
-        .filter(|d| !d.consumed)
-        .collect()
+        .filter(|directive| !directive.consumed)
+        .partition(was_read_by_its_cycle);
+    if let Err(error) = consume_directives(&read) {
+        crate::logging::warn(&format!("Cannot retire read directives: {error:#}"));
+    }
+    pending
+}
+
+/// A message sent into a running cycle names that cycle's session. Once the
+/// saved transcript holds it, it must not run again, also after a kill.
+fn was_read_by_its_cycle(directive: &UserDirective) -> bool {
+    let id = &directive.in_reply_to_cycle;
+    id.starts_with("session_")
+        && crate::session::Session::load(id).is_ok_and(|session| {
+            session
+                .messages
+                .iter()
+                .filter(|message| message.role == crate::message::Role::User)
+                .flat_map(|message| &message.content)
+                .any(|block| {
+                    matches!(block, crate::message::ContentBlock::Text { text, .. }
+                        if text.contains(&directive.text))
+                })
+        })
 }
 
 /// Take all unconsumed directives, marking them as consumed.
@@ -105,5 +127,5 @@ pub fn take_pending_directives() -> Vec<UserDirective> {
 
 /// Check if there are any unconsumed directives.
 pub fn has_pending_directives() -> bool {
-    load_directives().iter().any(|d| !d.consumed)
+    !pending_directives().is_empty()
 }

@@ -446,3 +446,51 @@ async fn message_an_ambient_cycle_never_read_is_kept_for_the_next_one() {
     assert_eq!(kept.len(), 1, "{kept:?}");
     assert!(kept[0].text.contains("check the backups"));
 }
+
+/// A daemon killed in the middle of a cycle leaves the message to the next one,
+/// unless the saved transcript shows that the cycle read it.
+#[tokio::test]
+async fn message_sent_into_a_killed_ambient_cycle_runs_in_the_next_one_only_if_unread() {
+    let _guard = crate::storage::lock_test_env();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _runtime = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
+    let _ambient = enable_ambient();
+    let waiting = Arc::new(tokio::sync::Notify::new());
+    let provider: Arc<dyn Provider> = Arc::new(StreamingTestProvider {
+        stall: Some(waiting.clone()),
+        ..Default::default()
+    });
+    let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        // Leaving the select drops the cycle, as a kill does.
+        tokio::select! {
+            _ = runner.run_cycle_with_visible_launcher(&provider, false, || unreachable!()) => {
+                panic!("the cycle waits for the model")
+            }
+            () = async {
+                waiting.notified().await;
+                assert!(runner.inject_message("check the backups", "telegram").await);
+            } => {}
+        }
+    })
+    .await
+    .expect("the cycle starts");
+    let kept = crate::ambient::directives::pending_directives();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+
+    let mut session = crate::session::Session::load(&kept[0].in_reply_to_cycle).unwrap();
+    session.add_message(
+        crate::message::Role::User,
+        vec![crate::message::ContentBlock::Text {
+            text: kept[0].text.clone(),
+            cache_control: None,
+        }],
+    );
+    session.save().unwrap();
+    assert!(!crate::ambient::has_pending_directives(), "it was read");
+    assert!(
+        crate::ambient::load_directives()[0].consumed,
+        "it stays read when the old session is removed"
+    );
+}

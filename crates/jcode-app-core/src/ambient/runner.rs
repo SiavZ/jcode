@@ -180,10 +180,18 @@ impl AmbientRunnerHandle {
         let queue = self.inner.active_cycle.read().await;
         if let Some((session_id, q, stop)) = queue.as_ref()
             && !stop.is_set()
-            && let Ok(mut q) = q.lock()
         {
+            let content = format!("[{} message from user]\n{}", source, text);
+            // On disk until the cycle's transcript holds it: a killed daemon or
+            // a cycle that ends first leaves it to the next cycle.
+            if let Err(error) = crate::util::run_blocking_io(|| {
+                ambient::add_directive(content.clone(), session_id.clone())
+            }) {
+                logging::error(&format!("Failed to save {source} message: {error:#}"));
+            }
+            let mut q = q.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             q.push(SoftInterruptMessage {
-                content: format!("[{} message from user]\n{}", source, text),
+                content,
                 images: Vec::new(),
                 urgent: false,
                 source: SoftInterruptSource::User,
@@ -209,23 +217,19 @@ impl AmbientRunnerHandle {
         false
     }
 
-    /// A message that arrived after the cycle's last read waits for the next one.
-    fn keep_unread_messages(&self, agent: &crate::agent::Agent) {
+    /// A message that arrived after the cycle's last read is still a directive.
+    /// Take it off the queue, so the closing session does not keep it as well.
+    fn leave_unread_messages(&self, agent: &crate::agent::Agent) {
         let queue = agent.soft_interrupt_queue();
         let unread = std::mem::take(
             &mut *queue
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
-        for message in unread {
-            if message.source != SoftInterruptSource::User {
-                continue;
-            }
-            if let Err(error) =
-                ambient::add_directive(message.content, agent.session_id().to_string())
-            {
-                logging::error(&format!("Failed to keep an unread message: {error:#}"));
-            }
+        if unread
+            .iter()
+            .any(|message| message.source == SoftInterruptSource::User)
+        {
             self.nudge();
         }
     }
