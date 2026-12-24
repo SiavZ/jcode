@@ -214,7 +214,8 @@ pub(super) async fn set_tool_approval(session: &DaemonSession, enabled: bool) ->
             // An older daemon rejects the unknown request with id 0.
             Ok(()) => control::wait(session, id, |event| {
                 matches!(event, ServerEvent::ToolApprovalState { id: reply, .. } if *reply == id)
-                    || matches!(event, ServerEvent::Error { id: 0, .. })
+                    // A parked turn also reports with id 0; that is no rejection.
+                    || matches!(event, ServerEvent::Error { id: 0, server_resumes: false, .. })
             })
             .await,
             Err(error) => Err(error),
