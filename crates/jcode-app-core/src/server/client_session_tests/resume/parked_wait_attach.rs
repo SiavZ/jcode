@@ -106,6 +106,32 @@ fn b8d2_5c_account_switch_inside_the_margin() {
     assert_eq!(cli.sent().len(), 2);
 }
 
+/// A client that leaves at any point of its attach does not keep the next one out.
+#[test]
+fn session_can_be_attached_again_after_a_client_left_at_once() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let id = idle_session();
+    let owned = daemon(&Cli::new(""), move |server| async move {
+        let mut owned = Vec::new();
+        for read in 0..5 {
+            let mut client = Client::connect(&server, &id, &[]).await;
+            for _ in 0..read {
+                client.until(|_| true).await;
+            }
+            drop((client.reader, client.writer));
+            // A daemon that cannot write its reply ends with that error.
+            client.served.await.unwrap().ok();
+            pass(Duration::from_millis(100)).await;
+            if server.sessions.reserve(&id).await.ensure_vacant().is_err() {
+                owned.push(read);
+            }
+            pass(Duration::from_secs(10)).await;
+        }
+        owned
+    });
+    assert_eq!(owned, [0; 0], "events read before leaving");
+}
+
 /// One daemon on real threads and real time.
 pub(super) fn real_daemon<
     P: Provider + 'static,

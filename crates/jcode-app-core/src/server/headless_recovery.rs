@@ -363,43 +363,6 @@ async fn recovery_failed(server: &Server, session_id: &str, error: &anyhow::Erro
     }
 }
 
-/// A client cold-attached a session whose provider wait lost its runner with
-/// the previous daemon. Resume the wait it provably parked, once, through the
-/// machinery headless recovery uses; leave any other record as it was.
-pub(super) async fn restore_parked_wait_on_attach(
-    session_id: &str,
-    agent: &Arc<Mutex<Agent>>,
-    swarm: LiveTurnSwarmContext,
-) -> bool {
-    // A turn that already runs holds this lock, and has replaced the wait.
-    let held = Arc::clone(agent).lock_owned().await;
-    let Some(state) = usage_limit_resume::wait_to_restore_on_attach(&held) else {
-        return false;
-    };
-    let wanted = swarm
-        .members
-        .read()
-        .await
-        .get(session_id)
-        .is_none_or(|member| {
-            !member.is_headless
-                && !matches!(
-                    member.status.as_str(),
-                    "stopped" | "completed" | "done" | "suspended" | "paused"
-                )
-        });
-    if !wanted {
-        return false;
-    }
-    // Claim before opening a publication: a new publication supersedes the
-    // session's current one, and a turn that owns the agent must keep it.
-    let Ok(turn_lease) = held.claim_server_turn() else {
-        return false;
-    };
-    let publication = swarm::begin_turn_publication(session_id).await;
-    spawn_leased_wait_restore(session_id, held, state, swarm, publication, turn_lease)
-}
-
 async fn spawn_wait_restore(
     session_id: &str,
     held: tokio::sync::OwnedMutexGuard<Agent>,
@@ -419,7 +382,7 @@ async fn spawn_wait_restore(
     spawn_leased_wait_restore(session_id, held, state, swarm, publication, turn_lease)
 }
 
-fn spawn_leased_wait_restore(
+pub(super) fn spawn_leased_wait_restore(
     session_id: &str,
     held: tokio::sync::OwnedMutexGuard<Agent>,
     state: ResumeState,

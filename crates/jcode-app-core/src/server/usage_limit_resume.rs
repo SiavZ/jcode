@@ -167,6 +167,69 @@ fn attach_restorable(
     Ok(state)
 }
 
+/// Finish what a cold attach of `session_id` started, once its client joined.
+pub(super) async fn resume_after_attach(
+    session_id: String,
+    agent: std::sync::Weak<AsyncMutex<Agent>>,
+    swarm: LiveTurnSwarmContext,
+) {
+    // Owns nothing while waiting: a client that left must be able to attach again.
+    swarm.joined(&session_id).await;
+    let Some(agent) = agent.upgrade() else {
+        return;
+    };
+    // A wait the previous daemon parked has no runner here, and
+    // its record refuses every automatic turn below.
+    restore_parked_wait_on_attach(&session_id, &agent, swarm.clone()).await;
+    // A completion that found the agent locked by the history
+    // send or the persist is queued with no turn to drain it.
+    super::live_turn::run_stranded_background_completions(session_id, agent, swarm).await;
+}
+
+/// A client cold-attached a session whose provider wait lost its runner with
+/// the previous daemon. Resume the wait it provably parked, once, through the
+/// machinery headless recovery uses; leave any other record as it was.
+pub(super) async fn restore_parked_wait_on_attach(
+    session_id: &str,
+    agent: &Arc<AsyncMutex<Agent>>,
+    swarm: LiveTurnSwarmContext,
+) -> bool {
+    // A turn that already runs holds this lock, and has replaced the wait.
+    let held = Arc::clone(agent).lock_owned().await;
+    let Some(state) = wait_to_restore_on_attach(&held) else {
+        return false;
+    };
+    let wanted = swarm
+        .members
+        .read()
+        .await
+        .get(session_id)
+        .is_none_or(|member| {
+            !member.is_headless
+                && !matches!(
+                    member.status.as_str(),
+                    "stopped" | "completed" | "done" | "suspended" | "paused"
+                )
+        });
+    if !wanted {
+        return false;
+    }
+    // Claim before opening a publication: a new publication supersedes the
+    // session's current one, and a turn that owns the agent must keep it.
+    let Ok(turn_lease) = held.claim_server_turn() else {
+        return false;
+    };
+    let publication = super::swarm::begin_turn_publication(session_id).await;
+    super::headless_recovery::spawn_leased_wait_restore(
+        session_id,
+        held,
+        state,
+        swarm,
+        publication,
+        turn_lease,
+    )
+}
+
 mod turn;
 pub(super) use turn::{
     restore_turn_after_provider_wait, resume_turn_after_usage_limit_with_publication,

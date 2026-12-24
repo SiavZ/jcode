@@ -394,20 +394,11 @@ pub(super) async fn restore_session(
                 let mut guard = persist_agent.lock().await;
                 crate::server::run_blocking_io(|| guard.persist_restored_session());
                 drop(guard);
-                swarm.joined(&drain_session_id).await;
-                // A wait the previous daemon parked has no runner here, and
-                // its record refuses every automatic turn below.
-                crate::server::headless_recovery::restore_parked_wait_on_attach(
-                    &drain_session_id,
-                    &persist_agent,
-                    swarm.clone(),
-                )
-                .await;
-                // A completion that found the agent locked by the history
-                // send or this persist is queued with no turn to drain it.
-                crate::server::live_turn::run_stranded_background_completions(
+                let agent = Arc::downgrade(&persist_agent);
+                drop(persist_agent);
+                crate::server::usage_limit_resume::resume_after_attach(
                     drain_session_id,
-                    persist_agent,
+                    agent,
                     swarm,
                 )
                 .await;

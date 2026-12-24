@@ -1,7 +1,6 @@
 // Purpose: Prove a reattach resumes no provider wait that is unproven, stale or owned by someone else.
 // Invariants: Every refused record stays on disk, and a control case shows the same record would otherwise resume.
 use super::*;
-use crate::server::headless_recovery;
 
 fn not_continued(event: &ServerEvent) -> bool {
     let ServerEvent::TurnEvent { event, .. } = event else {
@@ -90,7 +89,7 @@ fn reattach_leaves_stopped_and_headless_members_alone() {
             let members = &server.swarm_state.members;
             members.write().await.insert(id.clone(), owned);
             let restore =
-                || headless_recovery::restore_parked_wait_on_attach(&id, &agent, context(&server));
+                || usage_limit_resume::restore_parked_wait_on_attach(&id, &agent, context(&server));
             assert!(!restore().await, "{status} headless={headless}");
             {
                 let mut members = members.write().await;

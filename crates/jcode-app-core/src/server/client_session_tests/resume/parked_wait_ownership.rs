@@ -1,7 +1,6 @@
 // Purpose: Prove a prompt, a Stop and a closed session each end a parked provider wait for good, restored or not.
 // Invariants: Requests cross the real client loop over a socket, and every case ends with reconnects in this daemon and the next.
 use super::*;
-use crate::server::headless_recovery;
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
@@ -268,7 +267,7 @@ fn cancel_beats_a_restore_that_already_read_the_record() {
         members.insert(id.clone(), member(&id, event_tx));
         let (session, held, swarm) = (id.clone(), agent.clone(), context(&server));
         let restore = tokio::spawn(async move {
-            headless_recovery::restore_parked_wait_on_attach(&session, &held, swarm).await
+            usage_limit_resume::restore_parked_wait_on_attach(&session, &held, swarm).await
         });
         while agent.try_lock().is_ok() {
             tokio::task::yield_now().await;
