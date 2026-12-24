@@ -106,7 +106,8 @@ pub fn stream_event_commits_work(event: &StreamEvent) -> bool {
             match (provider.as_str(), item["type"].as_str()) {
                 ("openai", _) if is_openai_timing_item(item) => false,
                 ("openai", Some("web_search_call" | OPENAI_MESSAGE_PHASE))
-                | ("anthropic", Some("web_search_tool_result")) => false,
+                | ("anthropic", Some("web_search_tool_result"))
+                | ("gemini", Some("thought" | "tool_search_call" | "tool_search_result")) => false,
                 ("anthropic", Some("server_tool_use")) => item["name"] != "web_search",
                 _ => true,
             }

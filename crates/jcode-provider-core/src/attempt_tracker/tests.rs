@@ -221,6 +221,20 @@ fn usage_without_text_requires_an_attempt_boundary_but_is_safe_to_retry() {
     }
 }
 
+#[test]
+fn gemini_thoughts_and_tool_search_are_not_work() {
+    let commits = |kind: &str| {
+        stream_event_commits_work(&StreamEvent::ProviderNative {
+            provider: "gemini".into(),
+            item: serde_json::json!({ "type": kind }),
+        })
+    };
+    for kind in ["thought", "tool_search_call", "tool_search_result"] {
+        assert!(!commits(kind), "{kind}");
+    }
+    assert!(commits("code_execution_call"));
+}
+
 #[tokio::test]
 async fn tracker_forwards_in_order_and_reports_output() {
     let (outer_tx, mut outer_rx) = mpsc::channel::<Result<StreamEvent>>(8);
