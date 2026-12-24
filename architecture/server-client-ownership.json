@@ -713,6 +713,7 @@
       "outbound": [
         {"target": "crates/jcode-app-core/src/agent.rs", "kind": "static", "usage": "test", "evidence": "Agent"},
         {"target": "crates/jcode-app-core/src/server/client_disconnect_cleanup.rs", "kind": "static", "usage": "test", "evidence": "cleanup_client_connection"},
+        {"target": "crates/jcode-app-core/src/server/client_disconnect_save_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod save via client_disconnect_save_tests.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/client_reconnect_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod reconnect via client_reconnect_tests.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/debug.rs", "kind": "static", "usage": "test", "evidence": "ClientConnectionInfo, ClientDebugState"},
         {"target": "crates/jcode-app-core/src/server/file_touch_service.rs", "kind": "static", "usage": "test", "evidence": "FileTouchService"},

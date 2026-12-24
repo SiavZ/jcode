@@ -1,5 +1,5 @@
 // Purpose: Record how a session ended once its last client is gone, at once or when a stuck agent lets go.
-// Invariants: Never wait for an agent under the connections lock, and leave a session that has a new client alone.
+// Invariants: Never wait for an agent or save one under the connections lock, and leave a session that has a new client alone.
 use super::*;
 use crate::agent::Agent;
 
@@ -13,13 +13,16 @@ pub(super) async fn finish_stuck_agent(
     session_id: String,
     disposition: DisconnectDisposition,
     server_reloading: bool,
+    sessions: SessionAgents,
     client_connections: Arc<RwLock<HashMap<String, ClientConnectionInfo>>>,
 ) {
     let free = tokio::time::timeout(STUCK_AGENT_PATIENCE, agent.lock()).await;
-    // Everyone else locks the connections first.
+    // Everyone else reserves the session first. An attach waits for the save.
     drop(free);
-    let connections = client_connections.read().await;
-    if connections
+    let _reserved = sessions.reserve(&session_id).await;
+    if client_connections
+        .read()
+        .await
         .values()
         .any(|info| info.session_id == session_id)
     {

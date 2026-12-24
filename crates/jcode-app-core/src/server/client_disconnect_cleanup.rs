@@ -58,7 +58,7 @@ use tokio::sync::{RwLock, broadcast, mpsc};
 use super::SessionAgents;
 type ChannelSubscriptions = Arc<RwLock<HashMap<String, HashMap<String, HashSet<String>>>>>;
 
-const RELOAD_DISCONNECT_MARKER_MAX_AGE: Duration = Duration::from_secs(30);
+pub(super) const RELOAD_DISCONNECT_MARKER_MAX_AGE: Duration = Duration::from_secs(30);
 pub(super) const IDLE_RECONNECT_GRACE: Duration = Duration::from_secs(30);
 
 // The last registered event sender remains on the member after it detaches.
@@ -268,9 +268,11 @@ pub(super) async fn cleanup_client_connection(
     // reclaim the same session without tripping duplicate-attach guards.
     tokio::task::yield_now().await;
 
-    // Resume claims use this same lock before accessing the sessions map.
-    // Keep it through destructive cleanup so a successor cannot be claimed
-    // between the check and session/status/control-handle removal.
+    // Resume claims take this reservation and then the connections lock. Keep
+    // the reservation through destructive cleanup so a successor cannot be
+    // claimed between the check and session/status/control-handle removal. The
+    // lock covers the check only: the save must not hold up other sessions.
+    let _reserved = sessions.reserve(client_session_id).await;
     let connections = client_connections.write().await;
     let successor_connected = connections
         .values()
@@ -312,10 +314,12 @@ pub(super) async fn cleanup_client_connection(
         crate::session::remove_reload_handoff(client_session_id);
         // Losing the last client is not a Stop: the next attach takes the wait up.
         let _wait = super::usage_limit_resume::keep_wait_for_next_attach(client_session_id);
-        if let Some(agent_arc) = super::remove_session_entry(sessions, client_session_id).await {
+        let removed = super::remove_session_entry(sessions, client_session_id).await;
+        drop(connections);
+        if let Some(agent_arc) = removed {
             // A turn that was aborted lets go within a poll. An agent stuck in
-            // blocking work must not hold every other client's attach up, so it
-            // is closed when it lets go. A reload has no attaches to hold up.
+            // blocking work must not hold the next attach of this session up, so
+            // it is closed when it lets go. A reload has no attaches to hold up.
             let patience = if disposition == DisconnectDisposition::Reloading {
                 STUCK_AGENT_PATIENCE
             } else {
@@ -331,6 +335,7 @@ pub(super) async fn cleanup_client_connection(
                         client_session_id.to_string(),
                         disposition,
                         server_reloading,
+                        Arc::clone(sessions),
                         Arc::clone(client_connections),
                     ));
                 }
@@ -427,7 +432,6 @@ pub(super) async fn cleanup_client_connection(
     remove_background_tool_signal(client_session_id);
     remove_session_interrupt_queue(soft_interrupt_queues, client_session_id).await;
 
-    drop(connections);
     event_handle.abort();
     Ok(None)
 }
