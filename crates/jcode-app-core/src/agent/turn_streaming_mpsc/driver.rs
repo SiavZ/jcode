@@ -119,7 +119,6 @@ impl Agent {
         // The turn's input is saved, and a daemon exit from here on records the
         // turn as cut. Only now may it settle the intent it was accepted for.
         crate::server::recovery_input_saved(&self.session.id, lease.identity());
-        self.settle_soft_interrupts();
         self.last_turn_no_reply = false;
         let mut message_ended = false;
         let trace = trace_enabled();
@@ -479,7 +478,7 @@ impl Agent {
             // This is the safest point for non-urgent injection since all tool_results
             // have been added and the conversation is in a valid state.
             if let PostToolInterruptOutcome::SoftInterrupt { injected, point } =
-                self.take_post_tool_soft_interrupt(&lease.swarm_nudge, &tools)
+                self.take_post_tool_soft_interrupt(&lease.swarm_nudge, &tools)?
             {
                 for event in Self::build_soft_interrupt_events(injected, point, None) {
                     send_turn_event(&event_tx, event);

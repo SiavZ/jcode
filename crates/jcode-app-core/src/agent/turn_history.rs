@@ -225,10 +225,17 @@ impl Agent {
         }
 
         let starts_turn = !continues_turn && (blocks.len() > 1 || !user_message.trim().is_empty());
-        let input_id = self.add_message_with_display_role(Role::User, blocks, display_role);
+        let mut input_id = self.add_message_with_display_role(Role::User, blocks, display_role);
+        let delivery = self.turn_delivery.take();
+        self.name_delivery(delivery.as_deref());
+        if let Some(message) = self.session.messages.last() {
+            input_id.clone_from(&message.id);
+        }
         if starts_turn {
             self.begin_model_usage_turn(&input_id);
         }
-        self.session.save()
+        self.session.save()?;
+        self.forget_soft_interrupts(delivery.into_iter().collect());
+        Ok(())
     }
 }

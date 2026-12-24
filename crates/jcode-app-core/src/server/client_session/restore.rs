@@ -142,11 +142,12 @@ pub(super) async fn restore_session(
             // publishing this agent. Recovery/background work can start a turn
             // as soon as it is registered and hold its mutex for minutes. The
             // socket reader must not wait for that turn after sending History.
-            let (model_changed, mcp_working_dir) = {
+            let (model_changed, mcp_working_dir, interrupt_queue) = {
                 let guard = agent.lock().await;
                 (
                     crate::server::provider_control::model_changed_snapshot(id, &guard),
                     guard.working_dir().map(PathBuf::from),
+                    guard.soft_interrupt_queue(),
                 )
             };
             let old_session_id = client_session_id.clone();
@@ -165,6 +166,9 @@ pub(super) async fn restore_session(
             };
 
             resume_guard.publish(Arc::clone(agent)).await?;
+            // Never the retiring placeholder's queue: this agent does not read it.
+            register_session_interrupt_queue(soft_interrupt_queues, &session_id, interrupt_queue)
+                .await;
             *registry = restored_registry.clone();
             lap("sessions");
             crate::runtime_memory_log::emit_event(
@@ -199,8 +203,7 @@ pub(super) async fn restore_session(
             if retired_source {
                 source_agent.lock().await.mark_closed();
                 rename_shutdown_signal(shutdown_signals, &old_session_id, &session_id).await;
-                rename_session_interrupt_queue(soft_interrupt_queues, &old_session_id, &session_id)
-                    .await;
+                remove_session_interrupt_queue(soft_interrupt_queues, &old_session_id).await;
                 let rename = rename_swarm_member_session(
                     &old_session_id,
                     &session_id,
@@ -319,12 +322,6 @@ pub(super) async fn restore_session(
                     .write()
                     .await
                     .insert(session_id.clone(), owner.graceful_shutdown_signal());
-                register_session_interrupt_queue(
-                    soft_interrupt_queues,
-                    &session_id,
-                    owner.soft_interrupt_queue(),
-                )
-                .await;
                 // Recovery may lock the agent before the connection refreshes its controls.
                 crate::server::SessionControlHandle::new(
                     &session_id,
@@ -401,6 +398,8 @@ pub(super) async fn restore_session(
             crate::runtime_activity::spawn(async move {
                 let mut guard = persist_agent.lock().await;
                 crate::server::run_blocking_io(|| guard.persist_restored_session());
+                // What was queued on disk after the restore read it.
+                guard.adopt_late_soft_interrupts();
                 drop(guard);
                 let agent = Arc::downgrade(&persist_agent);
                 drop(persist_agent);

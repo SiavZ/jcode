@@ -98,6 +98,7 @@ use super::{
 use crate::agent::Agent;
 use crate::protocol::ServerEvent;
 use futures::FutureExt;
+use jcode_agent_runtime::SoftInterruptMessage;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -117,7 +118,6 @@ pub(super) use execution::{
     spawn_tracked_live_turn, spawn_tracked_live_turn_with_images,
     spawn_tracked_live_turn_with_publication,
 };
-use prompts::is_restored_prompt;
 pub(super) use prompts::{lock_between_turns, start_prompt, take_back_unread_prompt};
 use wake::tell_unread_wakes;
 pub(super) use wake::{
@@ -195,6 +195,8 @@ pub(super) struct LiveTurnInput {
     /// None is a peer user prompt, with or without attachments.
     pub display_role: Option<crate::session::StoredDisplayRole>,
     pub status_detail: Option<String>,
+    /// The caller id of the queued message this turn runs.
+    pub delivery: Option<String>,
 }
 
 impl LiveTurnInput {
@@ -207,6 +209,15 @@ impl LiveTurnInput {
             system_reminder: None,
             display_role: None,
             status_detail: None,
+            delivery: None,
+        }
+    }
+
+    /// A person's prompt that waited in the queue.
+    pub fn queued(message: &SoftInterruptMessage, inline_html: bool) -> Self {
+        Self {
+            delivery: message.client_id.clone(),
+            ..Self::prompt(&message.content, message.images.clone(), inline_html)
         }
     }
 }

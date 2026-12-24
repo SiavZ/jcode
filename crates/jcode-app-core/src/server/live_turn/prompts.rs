@@ -2,7 +2,7 @@
 // Invariants: A waiting prompt leaves the queue only under the guard that starts its turn, and only in the runtime that owns the session.
 use super::*;
 use crate::server::SessionAgents;
-use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+use jcode_agent_runtime::SoftInterruptMessage;
 use tokio::sync::OwnedMutexGuard;
 
 /// Lock `agent` once no turn owns it.
@@ -19,14 +19,14 @@ pub(in crate::server) async fn lock_between_turns(
     }
 }
 
-/// A user's prompt joined the running turn's queue. Once that turn ended, take
-/// the prompt back if nothing read it, so that it can start its own turn. Its
+/// A user's prompt joined the running turn's queue as `delivery`. Once that turn
+/// ended, take the prompt back if nothing read it, so that it can start its own turn. Its
 /// copy on disk stays until that turn has saved it.
 pub(in crate::server) async fn take_back_unread_prompt(
     session_id: &str,
     sessions: &SessionAgents,
     agent: &Arc<tokio::sync::Mutex<Agent>>,
-    content: &str,
+    delivery: &str,
 ) -> Option<(OwnedMutexGuard<Agent>, SoftInterruptMessage)> {
     let guard = lock_between_turns(agent).await;
     // A turn that waits for its usage limit reads the queue when it goes on.
@@ -48,17 +48,12 @@ pub(in crate::server) async fn take_back_unread_prompt(
         let mut queue = queue
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let index = queue.iter().position(|message| {
-            message.source == SoftInterruptSource::User && message.content == content
-        })?;
+        let index = queue
+            .iter()
+            .position(|message| message.client_id.as_deref() == Some(delivery))?;
         queue.remove(index)
     };
     Some((guard, message))
-}
-
-/// A person's prompt that a dead process or an unloaded session left behind.
-pub(super) fn is_restored_prompt(message: &SoftInterruptMessage) -> bool {
-    message.client_id.as_deref() == Some(crate::soft_interrupt_store::RESTORED_PROMPT)
 }
 
 /// Run a person's prompt as a turn of its own. False when no turn started.

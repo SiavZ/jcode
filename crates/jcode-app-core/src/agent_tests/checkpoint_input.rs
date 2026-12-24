@@ -277,7 +277,7 @@ async fn jarvis_input_keeps_rewind_boundaries_for_direct_and_queued_turns() {
         false,
         SoftInterruptSource::JarvisUser,
     );
-    agent.inject_soft_interrupts();
+    agent.inject_soft_interrupts().unwrap();
     let (tx, _rx) = tokio_mpsc::unbounded_channel();
     agent
         .run_once_streaming_mpsc_with_display_role(

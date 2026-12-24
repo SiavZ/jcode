@@ -64,15 +64,6 @@ fn frozen_snapshot_memory_profile(
     })
 }
 
-/// The text of a stored message, as one string.
-fn text_of(message: &crate::session::StoredMessage) -> String {
-    let texts = message.content.iter().filter_map(|block| match block {
-        crate::message::ContentBlock::Text { text, .. } => Some(text.as_str()),
-        _ => None,
-    });
-    texts.collect()
-}
-
 mod delivery;
 #[derive(Debug, Clone)]
 pub(super) struct InjectedSoftInterrupt {
@@ -101,7 +92,17 @@ pub(super) enum PostToolInterruptOutcome {
 }
 
 impl Agent {
+    /// Put what waits on disk into this runtime's new queue.
     pub fn restore_persisted_soft_interrupts(&self) -> usize {
+        self.take_persisted_soft_interrupts(false)
+    }
+
+    /// Put what reached the disk since the restore into the queue as well.
+    pub(crate) fn adopt_late_soft_interrupts(&self) -> usize {
+        self.take_persisted_soft_interrupts(true)
+    }
+
+    fn take_persisted_soft_interrupts(&self, late: bool) -> usize {
         let mut queue = match self.soft_interrupt_queue.lock() {
             Ok(queue) => queue,
             Err(_) => {
@@ -114,19 +115,25 @@ impl Agent {
         };
         // A daemon killed after it saved a delivery, and before it dropped the
         // queued copy, must not run the message again.
-        let mut delivered: Vec<(String, i64)> = self
+        // Entries without a delivery id compare text, files and time instead.
+        let mut delivered: Vec<_> = self
             .session
             .messages
             .iter()
             .filter(|message| message.role == crate::message::Role::User)
-            .filter_map(|message| Some((text_of(message), message.timestamp?.timestamp_millis())))
+            .filter_map(|message| Some((message, message.timestamp?.timestamp_millis())))
             .collect();
         let restored = match crate::soft_interrupt_store::restore(
             self.session_id(),
-            |content, queued_at| {
-                let found = delivered
-                    .iter()
-                    .position(|(text, at)| queued_at > 0 && *at >= queued_at && text == content);
+            late,
+            |queued, queued_at| {
+                let id = queued.client_id.as_deref();
+                if let Some(id) = id.and_then(crate::soft_interrupt_store::delivery_id) {
+                    return self.session.messages.iter().any(|m| m.id == id);
+                }
+                let found = delivered.iter().position(|(message, at)| {
+                    queued_at > 0 && *at >= queued_at && delivery::is_input(message, queued)
+                });
                 found.map(|index| delivered.remove(index)).is_some()
             },
             |message| self.is_spent_wake(message),
@@ -156,7 +163,7 @@ impl Agent {
     }
 
     pub fn persist_soft_interrupt_snapshot(&self) {
-        let pending = match self.soft_interrupt_queue.lock() {
+        let mut pending = match self.soft_interrupt_queue.lock() {
             Ok(queue) => queue,
             Err(_) => {
                 logging::warn(&format!(
@@ -167,26 +174,12 @@ impl Agent {
             }
         };
 
-        if let Err(err) = crate::soft_interrupt_store::snapshot(self.session_id(), &pending) {
+        if let Err(err) = crate::soft_interrupt_store::snapshot(self.session_id(), &mut pending) {
             logging::warn(&format!(
                 "Failed to persist {} soft interrupt(s) for {}: {}",
                 pending.len(),
                 self.session_id(),
                 err
-            ));
-        }
-    }
-
-    /// Forget the disk copies of messages that left the queue. Call it once the
-    /// saved transcript holds them.
-    pub(crate) fn settle_soft_interrupts(&self) {
-        let Ok(queue) = self.soft_interrupt_queue.lock() else {
-            return;
-        };
-        if let Err(error) = crate::soft_interrupt_store::settle(self.session_id(), &queue) {
-            logging::warn(&format!(
-                "Failed to settle queued messages for {}: {error:#}",
-                self.session_id()
             ));
         }
     }
@@ -235,7 +228,7 @@ impl Agent {
         let image_count = images.len();
         if let Ok(mut queue) = self.soft_interrupt_queue.lock() {
             let pending_before = queue.len();
-            let message = SoftInterruptMessage {
+            let mut message = SoftInterruptMessage {
                 content,
                 images,
                 urgent,
@@ -243,7 +236,7 @@ impl Agent {
                 client_id,
             };
             if crate::soft_interrupt_store::only_queued_here(source) {
-                crate::soft_interrupt_store::add(self.session_id(), &message);
+                crate::soft_interrupt_store::add(self.session_id(), &mut message);
             }
             queue.push(message);
             logging::info(&format!(

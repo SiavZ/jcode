@@ -177,7 +177,7 @@ async fn swarm_parallelism_reminder_waits_for_five_minutes_and_a_spare_lane() {
     });
     let silent = |agent: &mut Agent, tools: &[ToolDefinition]| {
         assert!(matches!(
-            agent.take_post_tool_soft_interrupt(nudge, tools),
+            agent.take_post_tool_soft_interrupt(nudge, tools).unwrap(),
             PostToolInterruptOutcome::NoInterrupt
         ));
     };
@@ -192,7 +192,7 @@ async fn swarm_parallelism_reminder_waits_for_five_minutes_and_a_spare_lane() {
     silent(&mut agent, &tools);
     count.store(1, Ordering::Relaxed);
     assert!(matches!(
-        agent.take_post_tool_soft_interrupt(nudge, &tools),
+        agent.take_post_tool_soft_interrupt(nudge, &tools).unwrap(),
         PostToolInterruptOutcome::SoftInterrupt { .. }
     ));
     tokio::time::advance(Duration::from_secs(300)).await;
@@ -201,7 +201,9 @@ async fn swarm_parallelism_reminder_waits_for_five_minutes_and_a_spare_lane() {
     let fresh = agent.claim_server_turn().unwrap();
     fresh.swarm_nudge.watch(|| Some(0));
     assert!(matches!(
-        agent.take_post_tool_soft_interrupt(&fresh.swarm_nudge, &tools),
+        agent
+            .take_post_tool_soft_interrupt(&fresh.swarm_nudge, &tools)
+            .unwrap(),
         PostToolInterruptOutcome::NoInterrupt
     ));
     tokio::time::advance(Duration::from_secs(300)).await;

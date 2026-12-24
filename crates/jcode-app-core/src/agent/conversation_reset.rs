@@ -56,6 +56,14 @@ impl Agent {
         self.preserve_compaction_on_provider_reset = false;
     }
 
+    /// A rewind keeps the session id, so a restart would read the disk copies.
+    fn discard_queued_input(&self) {
+        let queued = self.soft_interrupt_queue.lock();
+        let queued = std::mem::take(&mut *queued.unwrap_or_else(|error| error.into_inner()));
+        let ids = queued.into_iter().filter_map(|message| message.client_id);
+        self.forget_soft_interrupts(ids.collect());
+    }
+
     pub(super) fn checkpoint_user_input(
         &mut self,
         prompt: &str,
@@ -112,6 +120,7 @@ impl Agent {
         let result = self.session.rewind_checkpoint(checkpoint_id, mode).await;
         if mode.restores_conversation() && self.session.messages.len() < previous_len {
             self.provider_session_id = None;
+            self.discard_queued_input();
             self.reset_runtime_state_for_session_change();
             // The broad reset clears the old slot. Assistant rewind only changes
             // the transcript, so its retained sidecar metadata can support undo.
@@ -239,6 +248,7 @@ impl Agent {
         let result = self.session.rewind_conversation_to_len(stored_len);
         if self.session.messages.len() < previous_len {
             self.provider_session_id = None;
+            self.discard_queued_input();
             self.reset_runtime_state_for_session_change();
             self.reset_after_rewind();
             self.rewind_undo_snapshot = Some(undo);
@@ -271,6 +281,7 @@ impl Agent {
             // Never resume the old provider branch, even when undo restores its
             // transcript. Reset also consumes the one-slot in-memory snapshot.
             self.provider_session_id = None;
+            self.discard_queued_input();
             self.reset_runtime_state_for_session_change();
             self.reset_after_rewind();
             self.provider_conversation_reset_pending = true;

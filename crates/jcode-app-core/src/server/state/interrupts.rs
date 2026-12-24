@@ -1,4 +1,4 @@
-// Purpose: Register and rename live queues, enqueue interrupts and persist deferred messages for known sessions.
+// Purpose: Register live queues, enqueue interrupts and persist deferred messages for known sessions.
 // Invariants: Prefer a registered queue, avoid waiting on a busy agent and replace only matching pending file notices.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/state/interrupts.rs
@@ -32,7 +32,7 @@ pub(in crate::server) type SessionInterruptQueues =
 pub(super) fn enqueue_soft_interrupt(
     session_id: &str,
     queue: &SoftInterruptQueue,
-    message: SoftInterruptMessage,
+    mut message: SoftInterruptMessage,
     durable: bool,
 ) -> bool {
     let (source, urgent) = (message.source, message.urgent);
@@ -41,7 +41,7 @@ pub(super) fn enqueue_soft_interrupt(
     if let Ok(mut pending) = queue.lock() {
         let pending_before = pending.len();
         if durable {
-            crate::soft_interrupt_store::add(session_id, &message);
+            crate::soft_interrupt_store::add(session_id, &mut message);
         }
         pending.push(message);
         crate::logging::info(&format!(
@@ -70,17 +70,13 @@ pub(super) fn enqueue_soft_interrupt(
     }
 }
 
-/// Queue a message again, first in line, after its turn did not start.
-pub(in crate::server) fn put_back(
-    session_id: &str,
-    queue: &SoftInterruptQueue,
-    message: SoftInterruptMessage,
-) {
+/// Queue a message again, first in line, after its turn did not start. Its copy
+/// on disk never left.
+pub(in crate::server) fn put_back(queue: &SoftInterruptQueue, message: SoftInterruptMessage) {
     let mut pending = queue
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     pending.insert(0, message);
-    crate::soft_interrupt_store::keep(session_id, &pending[0], &pending);
 }
 
 pub(in crate::server) async fn register_session_interrupt_queue(
@@ -90,17 +86,6 @@ pub(in crate::server) async fn register_session_interrupt_queue(
 ) {
     let mut guard = queues.write().await;
     guard.insert(session_id.to_string(), queue);
-}
-
-pub(in crate::server) async fn rename_session_interrupt_queue(
-    queues: &SessionInterruptQueues,
-    old_session_id: &str,
-    new_session_id: &str,
-) {
-    let mut guard = queues.write().await;
-    if let Some(queue) = guard.remove(old_session_id) {
-        guard.insert(new_session_id.to_string(), queue);
-    }
 }
 
 pub(in crate::server) async fn remove_session_interrupt_queue(
@@ -125,6 +110,7 @@ pub(in crate::server) async fn queue_soft_interrupt_for_session(
         Vec::new(),
         urgent,
         source,
+        None,
         queues,
         sessions,
     )
@@ -157,12 +143,14 @@ pub(in crate::server) async fn replace_pending_soft_interrupt(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(in crate::server) async fn queue_soft_interrupt_with_images_for_session(
     session_id: &str,
     content: String,
     images: Vec<(String, String)>,
     urgent: bool,
     source: SoftInterruptSource,
+    client_id: Option<String>,
     queues: &SessionInterruptQueues,
     sessions: &crate::server::SessionAgents,
 ) -> bool {
@@ -171,7 +159,7 @@ pub(in crate::server) async fn queue_soft_interrupt_with_images_for_session(
         images,
         urgent,
         source,
-        client_id: None,
+        client_id,
     };
     let durable = source != SoftInterruptSource::FileActivity;
     if let Some(queue) = queues.read().await.get(session_id).cloned() {
@@ -201,6 +189,12 @@ pub(in crate::server) async fn queue_soft_interrupt_with_images_for_session(
             return false;
         }
 
+        // An attach registers its queue and then reads the disk, so while this
+        // guard is held the message reaches one of the two.
+        let registered = queues.read().await;
+        if let Some(queue) = registered.get(session_id) {
+            return enqueue_soft_interrupt(session_id, queue, message, durable);
+        }
         crate::soft_interrupt_store::append(session_id, message)
             .map(|_| true)
             .unwrap_or_else(|err| {

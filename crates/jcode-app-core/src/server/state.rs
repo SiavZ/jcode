@@ -118,7 +118,7 @@ pub(super) use control::{
 pub(super) use interrupts::{
     SessionInterruptQueues, put_back, queue_soft_interrupt_for_session,
     queue_soft_interrupt_with_images_for_session, register_session_interrupt_queue,
-    remove_session_interrupt_queue, rename_session_interrupt_queue, replace_pending_soft_interrupt,
+    remove_session_interrupt_queue, replace_pending_soft_interrupt,
 };
 pub use swarm::{
     FileAccess, SharedContext, SwarmEvent, SwarmEventType, SwarmMember, SwarmRuntime, SwarmState,

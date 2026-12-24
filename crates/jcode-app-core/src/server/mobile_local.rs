@@ -107,41 +107,41 @@ impl DaemonSessions {
         images: Vec<(String, String)>,
         inline_html: bool,
     ) -> Result<()> {
-        if !self
-            .start_or_queue(session_id, text, images.clone(), inline_html)
+        let Some(delivery) = self
+            .start_or_queue(session_id, text, images, inline_html)
             .await?
-        {
+        else {
             return Ok(());
-        }
+        };
         let Some(agent) = self.sessions.read().await.get(session_id).cloned() else {
             return Ok(());
         };
-        let (host, session_id, text) = (self.clone(), session_id.to_string(), text.to_string());
+        let (host, session_id) = (self.clone(), session_id.to_string());
         tokio::spawn(async move {
             let Some((guard, message)) =
-                take_back_unread_prompt(&session_id, &host.sessions, &agent, &text).await
+                take_back_unread_prompt(&session_id, &host.sessions, &agent, &delivery).await
             else {
                 return;
             };
             let queue = guard.soft_interrupt_queue();
-            let input = LiveTurnInput::prompt(&text, images, inline_html);
+            let input = LiveTurnInput::queued(&message, inline_html);
             if !start_prompt(&session_id, guard, input, &host.swarm).await {
                 crate::logging::warn(&format!("Phone message for {session_id} stays queued"));
-                put_back(&session_id, &queue, message);
+                put_back(&queue, message);
             }
         });
         Ok(())
     }
 
     /// Start a turn for the message, or queue it behind the running one.
-    /// True when it was queued.
+    /// Its delivery id when it was queued.
     async fn start_or_queue(
         &self,
         session_id: &str,
         text: &str,
         images: Vec<(String, String)>,
         inline_html: bool,
-    ) -> Result<bool> {
+    ) -> Result<Option<String>> {
         if !self.sessions.read().await.contains_key(session_id) {
             anyhow::bail!("that session is no longer running on this computer");
         }
@@ -152,7 +152,7 @@ impl DaemonSessions {
             {
                 let input = LiveTurnInput::prompt(text, images.clone(), inline_html);
                 if start_prompt(session_id, agent, input, &self.swarm).await {
-                    return Ok(false);
+                    return Ok(None);
                 }
             }
             let Some(busy) = self.member_state(session_id).await else {
@@ -170,18 +170,20 @@ impl DaemonSessions {
         }
         // A soft interrupt joins an already issued turn. Never change the
         // active issuer or leak this phone's opt-in to a later turn.
+        let delivery = crate::soft_interrupt_store::new_delivery_id();
         if queue_soft_interrupt_with_images_for_session(
             session_id,
             text.to_string(),
             images,
             false,
             SoftInterruptSource::User,
+            Some(delivery.clone()),
             &self.soft_interrupt_queues,
             &self.sessions,
         )
         .await
         {
-            Ok(true)
+            Ok(Some(delivery))
         } else {
             anyhow::bail!("that session is busy and could not queue the message")
         }

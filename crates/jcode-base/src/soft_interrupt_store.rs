@@ -1,9 +1,10 @@
 // Purpose: Persist queued soft interrupts with their sources, images, urgency and client IDs across reloads.
-// Invariants: Treat absence as empty, propagate other read failures, retain backup recovery for malformed JSON and keep an entry until its delivery is in the transcript.
+// Invariants: Treat absence as empty, propagate other read failures, retain backup recovery for malformed JSON and give each entry the daemon holds a delivery id and keep it until its delivery is in the transcript.
 // Outbound module/file tree:
 // crates/jcode-base/src/soft_interrupt_store.rs
 // ├── crates/jcode-agent-runtime/src/lib.rs
 // ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/id.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/soft_interrupt_store_tests.rs
 // ├── crates/jcode-base/src/storage.rs
@@ -54,9 +55,29 @@ struct PersistedSoftInterrupt {
     held: bool,
 }
 
-/// The caller id a restore gives to a person's prompt that only the daemon
-/// held (phone, relay). No client will send it, so the daemon must run it.
-pub const RESTORED_PROMPT: &str = "restored-prompt";
+/// What a restore puts before the delivery id of a person's prompt that only
+/// the daemon held (phone, relay). No client will send it, so the daemon runs it.
+const RESTORED_PROMPT: &str = "restored-prompt";
+
+pub fn new_delivery_id() -> String {
+    crate::id::new_id("delivery")
+}
+
+/// The id a message only the daemon holds keeps from the queue to its entry in
+/// the transcript. `None` for the id of a client.
+pub fn delivery_id(client_id: &str) -> Option<&str> {
+    let id = client_id
+        .strip_prefix(RESTORED_PROMPT)
+        .and_then(|marked| marked.strip_prefix(':'))
+        .unwrap_or(client_id);
+    id.starts_with("delivery_").then_some(id)
+}
+
+/// A person's prompt that a dead process or an unloaded session left behind.
+pub fn is_restored_prompt(message: &SoftInterruptMessage) -> bool {
+    let id = message.client_id.as_deref();
+    id.is_some_and(|id| id.starts_with(RESTORED_PROMPT))
+}
 
 impl PersistedSoftInterrupt {
     fn held(message: &SoftInterruptMessage) -> Self {
@@ -68,13 +89,6 @@ impl PersistedSoftInterrupt {
 
     fn is_ours(&self) -> bool {
         self.owner.as_deref() == Some(process_instance_token())
-    }
-
-    fn is(&self, message: &SoftInterruptMessage) -> bool {
-        self.content == message.content
-            && self.images == message.images
-            && self.client_id == message.client_id
-            && SoftInterruptSource::from(self.source) == message.source
     }
 
     fn owned(mut self) -> Self {
@@ -208,9 +222,15 @@ fn write(session_id: &str, entries: &[PersistedSoftInterrupt]) -> Result<()> {
     crate::util::run_blocking_io(|| crate::storage::write_json(&path, entries))
 }
 
-/// Keep a message no live queue holds, for the next restore of its session.
-pub fn append(session_id: &str, interrupt: SoftInterruptMessage) -> Result<()> {
+/// Keep a message no live queue holds, for the next restore of its session. A
+/// second copy of one delivery adds nothing.
+pub fn append(session_id: &str, mut interrupt: SoftInterruptMessage) -> Result<()> {
+    interrupt.client_id.get_or_insert_with(new_delivery_id);
     update(session_id, |entries| {
+        let known = |entry: &PersistedSoftInterrupt| entry.client_id == interrupt.client_id;
+        if entries.iter().any(known) {
+            return false;
+        }
         entries.push(PersistedSoftInterrupt::held(&interrupt));
         true
     })
@@ -218,29 +238,13 @@ pub fn append(session_id: &str, interrupt: SoftInterruptMessage) -> Result<()> {
 
 /// Keep a copy of a message this process also puts in the live queue. Call it
 /// under the queue's lock. A failed write does not stop the live delivery.
-pub fn add(session_id: &str, interrupt: &SoftInterruptMessage) {
+pub fn add(session_id: &str, interrupt: &mut SoftInterruptMessage) {
+    interrupt.client_id.get_or_insert_with(new_delivery_id);
     let added = update(session_id, |entries| {
         entries.push(PersistedSoftInterrupt::held(interrupt).owned());
         true
     });
     warn_unsaved(session_id, added);
-}
-
-/// `message` is back in the live queue, whose content is `pending`: write its
-/// copy again if the turn that ran in between dropped it.
-pub fn keep(session_id: &str, message: &SoftInterruptMessage, pending: &[SoftInterruptMessage]) {
-    let kept = update(session_id, |entries| {
-        let copies = entries
-            .iter()
-            .filter(|entry| entry.is_ours() && entry.is(message));
-        let copy = PersistedSoftInterrupt::held(message).owned();
-        let missing = copies.count() < pending.iter().filter(|queued| copy.is(queued)).count();
-        if missing {
-            entries.push(copy);
-        }
-        missing
-    });
-    warn_unsaved(session_id, kept);
 }
 
 fn warn_unsaved(session_id: &str, added: Result<()>) {
@@ -262,66 +266,64 @@ pub fn only_queued_here(source: SoftInterruptSource) -> bool {
     )
 }
 
-/// Drop this process's copies that left the live queue. Call it under the
-/// queue's lock, once what left the queue is in the saved transcript.
-pub fn settle(session_id: &str, pending: &[SoftInterruptMessage]) -> Result<()> {
-    update(session_id, |entries| {
-        let before = entries.len();
-        let mut pending: Vec<_> = pending.iter().collect();
-        entries.retain(|entry| {
-            !entry.is_ours()
-                || pending
-                    .iter()
-                    .position(|message| entry.is(message))
-                    .map(|index| pending.swap_remove(index))
-                    .is_some()
-        });
-        entries.len() != before
-    })
-}
-
 /// Keep the whole live queue, for a process or session that ends. What only
-/// the file holds stays.
-pub fn snapshot(session_id: &str, pending: &[SoftInterruptMessage]) -> Result<()> {
+/// the file holds stays, also what left the queue and was not saved yet.
+pub fn snapshot(session_id: &str, pending: &mut [SoftInterruptMessage]) -> Result<()> {
     update(session_id, |entries| {
-        let (mut ours, waiting): (Vec<_>, Vec<_>) =
-            entries.drain(..).partition(PersistedSoftInterrupt::is_ours);
-        let changed = !ours.is_empty() || !pending.is_empty();
-        for message in pending {
-            let known = ours.iter().position(|entry| entry.is(message));
-            entries.push(match known {
-                Some(index) => ours.remove(index),
-                None => PersistedSoftInterrupt::from(message.clone()).owned(),
-            });
-        }
-        entries.extend(waiting);
+        let queued: Vec<_> = pending
+            .iter_mut()
+            .map(|message| {
+                message.client_id.get_or_insert_with(new_delivery_id);
+                let known = entries
+                    .iter()
+                    .position(|entry| entry.is_ours() && entry.client_id == message.client_id);
+                match known {
+                    Some(index) => entries.remove(index),
+                    None => PersistedSoftInterrupt::from(message.clone()).owned(),
+                }
+            })
+            .collect();
+        let changed = !queued.is_empty();
+        entries.splice(0..0, queued);
         changed
     })
 }
 
-/// Hand every entry to the caller's live queue and keep it here until
-/// [`settle`]. `delivered` names an entry the transcript already holds, queued
-/// at the given time: it is dropped, so it does not run twice. An `unread`
-/// one cannot run any more and waits for [`unread_wakes`].
+/// Hand the entries to the caller's live queue and keep them here until
+/// [`remove_by_client_ids`]. `late`: that queue is already in use, so leave
+/// what this process holds. `delivered` tells whether the transcript already
+/// holds a message, queued at the given time: it is dropped, so it does not run
+/// twice. An `unread` one cannot run any more and waits for [`unread_wakes`].
 pub fn restore(
     session_id: &str,
-    mut delivered: impl FnMut(&str, i64) -> bool,
+    late: bool,
+    mut delivered: impl FnMut(&SoftInterruptMessage, i64) -> bool,
     unread: impl Fn(&SoftInterruptMessage) -> bool,
 ) -> Result<Vec<SoftInterruptMessage>> {
     let mut restored = Vec::new();
     update(session_id, |entries| {
-        let found = !entries.is_empty();
+        let found = entries.iter().any(|entry| !late || !entry.is_ours());
         for mut entry in std::mem::take(entries) {
-            if delivered(&entry.content, entry.queued_at) {
+            if late && entry.is_ours() {
+                entries.push(entry);
                 continue;
             }
-            if entry.held
-                && !entry.urgent
-                && entry.client_id.is_none()
-                && matches!(entry.source, PersistedSoftInterruptSource::User)
-            {
-                entry.client_id = Some(RESTORED_PROMPT.to_string());
+            if delivered(&entry.clone().into(), entry.queued_at) {
+                continue;
             }
+            let id = match entry.client_id.take() {
+                // The mark of an older version has no id.
+                Some(id) if id != RESTORED_PROMPT => id,
+                _ => new_delivery_id(),
+            };
+            let prompt = entry.held
+                && !entry.urgent
+                && matches!(entry.source, PersistedSoftInterruptSource::User)
+                && id.starts_with("delivery_");
+            entry.client_id = Some(match prompt {
+                true => format!("{RESTORED_PROMPT}:{id}"),
+                false => id,
+            });
             let message = SoftInterruptMessage::from(entry.clone());
             if unread(&message) {
                 entry.owner = None;
@@ -352,9 +354,12 @@ pub fn unread_wakes(session_id: &str, forget: bool) -> Result<usize> {
 }
 
 /// Whether `queued` holds the completion message of background task `task_id`.
+/// A stall notice or an elapsed review of that task is not one.
 pub fn holds_completion(queued: &[SoftInterruptMessage], task_id: &str) -> bool {
     queued.iter().any(|message| {
-        message.source == SoftInterruptSource::BackgroundTask && message.content.contains(task_id)
+        message.source == SoftInterruptSource::BackgroundTask
+            && crate::message::parse_background_task_notification_markdown(&message.content)
+                .is_some_and(|completed| completed.task_id == task_id)
     })
 }
 

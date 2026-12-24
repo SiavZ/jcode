@@ -177,6 +177,7 @@ async fn restore_agent(
             guard.soft_interrupt_queue(),
         )
         .await;
+        guard.adopt_late_soft_interrupts();
         context
             .shutdown_signals
             .write()

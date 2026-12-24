@@ -275,7 +275,7 @@ async fn native_callback_and_user_interleave_reset_auto_poke_but_notifications_d
         assert!(!agent.auto_poke_stopped());
         agent.start_auto_poke_tracking(true);
         agent.queue_soft_interrupt("continue".into(), vec![], false, source);
-        assert_eq!(agent.inject_soft_interrupts().len(), 1);
+        assert_eq!(agent.inject_soft_interrupts().unwrap().len(), 1);
         assert_eq!(agent.auto_poke_stopped(), stopped);
     }
 }

@@ -103,6 +103,7 @@ impl Agent {
             last_status_detail: None,
             observed_account_pins: std::collections::BTreeMap::new(),
             pending_account_notices: Vec::new(),
+            turn_delivery: None,
             pending_alerts: Vec::new(),
             tool_call_ids: HashSet::new(),
             tool_result_ids: HashSet::new(),

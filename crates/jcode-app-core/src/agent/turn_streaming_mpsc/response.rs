@@ -160,7 +160,7 @@ impl Agent {
             self.add_provider_tool_results(&round.tool_calls, &mut round.sdk_tool_results);
             if round.tool_calls.is_empty() {
                 // === INJECTION POINT D: After provider-handled tools, before next API call ===
-                let injected = self.inject_soft_interrupts();
+                let injected = self.inject_soft_interrupts()?;
                 if injected.is_empty() {
                     return Ok(ResponseAction::Complete);
                 }

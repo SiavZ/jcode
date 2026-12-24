@@ -8,8 +8,8 @@ const NOT_CONTINUED: &str = "This turn was waiting to retry when Jcode restarted
 /// One Claude Code process per daemon. As the real provider does, it answers
 /// nothing for a follow-up it does not hold, and otherwise sends the last user
 /// text. Script per request: 'L' limited, 'T' a jcode tool, 'N' a Claude Code
-/// tool and then the limit, 'R' the limit while that tool still runs, else an
-/// answer.
+/// tool and then the limit, 'R' the limit while that tool still runs, 'G' a
+/// jcode tool and 'E' a failure once the gate lets it go, else an answer.
 #[derive(Clone)]
 struct Cli {
     script: &'static str,
@@ -18,6 +18,9 @@ struct Cli {
     /// Whether it can go on with a follow-up of an earlier process.
     takes_back: bool,
     sent: Arc<StdMutex<Vec<String>>>,
+    gate: Arc<tokio::sync::Semaphore>,
+    /// The pictures of the last request.
+    pictures: Arc<StdMutex<Vec<String>>>,
 }
 
 impl Cli {
@@ -27,6 +30,8 @@ impl Cli {
             holds_wakes: Arc::new(true.into()),
             takes_back: false,
             sent: Arc::default(),
+            gate: Arc::new(tokio::sync::Semaphore::new(0)),
+            pictures: Arc::default(),
         })
     }
 
@@ -57,11 +62,21 @@ impl Provider for Cli {
             let end = StreamEvent::MessageEnd { stop_reason };
             return Ok(Box::pin(tokio_stream::iter([Ok(end)])));
         }
+        let blocks = messages.iter().flat_map(|message| &message.content);
+        let pictures = blocks.filter_map(|block| match block {
+            ContentBlock::Image { data, .. } => Some(data.clone()),
+            _ => None,
+        });
+        *self.pictures.lock().unwrap() = pictures.collect();
         let call = {
             let mut sent = self.sent.lock().unwrap();
             sent.push(input);
             sent.len()
         };
+        let step = self.script.chars().nth(call - 1);
+        if matches!(step, Some('G' | 'E')) {
+            self.gate.acquire().await.unwrap().forget();
+        }
         let limit = || {
             Err(
                 jcode_provider_core::usage_limit_resume::with_usage_limit_reset(
@@ -80,9 +95,10 @@ impl Provider for Cli {
                 Ok(StreamEvent::ToolUseEnd),
             ]
         };
-        let events = match self.script.chars().nth(call - 1) {
+        let events = match step {
             Some('L') => vec![limit()],
-            Some('T') => {
+            Some('E') => vec![Err(anyhow!("HTTP 400 Bad Request: invalid input"))],
+            Some('T' | 'G') => {
                 let mut events = tool("todo");
                 events.push(Ok(StreamEvent::MessageEnd {
                     stop_reason: Some("tool_use".into()),

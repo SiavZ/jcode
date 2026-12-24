@@ -149,6 +149,7 @@ pub(super) async fn recover(server: &Server) {
         // Reserve before exposing the runtime. Concurrent startup sweeps, owner
         // resumes, and completion wakes must never enqueue a second continuation.
         let held = Arc::clone(&agent).lock_owned().await;
+        held.restore_persisted_soft_interrupts();
         let stored_directive = reload_recovery::pending_directive_for_session(&session_id)
             .ok()
             .flatten();
@@ -217,6 +218,22 @@ pub(super) async fn recover(server: &Server) {
             held.soft_interrupt_queue(),
         )
         .await;
+        held.adopt_late_soft_interrupts();
+        if held.has_soft_interrupts() {
+            // Waits for the agent, so a continuation started below goes first.
+            super::live_turn::spawn_stranded_background_completions_after_release(
+                std::future::ready(()),
+                session_id.clone(),
+                Arc::clone(&agent),
+                LiveTurnSwarmContext::new(
+                    &server.swarm_state.members,
+                    &server.swarm_state.swarms_by_id,
+                    &server.event_history,
+                    &server.event_counter,
+                    &server.swarm_event_tx,
+                ),
+            );
+        }
         server
             .shutdown_signals
             .write()
@@ -327,6 +344,7 @@ pub(super) async fn recover(server: &Server) {
                     system_reminder: Some(reminder),
                     display_role: Some(crate::session::StoredDisplayRole::System),
                     status_detail: Some("resuming after reload".into()),
+                    delivery: None,
                 },
                 swarm,
                 publication,

@@ -73,6 +73,7 @@ async fn queued_stale_wake_is_dropped_at_drain() {
     }
     let injected: Vec<String> = agent
         .inject_soft_interrupts()
+        .unwrap()
         .into_iter()
         .map(|injected| injected.content)
         .collect();
@@ -92,7 +93,7 @@ async fn queued_soft_interrupt_images_are_injected_as_image_blocks() {
         false,
         SoftInterruptSource::User,
     );
-    let injected = agent.inject_soft_interrupts();
+    let injected = agent.inject_soft_interrupts().unwrap();
 
     assert_eq!(injected.len(), 1);
     let message = agent
@@ -130,7 +131,7 @@ async fn injected_soft_interrupts_report_client_ids_per_group_in_queue_order() {
     );
     agent.queue_soft_interrupt_with_id("three".into(), vec![], false, user, Some("f3".into()));
 
-    let injected = agent.inject_soft_interrupts();
+    let injected = agent.inject_soft_interrupts().unwrap();
     let events = Agent::build_soft_interrupt_events(injected, "D", None);
     let summary: Vec<(String, Vec<String>)> = events
         .into_iter()
@@ -168,7 +169,7 @@ async fn file_activity_interrupt_keeps_typed_identity_without_model_prefix() {
         false,
         SoftInterruptSource::FileActivity,
     );
-    let injected = agent.inject_soft_interrupts();
+    let injected = agent.inject_soft_interrupts().unwrap();
     let stored = agent.session.messages.last().unwrap();
     assert_eq!(
         stored.display_role,
@@ -192,7 +193,8 @@ async fn jarvis_voice_provenance_survives_history_without_marking_typed_lookalik
     for source in [SoftInterruptSource::JarvisUser, SoftInterruptSource::User] {
         agent.queue_soft_interrupt(content.into(), vec![], false, source);
     }
-    let events = Agent::build_soft_interrupt_events(agent.inject_soft_interrupts(), "D", None);
+    let events =
+        Agent::build_soft_interrupt_events(agent.inject_soft_interrupts().unwrap(), "D", None);
     assert_eq!(events.len(), 2);
     for (event, expected) in events.iter().zip([Some("jarvis_user"), None]) {
         assert!(
@@ -229,7 +231,7 @@ async fn adjacent_notifications_each_emit_a_delivery_event() {
             agent.queue_soft_interrupt(content.into(), vec![], false, source);
         }
     }
-    let injected = agent.inject_soft_interrupts();
+    let injected = agent.inject_soft_interrupts().unwrap();
     let events = Agent::build_soft_interrupt_events(injected, "D", None);
     assert_eq!(events.len(), 4);
     for (event, expected) in events.iter().zip([
@@ -333,10 +335,94 @@ async fn cancelled_turn_leaves_soft_interrupt_queued() {
     );
 
     agent.request_graceful_shutdown();
-    assert!(agent.inject_soft_interrupts().is_empty());
+    assert!(agent.inject_soft_interrupts().unwrap().is_empty());
     assert_eq!(agent.soft_interrupt_count(), 1, "still queued after cancel");
 
     agent.graceful_shutdown_signal().reset();
-    assert_eq!(agent.inject_soft_interrupts().len(), 1);
+    assert_eq!(agent.inject_soft_interrupts().unwrap().len(), 1);
     assert_eq!(agent.soft_interrupt_count(), 0);
+}
+
+fn stored_file(agent: &Agent) -> std::path::PathBuf {
+    let home = crate::storage::jcode_dir().unwrap();
+    home.join(format!(
+        "pending-soft-interrupts/{}.json",
+        agent.session_id()
+    ))
+}
+
+/// What a turn could not save stays queued and on disk, and is not announced.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_queued_message_stays_on_disk_until_its_transcript_is_saved() {
+    use std::os::unix::fs::PermissionsExt;
+    let provider: Arc<dyn Provider> = Arc::new(NativeAutoCompactionProvider);
+    let registry = Registry::new(provider.clone()).await;
+    let _env = jcode_base::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut agent = Agent::new(provider.clone(), registry.clone());
+    agent.session.save().unwrap();
+    let id = agent.session_id().to_string();
+    let done = "background: tests pass";
+    let source = SoftInterruptSource::BackgroundTask;
+    agent.queue_soft_interrupt(done.into(), Vec::new(), false, source);
+    let sessions = crate::storage::jcode_dir().unwrap().join("sessions");
+    let allow = |mode| std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(mode));
+    allow(0o000).unwrap();
+    let _ = agent.inject_soft_interrupts();
+    allow(0o700).unwrap();
+    assert!(stored_file(&agent).exists(), "nothing else holds it");
+
+    // The daemon ends without a clean close.
+    drop(agent);
+    let mut agent = Agent::new(provider, registry);
+    agent.restore_session(&id).unwrap();
+    let _ = agent.inject_soft_interrupts();
+    let texts = agent.session.messages.iter().map(|m| m.content_preview());
+    assert_eq!(texts.filter(|text| text.contains(done)).count(), 1);
+    assert!(!stored_file(&agent).exists());
+}
+
+/// A file of an older version has no delivery ids: text alone does not say
+/// which of two pictures the transcript already holds.
+#[tokio::test]
+async fn an_older_queue_file_tells_two_pictures_with_one_caption_apart() {
+    let provider: Arc<dyn Provider> = Arc::new(NativeAutoCompactionProvider);
+    let registry = Registry::new(provider.clone()).await;
+    let _env = jcode_base::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut agent = Agent::new(provider, registry);
+    let entry = |data: &str| {
+        serde_json::json!({"content": "inspect", "images": [["image/png", data]],
+            "urgent": false, "source": "user", "queued_at": 1, "held": true})
+    };
+    let file = stored_file(&agent);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, serde_json::json!([entry("QQ==")]).to_string()).unwrap();
+    assert_eq!(agent.restore_persisted_soft_interrupts(), 1);
+    let _ = agent.inject_soft_interrupts();
+
+    let rest = serde_json::json!([entry("Qg==")]).to_string();
+    std::fs::write(&file, rest).unwrap();
+    assert_eq!(agent.restore_persisted_soft_interrupts(), 1);
+    let queue = agent.soft_interrupt_queue();
+    assert_eq!(queue.lock().unwrap()[0].images[0].1, "Qg==");
+}
+
+/// A rewind drops the queue, so a restart must not bring it back from the disk.
+#[tokio::test]
+async fn a_rewind_drops_the_disk_copy_of_what_was_queued() {
+    let provider: Arc<dyn Provider> = Arc::new(NativeAutoCompactionProvider);
+    let registry = Registry::new(provider.clone()).await;
+    let _env = jcode_base::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut agent = Agent::new(provider, registry);
+    for text in ["one", "two"] {
+        let user = SoftInterruptSource::User;
+        agent.queue_soft_interrupt(text.into(), Vec::new(), false, user);
+        agent.inject_soft_interrupts().unwrap();
+    }
+    let wake = SoftInterruptSource::BackgroundTask;
+    agent.queue_soft_interrupt("background: done".into(), Vec::new(), false, wake);
+    assert!(stored_file(&agent).exists());
+    agent.rewind_to_message(1).unwrap();
+    assert!(!agent.has_soft_interrupts());
+    assert!(!stored_file(&agent).exists());
 }
