@@ -264,7 +264,7 @@ async fn route_line(handle: &Arc<ChildHandle>, value: Value) {
     // unadopted turn or an open approval would hold the answer back.
     if kind == "control_request" && value["request"]["subtype"] == "hook_callback" {
         let request_id = value["request_id"].as_str().unwrap_or("");
-        let answer = control::hook_answer(&value["request"]);
+        let answer = control::hook_answer(&value["request"], |id| handle.tasks.is_running(id));
         if let Err(error) = handle
             .send(&control::control_success(request_id, answer))
             .await

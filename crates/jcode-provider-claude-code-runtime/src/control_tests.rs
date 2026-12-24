@@ -224,3 +224,24 @@ fn control_envelopes() {
     assert_eq!(init["appendSystemPrompt"], "note");
     assert!(initialize_request(false, "").get("sdkMcpServers").is_none());
 }
+
+/// Continuing a finished agent runs it in the background, so it is refused; a
+/// message to a running one, or to anyone else, is not.
+#[test]
+fn only_a_message_to_a_finished_agent_is_refused() {
+    let agent = "a15d26fc3f8113dd0";
+    for (to, running, refused) in [
+        (agent, Some(true), false),
+        (agent, Some(false), true),
+        (agent, None, true),
+        ("reviewer", None, false),
+        ("reviewer", Some(false), true),
+    ] {
+        let request = json!({"callback_id": AGENT_HOOK_ID, "input": {
+            "tool_name": "SendMessage", "tool_input": {"to": to, "message": "more"},
+        }});
+        let answer = hook_answer(&request, |_| running);
+        let denied = answer["hookSpecificOutput"]["permissionDecision"] == "deny";
+        assert_eq!(denied, refused, "{to} {running:?}");
+    }
+}
