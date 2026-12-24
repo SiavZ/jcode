@@ -1,4 +1,4 @@
-// Purpose: Check who may continue a turn that a daemon SIGTERM cut: a second client, a forwarded provider wake and a prompt that was never saved.
+// Purpose: Check who may continue a turn that a daemon SIGTERM cut: a second client, another prompt, a forwarded provider wake and a prompt that was never saved.
 // Invariants: A cut turn is continued at most once, and finished work is never continued.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
@@ -7,6 +7,7 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 // ├── crates/jcode-app-core/src/turn_cancel_registry.rs
 // ├── crates/jcode-base/src/session.rs
@@ -27,6 +28,10 @@ fn continuation() -> String {
 
 /// What the previous daemon's SIGTERM handler leaves for a cut turn.
 fn owe_continuation(session_id: &str) {
+    owe(session_id, store::shutdown::SHUTDOWN_REASON);
+}
+
+fn owe(session_id: &str, reason: &str) {
     store::persist_intent(
         "shutdown-1",
         session_id,
@@ -35,7 +40,7 @@ fn owe_continuation(session_id: &str) {
             reconnect_notice: None,
             continuation_message: continuation(),
         },
-        store::shutdown::SHUTDOWN_REASON,
+        reason,
     )
     .unwrap();
 }
@@ -107,6 +112,74 @@ async fn second_client_continuation_starts_nothing_during_or_after_the_first() {
     send(&mut peer_writer, resume(5)).await;
     assert_eq!(ending(&mut peer, 5).await, None);
     assert_eq!(provider.calls.load(Ordering::SeqCst), 2, "one continuation");
+}
+
+/// Another client's prompt reaches the new daemon before the owner continues.
+/// Returns how the owner's continuation ended and the provider calls it made.
+async fn continuation_after_another_message(reason: &str) -> (Option<String>, usize) {
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let provider = ContinuationProvider::default();
+    provider.release_continuation.notify_one();
+    let connect = daemon_connections(provider.clone(), SessionAgents::default());
+    let (_first, mut reader, mut writer) = connect();
+    let sid = prompted_session(&mut reader, &mut writer, home._home.path()).await;
+    let (_second, mut peer, mut peer_writer) = connect();
+    let attach = json!({"type":"subscribe", "id":1, "target_session_id":sid, "client_has_local_history":true});
+    send(&mut peer_writer, attach).await;
+    assert_eq!(receive_session_id(&mut peer).await, sid);
+    owe(&sid, reason);
+    let other = json!({"type":"message", "id":3, "content":"other prompt"});
+    send(&mut peer_writer, other).await;
+    assert_eq!(ending(&mut peer, 3).await, None);
+    let before = provider.calls.load(Ordering::SeqCst);
+    let resume = json!({"type":"message", "id":4, "content":"", "system_reminder":continuation()});
+    send(&mut writer, resume).await;
+    let end = ending(&mut reader, 4).await;
+    (end, provider.calls.load(Ordering::SeqCst) - before)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn continuation_superseded_by_another_message_ends_with_an_error() {
+    let reason = store::shutdown::SHUTDOWN_REASON;
+    let (end, calls) = continuation_after_another_message(reason).await;
+    let error = end.expect("nothing continued the turn, so it is not done");
+    assert!(
+        error.contains("Another message reached this session"),
+        "{error}"
+    );
+    assert_eq!(calls, 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reload_continuation_still_runs_after_another_message() {
+    assert_eq!(
+        continuation_after_another_message("reload").await,
+        (None, 1)
+    );
+}
+
+/// The continuation ran and a later automatic turn is parked on a usage limit.
+/// A client that asks for the same continuation again must not cancel that.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn replayed_continuation_keeps_a_parked_turn() {
+    use crate::server::usage_limit_resume::{has_pending_resume, register_pending_resume};
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let provider = ContinuationProvider::default();
+    provider.release_continuation.notify_one();
+    let connect = daemon_connections(provider.clone(), SessionAgents::default());
+    let (_client, mut reader, mut writer) = connect();
+    let sid = prompted_session(&mut reader, &mut writer, home._home.path()).await;
+    owe_continuation(&sid);
+    let resume = |id: u64| json!({"type":"message", "id":id, "content":"", "system_reminder":continuation()});
+    send(&mut writer, resume(3)).await;
+    assert_eq!(ending(&mut reader, 3).await, None);
+    let _ticket = register_pending_resume(&sid);
+    send(&mut writer, resume(4)).await;
+    assert_eq!(ending(&mut reader, 4).await, None);
+    assert!(has_pending_resume(&sid), "the replay cancelled the wait");
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
 }
 
 /// A provider wake that a client forwards before it continues the cut turn is

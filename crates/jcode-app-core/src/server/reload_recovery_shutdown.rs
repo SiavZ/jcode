@@ -9,6 +9,7 @@
 // ├── crates/jcode-app-core/src/turn_cancel_registry.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-protocol/src/lib.rs
 // ├── external: anyhow [runtime]
 // └── external: std [runtime]
 // Inbound consuming file tree:
@@ -132,6 +133,20 @@ fn retire_shutdown_intent(session_id: &str, retired_by: &str) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// The answer to a continuation that must not run any more. It really ran, or
+/// another message took its place and nothing continued the cut turn.
+pub(in crate::server) fn replay_end(session_id: &str, id: u64) -> crate::protocol::ServerEvent {
+    if !matches!(peek_for_session(session_id), Ok(Some(r)) if r.reason == "superseded_by_message") {
+        return crate::protocol::ServerEvent::Done { id };
+    }
+    crate::protocol::ServerEvent::Error {
+        id,
+        message: "Another message reached this session before the interrupted turn could continue. Send your message again.".into(),
+        retry_after_secs: None,
+        server_resumes: false,
+    }
 }
 
 /// A rewind or undo replaced the transcript the cut turn belonged to.

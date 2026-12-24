@@ -311,7 +311,8 @@ async fn start_processing_turn(
                 "Suppressing delivered reload recovery replay session={} id={}",
                 client_session_id, id
             ));
-            let _ = client_event_tx.send(ServerEvent::Done { id });
+            let end = super::super::reload_recovery::shutdown::replay_end(client_session_id, id);
+            let _ = client_event_tx.send(end);
             return None;
         }
         // After a reload the client combines a queued user follow-up with the

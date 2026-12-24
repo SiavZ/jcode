@@ -59,7 +59,8 @@
 //! ├── ./crates/jcode-app-core/src/server/{client_writer.rs, connection_metadata.rs, cycle_model.rs, feedback_role_tests.rs}
 //! ├── ./crates/jcode-app-core/src/server/{gateway_consent_tests.rs, lightweight_member.rs, lightweight_messaging.rs}
 //! ├── ./crates/jcode-app-core/src/server/{lightweight_work.rs, live_wake_tests.rs, mobile_local.rs, mobile_local_tests.rs}
-//! ├── ./crates/jcode-app-core/src/server/{reload_tests.rs, subscription_mcp_rebind.rs, tests.rs, transport_events.rs}
+//! ├── ./crates/jcode-app-core/src/server/{reload_recovery_shutdown.rs, reload_tests.rs, subscription_mcp_rebind.rs, tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{transport_events.rs}
 //! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{agent_profile.rs, agent_task.rs, continuations.rs}
 //! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{control_requests.rs, interrupt_failures.rs, mcp_controls.rs}
 //! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{profile_validation.rs, provisional_session.rs, reattach.rs}

@@ -5,6 +5,7 @@
 //! ├── crates/jcode-app-core/src/server/client_lifecycle.rs
 //! ├── crates/jcode-app-core/src/server/client_processing.rs
 //! ├── crates/jcode-app-core/src/server/client_runtime_types.rs
+//! ├── crates/jcode-app-core/src/server/reload_recovery.rs
 //! ├── crates/jcode-app-core/src/server/request_watchdog.rs
 //! ├── crates/jcode-app-core/src/server/state.rs
 //! ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
@@ -14,6 +15,7 @@
 //! ├── external: std [runtime]
 //! └── external: tokio [runtime]
 use super::*;
+use crate::server::reload_recovery::is_delivered_continuation;
 
 impl Connection<'_> {
     pub(super) async fn dispatch_turns(&mut self, request: Request) -> Result<Dispatch> {
@@ -78,7 +80,11 @@ impl Connection<'_> {
                 // The turn is claimed as the old one releases, so an automatic
                 // turn cannot take the agent before this message does.
                 let mut claimed = None;
-                let replacement = if jcode_message_types::is_provider_wake(&content) {
+                // Nor does a continuation that already ran.
+                let text = system_reminder.as_deref().unwrap_or("");
+                let ran = is_delivered_continuation(&self.client_session_id, text).unwrap_or(false);
+                let replay = ran && content.trim().is_empty() && images.is_empty();
+                let replacement = if replay || jcode_message_types::is_provider_wake(&content) {
                     None
                 } else {
                     crate::server::usage_limit_resume::cancel_pending_resume_for_replacement(

@@ -13,6 +13,8 @@ use super::*;
 pub(super) struct TurnOutcome {
     /// Usage before the ack belongs to an earlier turn (prompt_execution).
     pub(super) acked: bool,
+    /// A turn started after the ack: ours, unless another client's tag names it.
+    pub(super) started: bool,
     interrupted: bool,
     terminal: Option<&'static str>,
 }
@@ -20,6 +22,7 @@ impl TurnOutcome {
     pub(super) fn observe(&mut self, event: &ServerEvent, prompt_id: u64) {
         match event {
             ServerEvent::Ack { id } if *id == prompt_id => self.acked = true,
+            ServerEvent::TurnStarted { .. } if self.acked => self.started = true,
             ServerEvent::Interrupted if self.acked => self.interrupted = true,
             ServerEvent::KvCacheRequest { .. } | ServerEvent::RetryRollback { .. } => {
                 self.terminal = None

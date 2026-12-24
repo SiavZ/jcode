@@ -20,6 +20,7 @@
 // ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_turns.rs
 // ├── crates/jcode-app-core/src/server/client_processing.rs
 // ├── crates/jcode-app-core/src/server/client_resume_all.rs
 // ├── crates/jcode-app-core/src/server/client_state.rs
@@ -383,6 +384,7 @@ pub(super) fn mark_delivered_if_matching_continuation(
 
     record.status = ReloadRecoveryStatus::Delivered;
     record.delivered_at = Some(chrono::Utc::now().to_rfc3339());
+    record.reason = accepted_by.to_string(); // read by `shutdown::replay_end`
     crate::storage::write_json(&path, &record)?;
     // Startup GC removes delivered records, so leftover selfdev context must
     // not outlive delivery or History could rebuild this continuation later.

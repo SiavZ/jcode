@@ -73,6 +73,10 @@ async fn send_line(write: &mut tokio::net::unix::OwnedWriteHalf, event: Value) {
         .unwrap();
 }
 
+fn turn_started() -> Value {
+    json!({"type":"turn_started","identity":{"runtime_generation":"r1","turn_id":1}})
+}
+
 /// The next daemon on the same socket: answers the reattach handshake, then
 /// runs the continuation turn, which it returns. The first `drop_first`
 /// connections close right after the handshake.
@@ -180,6 +184,8 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
         panic!("expected the prompt's message, got {line}");
     };
     if interrupted {
+        send_line(&mut write, json!({"type":"ack","id":id})).await;
+        send_line(&mut write, turn_started()).await;
         send_line(&mut write, json!({"type":"text_delta","text":"started "})).await;
         for event in [
             json!({"type":"tool_start","id":"call1","name":"Agent"}),
@@ -300,9 +306,25 @@ async fn prompt_a_reloading_daemon_rejected_fails_without_being_sent_again() {
     prompt_across_a_reload(0, false).await;
 }
 
-/// SIGTERM cut the turn. The next daemon offers the recovery to every client
+/// What the daemon did with the prompt before SIGTERM cut the running turn.
+#[derive(Clone, Copy, PartialEq)]
+enum Before {
+    /// Acknowledged only: the prompt still waits behind another turn.
+    Acked,
+    /// As `Acked`, and another client's turn started meanwhile.
+    PeerTurnStarted,
+    /// The prompt's own turn runs.
+    Started,
+    /// A wake prompt shows a turn the daemon started; no message was sent.
+    Relayed,
+}
+
+/// SIGTERM cut a turn. The next daemon offers the recovery to every client
 /// and another one's continuation holds the agent, so ours is refused as busy.
-async fn losing_continuation(daemon_stops_again: bool) -> (Vec<Value>, Result<()>, String) {
+async fn losing_continuation(
+    before: Before,
+    daemon_stops_again: bool,
+) -> (Vec<Value>, Result<()>, String) {
     let _env = crate::storage::lock_test_env();
     let _restore = RestoreSocket(jcode_env::var_os("JCODE_SOCKET"));
     let dir = tempfile::tempdir().unwrap();
@@ -322,15 +344,40 @@ async fn losing_continuation(daemon_stops_again: bool) -> (Vec<Value>, Result<()
     let sessions = runtime.sessions.clone();
     (sessions.lock().await).insert("fixture".into(), session.clone());
     session.prompt_running.store(true, Ordering::SeqCst);
-    let prompt = tokio::spawn(async move {
-        let text = "send the invoice".into();
-        (runtime.run_prompt(json!(1), session, text, vec![], None)).await
-    });
-    let mut old = BufReader::new(old);
-    let mut line = String::new();
-    old.read_line(&mut line).await.unwrap();
-    assert!(line.contains("send the invoice"), "{line}");
-    drop(old);
+    let mut text = "send the invoice".to_string();
+    if before == Before::Relayed {
+        let posted = Arc::new(std::sync::Mutex::new(String::new()));
+        let post = posted.clone();
+        runtime.wake_poster = Some(Arc::new(move |message| {
+            *post.lock().unwrap() = message;
+            Box::pin(async { Ok(()) })
+        }));
+        let event = serde_json::from_value(turn_started()).unwrap();
+        assert!(runtime.hold_for_wake(&session, event).await.is_none());
+        text = posted.lock().unwrap().clone();
+    }
+    let prompt =
+        tokio::spawn(
+            async move { (runtime.run_prompt(json!(1), session, text, vec![], None)).await },
+        );
+    let (read, mut write) = old.into_split();
+    if before != Before::Relayed {
+        let mut line = String::new();
+        let mut read = BufReader::new(read);
+        read.read_line(&mut line).await.unwrap();
+        assert!(line.contains("send the invoice"), "{line}");
+        let request: Value = serde_json::from_str(&line).unwrap();
+        send_line(&mut write, json!({"type":"ack","id":request["id"]})).await;
+        if before != Before::Acked {
+            send_line(&mut write, turn_started()).await;
+        }
+        if before == Before::PeerTurnStarted {
+            let turn = turn_started()["identity"].clone();
+            let tag = json!({"type":"peer_user_message","content":"","turn":turn});
+            send_line(&mut write, tag).await;
+        }
+    }
+    drop(write);
 
     let sent = Arc::new(Mutex::new(Vec::<Value>::new()));
     let daemon = tokio::spawn({
@@ -404,7 +451,7 @@ async fn losing_continuation(daemon_stops_again: bool) -> (Vec<Value>, Result<()
 /// own text, and shows the winner's turn until the daemon ends the replay.
 #[tokio::test]
 async fn busy_continuation_never_resends_the_original_prompt() {
-    let (sent, ended, shown) = losing_continuation(false).await;
+    let (sent, ended, shown) = losing_continuation(Before::Started, false).await;
     ended.unwrap();
     assert_eq!(sent.len(), 2);
     for request in &sent {
@@ -422,8 +469,28 @@ async fn busy_continuation_never_resends_the_original_prompt() {
 /// has nothing to resume: an honest error, no message.
 #[tokio::test]
 async fn losing_continuation_sends_nothing_after_another_daemon_stop() {
-    let (sent, ended, _) = losing_continuation(true).await;
+    let (sent, ended, _) = losing_continuation(Before::Started, true).await;
     assert_eq!(sent.len(), 1, "{sent:?}");
     let error = format!("{:#}", ended.unwrap_err());
     assert!(error.contains("no interrupted turn"), "{error}");
+}
+
+/// The recovery belongs to the turn the prompt waited behind. Taking it would
+/// report that turn's end as the prompt's own, and the prompt would be lost.
+#[tokio::test]
+async fn prompt_whose_turn_never_started_takes_no_continuation() {
+    for before in [Before::Acked, Before::PeerTurnStarted] {
+        let (sent, ended, _) = losing_continuation(before, false).await;
+        assert!(sent.is_empty(), "{sent:?}");
+        let error = format!("{:#}", ended.unwrap_err());
+        assert!(error.contains("no interrupted turn"), "{error}");
+    }
+}
+
+/// The turn a wake prompt shows did start, so it continues.
+#[tokio::test]
+async fn relayed_turn_still_takes_its_continuation() {
+    let (sent, ended, _) = losing_continuation(Before::Relayed, false).await;
+    ended.unwrap();
+    assert_eq!(sent.len(), 2);
 }
