@@ -142,6 +142,11 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         let wait_started = Utc::now().timestamp_millis();
         let decision = if let Some(state) = restored.take() {
             restored_decision(&state, Utc::now())
+        } else if held
+            .as_deref()
+            .is_some_and(|agent| hidden_agent_ran(agent, turn_lease))
+        {
+            UsageLimitDecision::NotUsageLimit
         } else {
             decide_with_budgets(&error, quota_used, overload_used)
         };
@@ -161,10 +166,9 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
                         };
                     }
                 }
-                let retry_after_secs = error_retry_after_secs(&error);
                 return ResumeOutcome::Failed {
                     error,
-                    retry_after_secs,
+                    retry_after_secs: None,
                     guard: held,
                 };
             }

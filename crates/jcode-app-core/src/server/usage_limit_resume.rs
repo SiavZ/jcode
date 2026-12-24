@@ -115,6 +115,15 @@ pub(super) fn recovery_account(agent: &Agent) -> Option<(String, String)> {
     Some((kind.key().to_string(), account.label?))
 }
 
+/// An agent that runs its own tools without reporting them opened a stream in
+/// this turn. Sending the request again could run those tools twice.
+fn hidden_agent_ran(agent: &Agent, lease: Option<&crate::agent::TurnLease>) -> bool {
+    let provider = agent.provider_handle();
+    provider.owns_agent_loop()
+        && !provider.relays_remote_agent_activity()
+        && lease.is_none_or(|lease| lease.ran_tools.load(std::sync::atomic::Ordering::Relaxed))
+}
+
 /// Identifies the transcript a wait parks on.
 fn transcript_mark(agent: &Agent) -> Option<(usize, String)> {
     Some((agent.message_count(), agent.messages().last()?.id.clone()))
