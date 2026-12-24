@@ -92,3 +92,7 @@ Code: `src/cli/acp/`.
 - The final error of a gateway turn that was retried once can still carry a
   retry time. Nothing uses it.
 - ChatGPT web sandbox tools are not covered by the parked-wait mark.
+- A headless worker's reload continuation is acknowledged when its turn is
+  scheduled, not when the reminder is saved. If the daemon stops a second time
+  in between, the continuation is lost. This ordering is older than this work
+  and is not fixed yet.
