@@ -201,6 +201,8 @@ Code: `src/cli/acp/`.
   others.
 - Each session has its own file history lock. A session whose agent is stuck
   when its client leaves is finished without the server-wide connections lock.
+- A client that comes back at once waits up to a second for the runtime of its
+  old connection to go, instead of being refused.
 
 ## Known limits
 

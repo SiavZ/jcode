@@ -103,6 +103,14 @@ pub(super) async fn restore_session(
         "[TIMING] resume pre-restore: session={}, pre_lock={}ms",
         session_id, pre_lock_ms
     ));
+    // A client that just left holds the unloaded runtime until its connection
+    // ended. One that comes back at once waits for that instead of failing.
+    for _ in 0..50 {
+        if resume_guard.ensure_vacant().is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
     let restored = resume_guard
         .restore_new(detached, working_dir_override, *client_selfdev)
         .await;

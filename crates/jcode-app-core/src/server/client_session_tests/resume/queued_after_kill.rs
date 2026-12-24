@@ -283,3 +283,24 @@ fn a_completion_kept_by_a_reload_and_by_the_queue_wakes_once() {
         assert_eq!(runs(&cli, "bg-7"), 1, "queued: {queued}, {:?}", cli.sent());
     }
 }
+
+#[test]
+fn a_client_that_comes_back_at_once_waits_for_its_old_runtime_to_go() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        client.until(attached).await;
+        let old = server.sessions.read().await[&id].clone();
+        client.disconnect().await;
+        assert!(!server.sessions.read().await.contains_key(&id));
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            drop(old);
+        });
+        let mut back = Client::connect(&server, &id, &[]).await;
+        back.until(attached).await;
+        assert!(server.sessions.read().await.contains_key(&id));
+    });
+}
