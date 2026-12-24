@@ -229,6 +229,7 @@ async fn start_processing_turn(
             if !(wake
                 && super::super::usage_limit_resume::replacement_pending(client_session_id)) =>
         {
+            crate::tool::client_approval::turn_starts(client_session_id);
             lease
         }
         Err(error) if !wake => {

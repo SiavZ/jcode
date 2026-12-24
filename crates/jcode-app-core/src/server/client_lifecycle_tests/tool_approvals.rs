@@ -3,9 +3,12 @@
 use super::super::system_prompt::SystemPromptSocketFixture;
 use super::*;
 
-/// The first model call appends one line to a file with `bash`, which is gated.
+/// In each turn the first `rounds` replies hold `each` gated `bash` calls, and
+/// every call appends one line to a file.
 #[derive(Clone)]
 struct GatedCall {
+    rounds: usize,
+    each: usize,
     calls: Arc<std::sync::atomic::AtomicUsize>,
     file: std::path::PathBuf,
 }
@@ -19,19 +22,24 @@ impl Provider for GatedCall {
         _: &str,
         _: Option<&str>,
     ) -> Result<EventStream> {
-        let events = if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+        let round = self.calls.fetch_add(1, Ordering::SeqCst);
+        let events = if round % (self.rounds + 1) < self.rounds {
             let command = format!("echo ran >> '{}'", self.file.display());
-            vec![
-                StreamEvent::ToolUseStart {
-                    id: "gated".into(),
-                    name: "bash".into(),
-                },
-                StreamEvent::ToolInputDelta(json!({"command": command}).to_string()),
-                StreamEvent::ToolUseEnd,
-                StreamEvent::MessageEnd {
-                    stop_reason: Some("tool_use".into()),
-                },
-            ]
+            let mut events = vec![];
+            for call in 0..self.each {
+                events.extend([
+                    StreamEvent::ToolUseStart {
+                        id: format!("gated-{round}-{call}"),
+                        name: "bash".into(),
+                    },
+                    StreamEvent::ToolInputDelta(json!({"command": command}).to_string()),
+                    StreamEvent::ToolUseEnd,
+                ]);
+            }
+            events.push(StreamEvent::MessageEnd {
+                stop_reason: Some("tool_use".into()),
+            });
+            events
         } else {
             vec![
                 StreamEvent::TextDelta("done".into()),
@@ -68,11 +76,24 @@ struct Turn {
 impl Turn {
     /// A turn that calls the gated tool, in a session this client routes or not.
     async fn start(routed: bool, continue_on_disconnect: bool) -> Self {
+        Self::with_calls(1, 1, routed, continue_on_disconnect, false).await
+    }
+
+    /// `daemon`: the daemon owns the turn, as after a wake.
+    async fn with_calls(
+        rounds: usize,
+        each: usize,
+        routed: bool,
+        continue_on_disconnect: bool,
+        daemon: bool,
+    ) -> Self {
         let home = IsolatedReloadRecoveryEnv::new();
         let file = home._home.path().join("gated.txt");
         let calls = Arc::default();
         let fixture = SystemPromptSocketFixture::with_provider(
             Arc::new(GatedCall {
+                rounds,
+                each,
                 calls: Arc::clone(&calls),
                 file: file.clone(),
             }),
@@ -91,11 +112,13 @@ impl Turn {
         if routed {
             send(&mut writer, route(true)).await;
         }
-        send(
-            &mut writer,
-            json!({"type":"message","id":4,"content":"run it"}),
-        )
-        .await;
+        let request = if daemon {
+            let session = fixture.sessions.read().await.keys().next().cloned();
+            json!({"type":"notify_session","id":3,"session_id":session,"message":"wake"})
+        } else {
+            json!({"type":"message","id":4,"content":"run it"})
+        };
+        send(&mut writer, request).await;
         Self {
             file,
             calls,
@@ -210,3 +233,6 @@ async fn a_tool_call_with_no_client_routed_still_runs_unasked() {
     assert_eq!(turn.runs(), 1);
     turn.task.abort();
 }
+
+#[path = "tool_approvals_lost.rs"]
+mod lost;

@@ -166,6 +166,8 @@ impl Connection<'_> {
                     tool::client_approval::unroute(&session, &self.stdin_req_tx);
                     self.tool_approvals.lock().await.clear();
                 }
+                let mut approvals = self.tool_approvals.lock().await;
+                approvals.retain(|id, _| !id.starts_with("full-access-"));
                 if enabled {
                     tool::client_approval::route(
                         &self.client_session_id,

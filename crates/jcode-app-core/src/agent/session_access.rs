@@ -64,7 +64,9 @@ impl Agent {
     }
 
     pub(crate) fn claim_server_turn(&self) -> Result<TurnLease> {
-        self.turn_ownership.claim()
+        let lease = self.turn_ownership.claim()?;
+        crate::tool::client_approval::turn_starts(self.session_id());
+        Ok(lease)
     }
 
     /// A signal that resolves once the current server turn releases its lease.
