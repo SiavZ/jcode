@@ -36,6 +36,7 @@ fn sandboxed_start_leaves_the_users_hotkey_agent_alone() {
     let child = jcode_env::command(std::env::current_exe().unwrap())
         .args([&test, "--exact", "--nocapture", "--test-threads=1"])
         .env(CHILD, "1")
+        .env_remove("JCODE_TEST_SESSION")
         .env("HOME", temp.path())
         .env("JCODE_HOME", temp.path().join("private"))
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
