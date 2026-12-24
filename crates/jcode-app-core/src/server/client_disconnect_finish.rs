@@ -1,6 +1,7 @@
 // Purpose: Record how a session ended once its last client is gone, at once or when a stuck agent lets go.
 // Invariants: Never wait for an agent under the connections lock, and leave a session that has a new client alone.
 use super::*;
+use crate::agent::Agent;
 
 /// How long a stuck agent may take to let go before its close goes unrecorded.
 pub(super) const STUCK_AGENT_PATIENCE: Duration = Duration::from_secs(2);
