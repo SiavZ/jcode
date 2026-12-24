@@ -1,4 +1,4 @@
-// Purpose: Describe external sign-ins, collect review choices and summarize import results for CLI and UI callers.
+// Purpose: Describe external sign-ins and collect review choices for CLI and UI callers.
 // Invariants: Keep detection separate from approval and validate one-based selections before import.
 // Outbound module/file tree:
 // crates/jcode-base/src/external_auth.rs
@@ -9,6 +9,7 @@
 // ├── crates/jcode-base/src/auth/external.rs
 // ├── crates/jcode-base/src/auth/gemini.rs
 // ├── crates/jcode-base/src/external_auth/import.rs
+// ├── crates/jcode-base/src/external_auth/outcome.rs
 // ├── crates/jcode-base/src/external_auth/render_markdown_tests.rs
 // ├── crates/jcode-base/src/external_auth/rerun_safety_tests.rs
 // ├── crates/jcode-base/src/external_auth/validation.rs
@@ -40,7 +41,12 @@
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_golden/golden_screens.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
-// └── src/cli/dispatch/login_command.rs
+// ├── src/cli/dispatch/login_command.rs
+// ├── src/cli/provider_init.rs
+// ├── src/cli/provider_init/api_key_consent.rs
+// ├── src/cli/provider_init/oauth_consent.rs
+// ├── src/cli/provider_init/tests/external_auth_consent.rs
+// └── src/cli/provider_init/tests/login_menu.rs
 //! External-auth-source review and auto-import flow.
 //!
 //! Discovers credentials left behind by other tools (Claude Code, Codex,
@@ -56,12 +62,14 @@ use std::io::{self, IsTerminal, Write};
 use crate::auth;
 
 mod import;
+mod outcome;
 mod validation;
 pub use import::{
     maybe_run_external_auth_auto_import_flow, pending_external_auth_review_candidates,
     provider_connected_in_jcode, run_external_auth_auto_import_candidates,
     run_external_auth_import_candidates_preserving_existing,
 };
+pub use outcome::ExternalAuthAutoImportOutcome;
 
 pub fn can_prompt_for_external_auth() -> bool {
     std::io::stdin().is_terminal()
@@ -217,88 +225,6 @@ fn provider_id_for_label(label: &str) -> Option<&'static str> {
         "GitHub Copilot" => Some("copilot"),
         "OpenRouter/API-key providers" => Some("openrouter"),
         _ => None,
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExternalAuthAutoImportOutcome {
-    pub imported: usize,
-    pub messages: Vec<String>,
-    /// Coarse `(provider, method)` telemetry labels for each provider that was
-    /// successfully imported, so callers can record `auth_success` for the
-    /// activation funnel. May contain more entries than `imported` when a
-    /// single source carries multiple providers.
-    pub imported_auth_labels: Vec<(&'static str, &'static str)>,
-}
-
-impl ExternalAuthAutoImportOutcome {
-    /// Provider to activate after a successful multi-source import. This mirrors
-    /// jcode's global provider preference: Anthropic first, then OpenAI, followed
-    /// by the remaining supported providers. The precise OAuth/API-key variant
-    /// is resolved from `AuthStatus` by the caller when possible.
-    pub fn preferred_activation_provider(&self) -> Option<&'static str> {
-        const ORDER: &[&str] = &[
-            "claude",
-            "openai",
-            "copilot",
-            "gemini",
-            "cursor",
-            "antigravity",
-            "openrouter",
-        ];
-        ORDER.iter().copied().find(|provider| {
-            self.imported_auth_labels
-                .iter()
-                .any(|(imported, _)| imported == provider)
-        })
-    }
-
-    pub fn render_markdown(&self) -> String {
-        if self.messages.is_empty() {
-            return "No external logins were imported.".to_string();
-        }
-
-        // Messages are tagged with a leading "✓"/"✕" marker by the importer.
-        let imported: Vec<&String> = self
-            .messages
-            .iter()
-            .filter(|m| m.starts_with('✓'))
-            .collect();
-        let skipped: Vec<&String> = self
-            .messages
-            .iter()
-            .filter(|m| m.starts_with('✕'))
-            .collect();
-
-        let mut out = String::from("**Logins imported**\n");
-        out.push('\n');
-        if imported.is_empty() {
-            out.push_str("No logins could be imported.");
-        } else {
-            out.push_str(&format!(
-                "Reusing {} existing login{}:",
-                imported.len(),
-                if imported.len() == 1 { "" } else { "s" }
-            ));
-        }
-        for line in &imported {
-            out.push_str("\n- ");
-            out.push_str(line.trim_start_matches('✓').trim());
-        }
-
-        if !skipped.is_empty() {
-            out.push_str(&format!(
-                "\n\nSkipped {} source{}:",
-                skipped.len(),
-                if skipped.len() == 1 { "" } else { "s" }
-            ));
-            for line in &skipped {
-                out.push_str("\n- ");
-                out.push_str(line.trim_start_matches('✕').trim());
-            }
-        }
-
-        out
     }
 }
 

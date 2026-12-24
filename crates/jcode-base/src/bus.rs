@@ -1,12 +1,11 @@
 // Purpose: Route application events to broadcast listeners and reserved runtime deliveries.
-// Invariants: Hold activity until delivery drops, fence publication against idle checks and coalesce model updates.
+// Invariants: Hold activity until delivery drops and fence publication against idle checks.
 // Outbound module/file tree:
 // crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/models_updated.rs
 // ├── crates/jcode-base/src/bus/payloads.rs
 // ├── crates/jcode-base/src/bus/tests.rs
-// ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/protocol.rs
-// ├── crates/jcode-base/src/provider/catalog_generation.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/runtime_activity.rs
 // ├── crates/jcode-usage-types/src/lib.rs
@@ -49,6 +48,7 @@
 // ├── ./crates/jcode-app-core/src/serverless_client/{exec_worker_part_01.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/{conversation.rs, swarm.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/swarm/{status.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/swarm_tests/{hosted_workers.rs}
 // ├── ./crates/jcode-app-core/src/tool/apply_patch/{report.rs} ./crates/jcode-app-core/src/tool/{bash.rs}
 // ├── ./crates/jcode-app-core/src/tool/{bash_promoted_tests.rs, bash_tests.rs, batch.rs, bg.rs, bg_delivery.rs}
 // ├── ./crates/jcode-app-core/src/tool/{bg_delivery_tests.rs, edit.rs, goal.rs, panel_tests.rs, read.rs, remote_exec_tests.rs}
@@ -64,13 +64,14 @@
 // ├── ./crates/jcode-base/src/background/{registration.rs, reload.rs, responsiveness_tests.rs, snapshots.rs}
 // ├── ./crates/jcode-base/src/background/{stall_watchdog.rs, status.rs, tests.rs, transaction_tests.rs}
 // ├── ./crates/jcode-base/src/background/reload/{tests.rs} ./crates/jcode-base/src/background/tests/{cancellation.rs}
-// ├── ./crates/jcode-base/src/background/tests/{progress.rs, recovery.rs} ./crates/jcode-base/src/bus/{tests.rs}
-// ├── ./crates/jcode-base/src/compaction/{strategy.rs, summary_generation.rs}
-// ├── ./crates/jcode-base/src/mcp/{channel_project_tests.rs, client.rs, manager_channel_tests.rs}
-// ├── ./crates/jcode-base/src/message/tests/{notifications.rs} ./crates/jcode-base/src/provider/{chatgpt_web_instance.rs}
-// ├── ./crates/jcode-base/src/provider/models/{catalog_updates.rs} ./crates/jcode-base/src/provider/startup/{refresh.rs}
-// ├── ./crates/jcode-base/src/provider/tests/{anthropic_scopes.rs} ./crates/jcode-base/src/todo/{persistence.rs}
-// ├── ./crates/jcode-provider-antigravity-runtime/src/{lib.rs} ./crates/jcode-provider-copilot-runtime/src/{lifecycle.rs}
+// ├── ./crates/jcode-base/src/background/tests/{progress.rs, recovery.rs} ./crates/jcode-base/src/bus/{models_updated.rs}
+// ├── ./crates/jcode-base/src/bus/{tests.rs} ./crates/jcode-base/src/compaction/{strategy.rs, summary_generation.rs}
+// ├── ./crates/jcode-base/src/mcp/{channel_project_tests.rs, manager_channel_tests.rs}
+// ├── ./crates/jcode-base/src/mcp/client/{channel.rs} ./crates/jcode-base/src/message/tests/{notifications.rs}
+// ├── ./crates/jcode-base/src/provider/{chatgpt_web_instance.rs} ./crates/jcode-base/src/provider/models/{catalog_updates.rs}
+// ├── ./crates/jcode-base/src/provider/startup/{refresh.rs} ./crates/jcode-base/src/provider/tests/{anthropic_scopes.rs}
+// ├── ./crates/jcode-base/src/todo/{persistence.rs} ./crates/jcode-provider-antigravity-runtime/src/{lib.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/{lifecycle.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/{browser_catalog_refresh.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{web_catalog_notification.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{background_refresh.rs, profile_refresh.rs}
@@ -102,14 +103,19 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/voice_input/{voice_history.rs} ./crates/jcode-tui/src/tui/app/turn/{execute.rs}
 // ├── ./crates/jcode-tui/src/tui/app/update_sim/{progress.rs} ./crates/jcode-tui/src/tui/{cloud_git.rs, cloud_status.rs}
 // ├── ./crates/jcode-tui/src/tui/{mermaid.rs, render_state.rs} ./crates/jcode-tui/src/tui/ui_inline_image/{payloads.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_inline_image/{prewarm.rs} ./src/cli/commands/{run_agent.rs}
-// └── ./src/cli/commands/tests/{run_dependencies.rs} ./src/cli/commands/todo_followup/{todo_state.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_inline_image/{prewarm.rs} ./src/bin/tui_bench/{tui_state.rs}
+// ├── ./src/cli/acp/jcode_ext_tests/{observer.rs} ./src/cli/commands/{run_agent.rs}
+// ├── ./src/cli/commands/tests/{run_dependencies.rs} ./src/cli/commands/todo_followup/{todo_state.rs}
+// └── ./src/cli/hot_exec/{source_update.rs} ./src/cli/{startup.rs} ./src/cli/startup/{update_check.rs}
+mod models_updated;
 mod payloads;
+use models_updated::ModelsUpdatedPublishState;
+#[cfg(any(test, feature = "test-support"))]
+pub use models_updated::reset_models_updated_publish_state_for_tests;
 pub use payloads::*;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 #[derive(Clone, Debug)]
 pub enum BusEvent {
@@ -279,26 +285,9 @@ pub struct Bus {
     models_updated_state: std::sync::Arc<Mutex<ModelsUpdatedPublishState>>,
 }
 
-const MODELS_UPDATED_DEBOUNCE: Duration = Duration::from_millis(750);
-
 fn latest_update_status() -> &'static Mutex<Option<UpdateStatus>> {
     static STATE: OnceLock<Mutex<Option<UpdateStatus>>> = OnceLock::new();
     STATE.get_or_init(|| Mutex::new(None))
-}
-
-#[derive(Default)]
-struct ModelsUpdatedPublishState {
-    last_published_at: Option<Instant>,
-    publish_pending: bool,
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn reset_models_updated_publish_state_for_tests() {
-    let mut state = Bus::global()
-        .models_updated_state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    *state = ModelsUpdatedPublishState::default();
 }
 
 impl Bus {
@@ -420,74 +409,6 @@ impl Bus {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
-    }
-
-    pub fn publish_models_updated(&self) {
-        // A models-updated publish means some provider catalog changed
-        // out-of-band. Invalidate memoized route catalogs so the next render
-        // rebuilds from the new cache instead of serving a stale memo.
-        crate::provider::catalog_generation::bump_catalog_generation();
-
-        let delay = {
-            let now = Instant::now();
-            let mut state = self
-                .models_updated_state
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            match state.last_published_at {
-                None => {
-                    state.last_published_at = Some(now);
-                    None
-                }
-                Some(last) => {
-                    let elapsed = now.saturating_duration_since(last);
-                    if elapsed >= MODELS_UPDATED_DEBOUNCE {
-                        state.last_published_at = Some(now);
-                        None
-                    } else if state.publish_pending {
-                        return;
-                    } else {
-                        state.publish_pending = true;
-                        Some(MODELS_UPDATED_DEBOUNCE - elapsed)
-                    }
-                }
-            }
-        };
-
-        if let Some(delay) = delay {
-            let Ok(handle) = tokio::runtime::Handle::try_current() else {
-                let mut state = self
-                    .models_updated_state
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                state.publish_pending = false;
-                state.last_published_at = Some(Instant::now());
-                drop(state);
-                self.publish(BusEvent::ModelsUpdated);
-                return;
-            };
-            // The delayed publish must flow through *this* bus instance (its
-            // sender and its debounce state), not Bus::global(): an isolated
-            // test bus would otherwise leak its coalesced event onto the
-            // global bus and clear the wrong pending flag.
-            let state = std::sync::Arc::clone(&self.models_updated_state);
-            let sender = self.sender.clone();
-            handle.spawn(async move {
-                tokio::time::sleep(delay).await;
-                let mut state = state
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                state.publish_pending = false;
-                state.last_published_at = Some(Instant::now());
-                drop(state);
-                if sender.send(BusEvent::ModelsUpdated).is_err() {
-                    crate::logging::debug("Model update notification has no subscribers");
-                }
-            });
-            return;
-        }
-
-        self.publish(BusEvent::ModelsUpdated);
     }
 }
 
