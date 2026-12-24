@@ -306,6 +306,23 @@ async fn late_vault_conflict_cannot_replay_earlier_tools() {
     ));
 }
 
+/// An older gateway runs tools and reports only the text around them.
+#[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
+async fn a_limit_after_text_alone_is_not_sent_again() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _env = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let text = json!({"type":"progress", "text":"Ran it."});
+    let end = json!({"type":"end", "status":"429 Too Many Requests",
+        "body":"usage limit reached, resets in 3600 seconds"});
+    assert_unknown(
+        sse(&format!("data: {text}\n\ndata: {end}\n\n"))
+            .await
+            .unwrap_err(),
+    );
+}
+
 #[test]
 fn legacy_worker_loss_is_unsafe_even_before_visible_progress() {
     let (prompt, context) = conversation::prepare_turn(&[Message::user("hello")], "").unwrap();
