@@ -1,0 +1,94 @@
+# Turn recovery
+
+What Jcode does with a turn that a usage limit, a daemon stop, a client leaving
+or a replaced Claude Code child interrupts. One rule sits above the others: a
+prompt and a tool call run at most once. When Jcode cannot prove that
+continuing is safe, it stops and shows the error. It does not guess.
+
+Added in December 2026. The ACP side of these rules is in
+[`acp-jcode-extension.md`](acp-jcode-extension.md).
+
+## Claude Code follow-ups
+
+Claude Code can start a turn of its own, for example when a background task
+finishes. Jcode calls this a follow-up.
+
+- A follow-up ends when its own turn ends, not when another turn does.
+- If a usage limit cuts a follow-up, Jcode continues it after the limit resets.
+  The reset time is kept when the CLI repeats the limit without a new event.
+  Limits of a subagent or of an unknown window do not end the turn.
+- If the CLI child is replaced while a follow-up is pending, the work continues
+  in the resumed Claude session, or in a new session that is given the
+  conversation and told what was lost.
+- A follow-up whose origin cannot be proven is refused. So is a follow-up of a
+  branch the user left by rewinding.
+- A prompt that already ran is never sent again as new input.
+
+Code: `crates/jcode-provider-claude-code-runtime`. Tests use the fake CLI in
+its `tests/fake_claude.py`.
+
+## Parked waits
+
+A turn the server started that hits a usage limit or an overload is parked: the
+daemon waits and sends the request again. Code:
+`crates/jcode-app-core/src/server/usage_limit_resume/`.
+
+- A parked wait survives a daemon restart. On every attach the client either
+  resumes the wait or is told how it ended.
+- A turn that already did work (a tool call or visible output) is marked. A
+  marked turn is never sent again; the user sees the error instead.
+- An agent that runs its own tools and does not report them is marked from the
+  start, because Jcode cannot see what it did.
+- A hosted gateway turn whose outcome is unknown, or that the gateway says must
+  not be replayed, is never parked. Cost: a harmless gateway worker turn that
+  hits a limit stops instead of waiting, because the two cases look the same.
+- A new prompt, Stop, or the client closing ends the wait.
+
+## Daemon stop and reload
+
+Code: `crates/jcode-app-core/src/server/reload_*.rs`.
+
+- A turn that a daemon SIGTERM cut can be continued by its client after the
+  restart.
+- A prompt the stop cut is never run again by itself, and a prompt or turn that
+  did not run is never reported as finished.
+- Once the client sends something else, the stopped turn is retired for good. A
+  turn that another message replaced is never continued.
+
+## ACP turn reports and tool approvals
+
+Code: `src/cli/acp/`.
+
+- The daemon reports over ACP when each of its turns runs, waits and ends. The
+  extensions are used only after the client's `initialize` reply lists them.
+- A tool approval waits as long as its turn runs.
+- A tool whose approval was asked and never answered does not run. If the
+  approving client left with an approval open, the session refuses gated calls
+  until a client routes it again or a user sends a prompt. A turn the daemon
+  starts itself (wake, schedule, retry) does not lift the refusal.
+
+## Route, account and model
+
+- An ACP session keeps its assigned account route across wakes, daemon restarts
+  and catalog refreshes. Only a model change the user or client makes drops it;
+  an effort change that switches the model drops it too. Old model reports that
+  arrive after a change are ignored.
+- A Claude Code subagent with no model named runs on the session's model. A
+  model the Claude Code instance sets for its own subagents still wins.
+- In T3 Code sessions, native Claude Code agents run in the foreground. The
+  switch is not passed on to daemons the session spawns.
+
+## Daemon start and stalled files
+
+- A client does not spawn a second server while the daemon lock is held or
+  while an earlier start is unfinished; it waits for that start. Code:
+  `crates/jcode-app-core/src/server/socket_start.rs`.
+- Session and ambient file reads that stall (for example on a slow disk) run
+  off the daemon's main tasks, so one stalled session does not block the
+  others.
+
+## Known limits
+
+- The final error of a gateway turn that was retried once can still carry a
+  retry time. Nothing uses it.
+- ChatGPT web sandbox tools are not covered by the parked-wait mark.
