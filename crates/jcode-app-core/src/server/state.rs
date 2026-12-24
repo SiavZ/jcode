@@ -421,6 +421,17 @@ impl TurnEventChannel {
             {
                 let _ = fallback.send(*started);
             }
+            // A usage-limit retry announces its turn again (usage_limit_resume).
+            // Like the first start, that marker is not an event of the turn.
+            let scoped = |event: ServerEvent| match event {
+                started @ ServerEvent::TurnStarted { .. } => started,
+                event => ServerEvent::TurnEvent {
+                    identity: identity.clone(),
+                    usage_recovery: matches!(&event, ServerEvent::Error { .. })
+                        .then(crate::usage::usage_recovery_cursor),
+                    event: Box::new(event),
+                },
+            };
             loop {
                 let event = tokio::select! {
                     biased;
@@ -438,12 +449,7 @@ impl TurnEventChannel {
                     ServerEvent::ToolDone { .. } => crate::agents_status::tool_done(&session_id),
                     _ => {}
                 }
-                let event = ServerEvent::TurnEvent {
-                    identity: identity.clone(),
-                    usage_recovery: matches!(&event, ServerEvent::Error { .. })
-                        .then(crate::usage::usage_recovery_cursor),
-                    event: Box::new(event),
-                };
+                let event = scoped(event);
                 if let Err(event) = fanout_session_event_recover(&members, &session_id, event).await
                 {
                     let _ = fallback.send(*event);
@@ -453,12 +459,7 @@ impl TurnEventChannel {
                 (rx.recv().await).or_else(|| stop_log.finish(&session_id, &identity))
             {
                 stop_log.observe(&session_id, &identity, &event);
-                let event = ServerEvent::TurnEvent {
-                    identity: identity.clone(),
-                    usage_recovery: matches!(&event, ServerEvent::Error { .. })
-                        .then(crate::usage::usage_recovery_cursor),
-                    event: Box::new(event),
-                };
+                let event = scoped(event);
                 if let Err(event) = fanout_session_event_recover(&members, &session_id, event).await
                 {
                     let _ = fallback.send(*event);

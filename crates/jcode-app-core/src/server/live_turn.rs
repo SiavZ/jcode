@@ -158,6 +158,14 @@ impl LiveTurnSwarmContext {
         }
     }
 
+    /// Wait until an attaching client is a member and hears its session's events.
+    pub(super) async fn joined(&self, id: &str) {
+        let mut tries = 0..250;
+        while !self.members.read().await.contains_key(id) && tries.next().is_some() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+
     /// Owned callback future, also usable by the restored provider-wait runner.
     pub(super) fn on_wait(
         &self,

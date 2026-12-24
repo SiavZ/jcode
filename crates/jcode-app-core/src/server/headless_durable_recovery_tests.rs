@@ -185,6 +185,9 @@ fn seed(status: &str, waiting: bool, assigned: bool) -> Result<String> {
             kind: ResumeKind::UsageLimit,
             system_reminder: Some("preserved original reminder".into()),
             in_flight: false,
+            transcript: None,
+            ran_tools: None,
+            margin: Default::default(),
             terminal: false,
         };
         // Seed exactly the durable wire format, with no in-memory ticket alive.

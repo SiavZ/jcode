@@ -1,0 +1,345 @@
+// Purpose: Prove a restored wait only resends a request that did nothing, and says so when it is not continued.
+// Invariants: `Cli` keeps its follow-ups in memory like Claude Code, and every line is read from the client's socket.
+use super::*;
+
+const NOT_CONTINUED: &str = "This turn was waiting to retry when Jcode restarted and was not continued. Send a message to continue.";
+
+/// One Claude Code process per daemon. As the real provider does, it answers
+/// nothing for a follow-up it does not hold, and otherwise sends the last user
+/// text. Script per request: 'L' limited, 'T' a jcode tool, 'N' a Claude Code
+/// tool and then the limit, 'R' the limit while that tool still runs, else an
+/// answer.
+#[derive(Clone)]
+struct Cli {
+    script: &'static str,
+    holds_wakes: bool,
+    sent: Arc<StdMutex<Vec<String>>>,
+}
+
+impl Cli {
+    fn new(script: &'static str) -> Arc<Self> {
+        Arc::new(Self {
+            script,
+            holds_wakes: true,
+            sent: Arc::default(),
+        })
+    }
+
+    fn restarted(&self) -> Arc<Self> {
+        Arc::new(Self {
+            holds_wakes: false,
+            ..self.clone()
+        })
+    }
+
+    fn sent(&self) -> Vec<String> {
+        self.sent.lock().unwrap().clone()
+    }
+}
+
+#[async_trait]
+impl Provider for Cli {
+    async fn complete(
+        &self,
+        messages: &[Message],
+        _: &[ToolDefinition],
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<EventStream> {
+        let input = user_texts(messages).pop().unwrap();
+        if self.is_stale_wake(&input) {
+            let stop_reason = Some(jcode_message_types::NO_REPLY_STOP_REASON.into());
+            let end = StreamEvent::MessageEnd { stop_reason };
+            return Ok(Box::pin(tokio_stream::iter([Ok(end)])));
+        }
+        let call = {
+            let mut sent = self.sent.lock().unwrap();
+            sent.push(input);
+            sent.len()
+        };
+        let limit = || {
+            Err(
+                jcode_provider_core::usage_limit_resume::with_usage_limit_reset(
+                    anyhow!("Usage limit reached for this account"),
+                    Some(RESET),
+                ),
+            )
+        };
+        let tool = |name: &str| {
+            vec![
+                Ok(StreamEvent::ToolUseStart {
+                    id: "t1".into(),
+                    name: name.into(),
+                }),
+                Ok(StreamEvent::ToolInputDelta("{}".into())),
+                Ok(StreamEvent::ToolUseEnd),
+            ]
+        };
+        let events = match self.script.chars().nth(call - 1) {
+            Some('L') => vec![limit()],
+            Some('T') => {
+                let mut events = tool("todo");
+                events.push(Ok(StreamEvent::MessageEnd {
+                    stop_reason: Some("tool_use".into()),
+                }));
+                events
+            }
+            Some('R') => {
+                let mut events = tool("subagent");
+                events.push(limit());
+                events
+            }
+            Some('N') => {
+                let mut events = tool("bash");
+                events.push(Ok(StreamEvent::ToolResult {
+                    tool_use_id: "t1".into(),
+                    content: "deployed".into(),
+                    is_error: false,
+                }));
+                events.push(limit());
+                events
+            }
+            _ => vec![
+                Ok(StreamEvent::TextDelta("answered".into())),
+                Ok(StreamEvent::MessageEnd { stop_reason: None }),
+            ],
+        };
+        Ok(Box::pin(tokio_stream::iter(events)))
+    }
+
+    fn name(&self) -> &str {
+        "claude-code"
+    }
+
+    fn handles_tools_internally(&self) -> bool {
+        self.script.contains(['N', 'R'])
+    }
+
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(self.clone())
+    }
+
+    fn is_stale_wake(&self, text: &str) -> bool {
+        !self.holds_wakes && jcode_message_types::is_provider_wake(text)
+    }
+}
+
+/// Park a server turn on `text` with its client attached, then die.
+fn park(cli: &Arc<Cli>, text: &str) -> String {
+    let (id, text) = (idle_session(), text.to_string());
+    daemon(cli, move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        client.until(attached).await;
+        assert!(run_live_turn_if_idle(&id, &text, None, &server.sessions, context(&server)).await);
+        client.until(parked).await;
+        id
+    })
+}
+
+fn wake() -> String {
+    format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE)
+}
+
+fn attached(event: &ServerEvent) -> bool {
+    matches!(event, ServerEvent::Done { id: 1 })
+}
+
+/// Every error line the client receives in the next `time`, with its resume mark.
+async fn lines(client: &mut Client, time: Duration) -> Vec<(String, bool)> {
+    let lines = StdMutex::new(Vec::new());
+    let read = client.until(|event| {
+        if let ServerEvent::Error {
+            message,
+            server_resumes,
+            ..
+        } = event
+        {
+            lines
+                .lock()
+                .unwrap()
+                .push((message.clone(), *server_resumes));
+        }
+        false
+    });
+    assert!(tokio::time::timeout(time, read).await.is_err());
+    lines.into_inner().unwrap()
+}
+
+fn record(id: &str) -> std::path::PathBuf {
+    let name: String = id.bytes().map(|b| format!("{b:02x}")).collect();
+    let waits = crate::storage::jcode_dir().unwrap().join("provider-waits");
+    waits.join(format!("{name}.json"))
+}
+
+fn overdue(id: &str, hours: i64) -> chrono::DateTime<chrono::Utc> {
+    let mut state = usage_limit_resume::pending_state(id).unwrap().unwrap();
+    state.resume_at = chrono::Utc::now() - chrono::Duration::hours(hours);
+    crate::storage::write_json(&record(id), &state).unwrap();
+    state.resume_at
+}
+
+/// Attach to a restarted daemon and return the lines that are not limits.
+fn reattach(cli: &Arc<Cli>, id: &str) -> Vec<String> {
+    let id = id.to_string();
+    daemon(&cli.restarted(), move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        let lines = lines(&mut client, DAY / 2).await;
+        let ended = lines.into_iter().filter(|(_, resumes)| !resumes);
+        ended.map(|(message, _)| message).collect()
+    })
+}
+
+/// A: the fresh process does not know the follow-up, so its retry sends nothing.
+#[test]
+fn b8d_a_wake_retry_after_restart() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("L");
+    let id = park(&cli, &wake());
+    assert_eq!(reattach(&cli, &id), [NOT_CONTINUED]);
+    let state = usage_limit_resume::pending_state(&id).unwrap().unwrap();
+    assert!(state.in_flight, "kept as the retry charged it");
+    // The next daemon refuses the spent record and says so again.
+    assert_eq!(reattach(&cli, &id), [NOT_CONTINUED]);
+    assert_eq!(cli.sent().len(), 1, "Claude Code was asked nothing");
+
+    // What the line asks for works, and ends the record.
+    let session = id.clone();
+    daemon(&cli.restarted(), move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(attached).await;
+        client
+            .send(&json!({"type":"message","id":2,"content":CONTINUE}).to_string())
+            .await;
+        client
+            .until(|event| matches!(event, ServerEvent::Done { id: 2 }))
+            .await;
+    });
+    assert!(cli.sent()[1].contains(CONTINUE));
+    assert!(usage_limit_resume::pending_state(&id).unwrap().is_none());
+}
+
+/// B: a turn that ran a tool, jcode's or Claude Code's own, is never asked again.
+#[test]
+fn b8d_b_tools_ran_before_the_limit() {
+    for (script, asked) in [("TL", 2), ("N", 1)] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let cli = Cli::new(script);
+        let id = park(&cli, "scheduled: deploy the release");
+        assert_eq!(cli.sent().len(), asked);
+        let before = std::fs::read(record(&id)).unwrap();
+        let told = reattach(&cli, &id);
+        assert_eq!(cli.sent().len(), asked, "{script} asked again");
+        assert_eq!(told, [NOT_CONTINUED], "{script}");
+        let after = std::fs::read(record(&id)).unwrap();
+        assert_eq!(after, before, "the refused record is untouched");
+    }
+}
+
+/// B: a prompt that did nothing is resent once; one whose tool ran is not.
+#[test]
+fn b8d_b_prompt_retry_after_restart() {
+    for (script, told, asked) in [("L", vec![], 2), ("N", vec![NOT_CONTINUED], 1)] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let cli = Cli::new(script);
+        let id = park(&cli, "deploy the release");
+        let read = reattach(&cli, &id);
+        let sent = cli.sent();
+        assert!(sent[0].ends_with("deploy the release"));
+        assert_eq!(sent, vec![sent[0].clone(); asked], "{script}");
+        assert_eq!(read, told, "{script}");
+        let kept = usage_limit_resume::pending_state(&id).unwrap().is_some();
+        assert_eq!(kept, !told.is_empty(), "{script}");
+    }
+}
+
+/// C: headroom resumes a restored wait early, but never inside its margin.
+#[test]
+fn b8d_c_headroom_skips_the_margin() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    // Its own account: probes of one label are at least five minutes apart.
+    std::fs::write(
+        crate::storage::jcode_dir().unwrap().join("config.toml"),
+        "[provider.claude_code]\ndefault_instance = 'b8d'\n[[provider.claude_code.instances]]\nid = 'b8d'\n",
+    )
+    .unwrap();
+    crate::config::invalidate_config_cache();
+    let cli = Cli::new("L");
+    let id = park(&cli, "deploy the release");
+    crate::usage::register_claude_code_usage_probe(|_| async {
+        Ok(crate::usage::ClaudeCodeUsageProbe {
+            windows: vec![crate::usage::ClaudeCodeUsageWindow {
+                name: "5h".into(),
+                percent: 1.0,
+                resets_at: None,
+            }],
+            ..Default::default()
+        })
+    });
+    let calls = cli.clone();
+    let after = daemon(&cli.restarted(), move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        client.until(parked).await;
+        let start = tokio::time::Instant::now();
+        while calls.sent().len() < 2 && start.elapsed() < RESET {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            // Probes are ordered by the wall clock, which is not paused.
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        start.elapsed()
+    });
+    crate::usage::register_claude_code_usage_probe(|_| async { anyhow::bail!("no test probe") });
+    crate::config::invalidate_config_cache();
+    assert!(after >= Duration::from_secs(59), "retried after {after:?}");
+    assert!(after < RESET / 2, "headroom was ignored: {after:?}");
+}
+
+/// F: a restart keeps the original reset, so the 24 hours are not extended.
+#[test]
+fn b8d_f_overdue_limit_slides() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("L");
+    let id = park(&cli, "deploy the release");
+    let reset = overdue(&id, 23);
+    let (session, calls) = (id.clone(), cli.clone());
+    daemon(&cli.restarted(), move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(parked).await;
+        pass(Duration::from_secs(50)).await;
+        assert_eq!(calls.sent().len(), 1, "the margin still holds");
+    });
+    let state = usage_limit_resume::pending_state(&id).unwrap().unwrap();
+    assert_eq!(state.resume_at, reset);
+}
+
+/// G: a prompt clears a record nobody can read, so automatic turns run again.
+#[test]
+fn b8d_damaged_record() {
+    for bytes in ["{\"session_id\":\"x", "", "{\"a\":1}"] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let cli = Cli::new("L");
+        let id = park(&cli, "deploy the release");
+        std::fs::write(record(&id), bytes).unwrap();
+        let calls = cli.clone();
+        daemon(&cli.restarted(), move |server| async move {
+            let mut client = Client::connect(&server, &id, &[]).await;
+            assert_eq!(lines(&mut client, DAY / 2).await, [], "{bytes}");
+            assert_eq!(calls.sent().len(), 1, "{bytes} fired");
+            client
+                .send(&json!({"type":"message","id":2,"content":CONTINUE}).to_string())
+                .await;
+            client
+                .until(|event| matches!(event, ServerEvent::Done { id: 2 }))
+                .await;
+            assert!(!record(&id).exists(), "{bytes} still blocks");
+            let swarm = context(&server);
+            assert!(run_live_turn_if_idle(&id, "later", None, &server.sessions, swarm).await);
+        });
+    }
+}
+
+#[path = "parked_wait_agent.rs"]
+mod parked_wait_agent;
+#[path = "parked_wait_attach.rs"]
+mod parked_wait_attach;
+#[path = "parked_wait_native.rs"]
+mod parked_wait_native;

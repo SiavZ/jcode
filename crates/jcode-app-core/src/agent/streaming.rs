@@ -390,6 +390,7 @@ pub(super) struct StreamRound {
     pub(super) sdk_tool_results: HashMap<String, (String, bool)>,
     pub(super) openai_native_compaction: Option<(String, usize, Option<u64>, String)>,
     pub(super) executed_native_tool: bool,
+    pub(super) ran_tools: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(super) provider_name: String,
     pub(super) store_reasoning_content: bool,
 }

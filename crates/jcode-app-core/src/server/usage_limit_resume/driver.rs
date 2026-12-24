@@ -22,7 +22,7 @@ use super::*;
 use chrono::{DateTime, Utc};
 use futures::FutureExt;
 use jcode_provider_core::usage_limit_resume::usage_limit_hint;
-use std::time::Duration;
+use std::{sync::atomic::Ordering, time::Duration};
 
 // ---------------------------------------------------------------------------
 // Resume driver shared by every server-initiated turn runner
@@ -91,8 +91,9 @@ pub(super) fn restored_decision(state: &ResumeState, now: DateTime<Utc>) -> Usag
             kind: state.kind,
         }
     } else {
+        let delay = (state.resume_at - now).to_std().unwrap_or(Duration::ZERO);
         UsageLimitDecision::Resume(UsageLimitResumePlan {
-            delay: (state.resume_at - now).to_std().unwrap_or(Duration::ZERO),
+            delay: delay.max(state.margin),
             attempt: used + 1,
             resume_at: state.resume_at,
             kind: state.kind,
@@ -126,6 +127,17 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
     let mut overload_used = restored.as_ref().map_or(0, |s| s.overload_resumes_used);
     let mut restored = restored;
     let mut persisted = restored.is_some();
+    let ran = turn_lease.zip(restored.as_ref().map_or(Some(false), |s| s.ran_tools));
+    let margin = restored.as_ref().map_or(Duration::ZERO, |s| s.margin);
+    let text = "This turn was waiting to retry when Jcode restarted and was not continued. Send a message to continue.";
+    let stop = |guard| ResumeOutcome::Failed {
+        error: anyhow::anyhow!(text),
+        retry_after_secs: None,
+        guard,
+    };
+    if !margin.is_zero() && restored.as_ref().is_some_and(|s| s.in_flight) {
+        return stop(held);
+    }
     loop {
         let wait_started = Utc::now().timestamp_millis();
         let decision = if let Some(state) = restored.take() {
@@ -198,6 +210,9 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
             kind: plan.kind,
             system_reminder: system_reminder.clone(),
             in_flight: false,
+            transcript: held.as_deref().and_then(transcript_mark),
+            ran_tools: ran.map(|(lease, ran)| ran || lease.ran_tools.load(Ordering::Relaxed)),
+            margin,
             terminal: false,
         };
         let ticket = match register_owned_durable_resume(
@@ -264,7 +279,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
 
         if ticket
             .run_if_current(crate::runtime_activity::wait_without_activity(
-                ticket.wait_with_usage_checks(plan.delay, account, wait_started),
+                ticket.wait_with_usage_checks(plan.delay, account, wait_started, margin),
             ))
             .await
             != Some(true)
@@ -289,6 +304,9 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         // model as a prompt, so the turn ends having done nothing.
         if guard.pending_input_has_wake() && !super::super::background_tasks::on_claude_code(&guard)
         {
+            if !margin.is_zero() {
+                return stop(Some(guard));
+            }
             if let Err(error) = clear_current_wait(session_id, &generation) {
                 crate::logging::warn(&format!("Could not clear a dropped wake's wait: {error:#}"));
             }
@@ -348,6 +366,18 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         {
             return ResumeOutcome::Superseded;
         }
+        // The parked error ended this turn for attached clients, and one that
+        // attached since never saw it start. Announce the retry under the same
+        // identity so they show its output.
+        if let Some(lease) = turn_lease
+            && event_tx
+                .send(ServerEvent::TurnStarted {
+                    identity: lease.identity().clone(),
+                })
+                .is_err()
+        {
+            crate::logging::debug("Turn events closed before the resumed turn was announced");
+        }
         let start_message_index = guard.message_count();
         let signal = guard.graceful_shutdown_signal();
         let turn = async {
@@ -390,6 +420,9 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
             return ResumeOutcome::Superseded;
         };
         match result {
+            Ok(()) if !margin.is_zero() && guard.last_turn_no_reply() => {
+                return stop(Some(guard));
+            }
             Ok(()) => {
                 match clear_current_wait(session_id, &generation) {
                     Ok(true) => {}

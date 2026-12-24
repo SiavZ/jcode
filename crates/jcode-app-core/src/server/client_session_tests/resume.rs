@@ -8,6 +8,7 @@
 // ├── crates/jcode-app-core/src/server/client_session_tests/resume/different_client_attach.rs
 // ├── crates/jcode-app-core/src/server/client_session_tests/resume/live_events_before_history.rs
 // ├── crates/jcode-app-core/src/server/client_session_tests/resume/multiple_live_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/parked_wait.rs
 // ├── crates/jcode-app-core/src/server/client_session_tests/resume/reconnect_takeover_with_history.rs
 // ├── crates/jcode-app-core/src/server/client_session_tests/resume/same_client_takeover.rs
 // ├── crates/jcode-app-core/src/server/client_session_tests/resume/session_mcp.rs
@@ -63,3 +64,6 @@ include!("resume/same_client_takeover.rs");
 
 #[path = "resume/session_mcp.rs"]
 mod session_mcp;
+
+#[path = "resume/parked_wait.rs"]
+mod parked_wait;

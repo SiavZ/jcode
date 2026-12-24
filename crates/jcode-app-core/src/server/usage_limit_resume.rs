@@ -65,6 +65,7 @@
 
 use super::live_turn::LiveTurnSwarmContext;
 use crate::agent::Agent;
+use crate::message::{ContentBlock, Role};
 use crate::protocol::ServerEvent;
 use futures::future::BoxFuture;
 use std::sync::Arc;
@@ -112,6 +113,58 @@ pub(super) fn recovery_account(agent: &Agent) -> Option<(String, String)> {
         kind,
     );
     Some((kind.key().to_string(), account.label?))
+}
+
+/// Identifies the transcript a wait parks on.
+fn transcript_mark(agent: &Agent) -> Option<(usize, String)> {
+    Some((agent.message_count(), agent.messages().last()?.id.clone()))
+}
+
+/// How long past its reset a wait that lost its runner still resumes.
+const ATTACH_RESTORE_MAX_OVERDUE_SECS: i64 = 24 * 3600;
+
+/// The wait a client's cold attach resumes for `agent`, when its runner died
+/// with the previous daemon. Only a wait proven parked on this exact
+/// transcript retries. Any other comes back `in_flight`, to be reported.
+pub(super) fn wait_to_restore_on_attach(agent: &Agent) -> Option<ResumeState> {
+    let mut state = orphaned_wait(agent.session_id())?;
+    state.margin = jcode_provider_core::usage_limit_resume::PAST_RESET_RESUME_DELAY;
+    match attach_restorable(state.clone(), transcript_mark(agent), agent) {
+        Ok(state) => Some(state),
+        Err(reason) => {
+            crate::logging::warn(&format!(
+                "Not resuming the parked provider wait of {} on reattach: {reason}",
+                agent.session_id()
+            ));
+            state.in_flight = true;
+            Some(state)
+        }
+    }
+}
+
+fn attach_restorable(
+    state: ResumeState,
+    transcript: Option<(usize, String)>,
+    agent: &Agent,
+) -> Result<ResumeState, &'static str> {
+    if state.in_flight {
+        // The request may have run tools: not a parked wait any more.
+        return Err("a provider request was in flight");
+    }
+    if state.transcript.is_none() || state.transcript != transcript {
+        return Err("the record is not bound to this transcript");
+    }
+    if (chrono::Utc::now() - state.resume_at).num_seconds() > ATTACH_RESTORE_MAX_OVERDUE_SECS {
+        return Err("its reset passed too long ago");
+    }
+    // A message that joined this turn may follow the tools it already ran.
+    let tool = |b: &ContentBlock| matches!(b, ContentBlock::ToolUse { .. });
+    let reply = agent.messages().iter().rfind(|m| m.role == Role::Assistant);
+    let acted = reply.is_some_and(|m| m.content.iter().any(tool));
+    if state.ran_tools.unwrap_or(acted) || agent.last_message_role() != Some(Role::User) {
+        return Err("the turn already ran tools or answered");
+    }
+    Ok(state)
 }
 
 mod turn;

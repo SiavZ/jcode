@@ -16,6 +16,7 @@
 // ├── external: tokio [runtime]
 // └── external: tokio_util [runtime]
 use super::{Agent, ResumeState, durable};
+use futures::FutureExt;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -243,6 +244,23 @@ pub(in crate::server) fn has_pending_resume(session_id: &str) -> bool {
         }
 }
 
+/// The durable wait of a session no task in this daemon is running: its
+/// runner died with the previous daemon.
+pub(super) fn orphaned_wait(session_id: &str) -> Option<ResumeState> {
+    let pending = PENDING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if pending.contains_key(session_id) {
+        return None;
+    }
+    pending_state(session_id).unwrap_or_else(|error| {
+        crate::logging::error(&format!(
+            "Could not inspect durable provider wait for {session_id}: {error:#}"
+        ));
+        None
+    })
+}
+
 impl ResumeTicket {
     fn is_current(&self) -> bool {
         !self.token.is_cancelled()
@@ -282,12 +300,15 @@ impl ResumeTicket {
         delay: Duration,
         account: Option<(String, String)>,
         since: i64,
+        margin: Duration,
     ) -> bool {
+        let margin = margin.min(delay);
         // Keep the usage HTTP futures off each turn runner's stack.
         let probe = Box::pin(async {
             let Some((provider, label)) = account else {
                 return std::future::pending::<()>().await;
             };
+            tokio::time::sleep(margin).await;
             loop {
                 if provider == "claude-code" {
                     crate::usage::refresh_usage_limit_recovery(&provider, &label).await;
@@ -303,7 +324,7 @@ impl ResumeTicket {
             }
         });
         tokio::select! {
-            ready = self.wait(delay) => ready,
+            ready = tokio::time::sleep(margin).then(|_| self.wait(delay.saturating_sub(margin))) => ready,
             _ = probe => !self.token.is_cancelled(),
         }
     }

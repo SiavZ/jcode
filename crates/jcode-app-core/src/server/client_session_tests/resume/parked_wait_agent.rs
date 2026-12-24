@@ -1,0 +1,177 @@
+// Purpose: Prove a parked turn of an agent that runs its own tools and does not report them is never resent after a restart.
+// Invariants: The server driver and the restart are real; only the provider is a fake, sending what the Antigravity runtime sends.
+use super::*;
+
+const AGY_503: &str = "Antigravity upstream service unavailable (HTTP 503). The request was not automatically replayed. Check tool progress before resending.";
+const AGY_LIMIT: &str = "ACP session/prompt failed: usage limit reached, try again in 10 minutes (code -32000). Check agy authentication and configuration";
+
+/// Sends the given events and then the given failure per request, then answers.
+#[derive(Clone)]
+struct Scripted {
+    name: &'static str,
+    owns_loop: bool,
+    relays: bool,
+    turns: Vec<(Vec<StreamEvent>, &'static str)>,
+    calls: Arc<StdMutex<usize>>,
+}
+
+#[async_trait]
+impl Provider for Scripted {
+    async fn complete(
+        &self,
+        _: &[Message],
+        _: &[ToolDefinition],
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<EventStream> {
+        let call = {
+            let mut calls = self.calls.lock().unwrap();
+            *calls += 1;
+            *calls
+        };
+        let out: Vec<Result<StreamEvent>> = match self.turns.get(call - 1).cloned() {
+            Some((events, failure)) => {
+                let events = events.into_iter().map(Ok);
+                events.chain([Err(anyhow!(failure))]).collect()
+            }
+            None => vec![
+                Ok(StreamEvent::TextDelta("answered".into())),
+                Ok(StreamEvent::MessageEnd { stop_reason: None }),
+            ],
+        };
+        Ok(Box::pin(tokio_stream::iter(out)))
+    }
+
+    fn name(&self) -> &str {
+        self.name
+    }
+
+    fn owns_agent_loop(&self) -> bool {
+        self.owns_loop
+    }
+
+    fn handles_tools_internally(&self) -> bool {
+        self.owns_loop
+    }
+
+    fn relays_remote_agent_activity(&self) -> bool {
+        self.relays
+    }
+
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(self.clone())
+    }
+}
+
+/// Park once per scripted turn, restart, attach: (requests, terminal lines).
+fn after_restart(
+    name: &'static str,
+    (owns_loop, relays): (bool, bool),
+    turns: Vec<(Vec<StreamEvent>, &'static str)>,
+) -> (usize, Vec<String>) {
+    use crate::server::live_turn::{
+        LiveTurnInput, idle_live_agent, spawn_tracked_live_turn_with_images,
+    };
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let (waits, calls) = (turns.len(), Arc::default());
+    let provider = Arc::new(Scripted {
+        name,
+        owns_loop,
+        relays,
+        turns,
+        calls,
+    });
+    let id = idle_session();
+    let parked_id = id.clone();
+    daemon(&provider, move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        client.until(attached).await;
+        // As a phone message starts a turn.
+        let agent = idle_live_agent(&id, &server.sessions, &server.swarm_state.members).await;
+        let input = LiveTurnInput {
+            message: "deploy the release".into(),
+            images: vec![],
+            inline_html: false,
+            system_reminder: None,
+            display_role: None,
+            status_detail: None,
+        };
+        let swarm = context(&server);
+        let turn = spawn_tracked_live_turn_with_images(&id, agent.unwrap(), input, swarm).await;
+        assert!(turn.is_some());
+        for _ in 0..waits {
+            client.until(parked).await;
+        }
+    });
+    let told = daemon(&provider, move |server| async move {
+        let mut client = Client::connect(&server, &parked_id, &[]).await;
+        let lines = lines(&mut client, DAY / 2).await.into_iter();
+        let ended = lines.filter(|(_, resumes)| !resumes);
+        ended.map(|(message, _)| message).collect()
+    });
+    let calls = *provider.calls.lock().unwrap();
+    eprintln!("{name} owns={owns_loop} relays={relays}: {calls} requests, told {told:?}");
+    (calls, told)
+}
+
+/// What the Antigravity runtime sends for one command it ran.
+fn agy_tool() -> Vec<StreamEvent> {
+    ["pending", "completed"]
+        .map(|status| StreamEvent::StatusDetail {
+            detail: format!("Antigravity: git push origin main ({status})"),
+        })
+        .to_vec()
+}
+
+fn refused() -> (usize, Vec<String>) {
+    (1, vec![NOT_CONTINUED.to_string()])
+}
+
+#[test]
+fn b8d4_1a_antigravity_tool_then_503() {
+    let seen = after_restart("antigravity", (true, false), vec![(agy_tool(), AGY_503)]);
+    assert_eq!(seen, refused());
+}
+
+#[test]
+fn b8d4_1b_antigravity_tool_then_usage_limit() {
+    let seen = after_restart("antigravity", (true, false), vec![(agy_tool(), AGY_LIMIT)]);
+    assert_eq!(seen, refused());
+}
+
+/// The mark never goes back: work in one request, a clean failure in the next.
+#[test]
+fn b8d4_1c_mark_survives_later_clean_requests() {
+    let image = StreamEvent::GeneratedImage {
+        id: "i1".into(),
+        path: "image.png".into(),
+        metadata_path: None,
+        output_format: "png".into(),
+        revised_prompt: None,
+    };
+    let text = StreamEvent::TextDelta("draft".into());
+    for first in [
+        vec![image.clone()],
+        vec![image.clone(), text.clone()],
+        vec![text, image],
+    ] {
+        let turns = vec![(first, AGY_503), (vec![], AGY_LIMIT)];
+        let (calls, told) = after_restart("openai", (false, false), turns);
+        assert_eq!((calls, told), (2, vec![NOT_CONTINUED.to_string()]));
+    }
+}
+
+/// The same events from a provider whose tools Jcode runs: no work was done.
+#[test]
+fn b8d5_status_of_a_plain_provider_is_resent() {
+    let seen = after_restart("openai", (false, false), vec![(agy_tool(), AGY_503)]);
+    assert_eq!(seen, (2, vec![]));
+}
+
+/// A remote agent that relays its tools reported none, so none ran.
+#[test]
+fn b8d5_harmless_relayed_turn_is_resent() {
+    let text = vec![StreamEvent::TextDelta("I will look".into())];
+    let seen = after_restart("serverless", (true, true), vec![(text, AGY_503)]);
+    assert_eq!(seen, (2, vec![]));
+}

@@ -44,6 +44,16 @@ pub struct ResumeState {
     pub system_reminder: Option<String>,
     #[serde(default)]
     pub in_flight: bool,
+    /// Message count and last message id of the transcript this wait parked
+    /// on. Only a wait bound to a session's exact transcript resumes when a
+    /// client reattaches after a restart; a record without it never does.
+    #[serde(default)]
+    pub transcript: Option<(usize, String)>,
+    /// The turn started a tool, finished or not. `None`: an older record.
+    pub ran_tools: Option<bool>,
+    /// Least wait after an attach. shortcut: a time margin, not a handshake.
+    #[serde(skip)]
+    pub margin: std::time::Duration,
     /// Committed before unlinking. A failed unlink must never resurrect work.
     #[serde(default)]
     pub terminal: bool,
@@ -145,6 +155,9 @@ fn clear_at_with_remover(
     expected: Option<&str>,
     remove: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Result<bool> {
+    if expected.is_none() && read_at(path).is_err() {
+        return Ok(remove(path).map(|()| true)?);
+    }
     let Some(mut state) = read_at(path)? else {
         return Ok(false);
     };
@@ -183,6 +196,9 @@ mod tests {
             kind: ResumeKind::UsageLimit,
             system_reminder: Some("continue original turn".into()),
             in_flight: false,
+            transcript: None,
+            ran_tools: None,
+            margin: Default::default(),
             terminal: false,
         }
     }

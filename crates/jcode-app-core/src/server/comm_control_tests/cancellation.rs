@@ -301,6 +301,9 @@ async fn reassignment_during_publication_contention_preserves_successor_wait() {
         kind: crate::server::usage_limit_resume::ResumeKind::UsageLimit,
         system_reminder: None,
         in_flight: false,
+        transcript: None,
+        ran_tools: None,
+        margin: Default::default(),
         terminal: false,
     };
     let wait_dir = crate::storage::jcode_dir().unwrap().join("provider-waits");
