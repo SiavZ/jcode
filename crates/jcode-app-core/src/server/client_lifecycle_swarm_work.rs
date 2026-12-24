@@ -105,6 +105,7 @@ pub(super) async fn dispatch(
                 swarm_coordinators,
                 sessions,
                 soft_interrupt_queues,
+                swarms_by_id,
                 event_history,
                 event_counter,
                 swarm_event_tx,

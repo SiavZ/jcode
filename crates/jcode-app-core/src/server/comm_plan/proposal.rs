@@ -346,13 +346,21 @@ pub(in crate::server) async fn handle_comm_propose_plan(
             );
         }
     }
-    queue_soft_interrupt_for_session(
+    crate::server::background_tasks::deliver_wake_message(
         &coordinator_id,
         notification_msg.clone(),
-        false,
-        SoftInterruptSource::System,
-        soft_interrupt_queues,
+        "plan_proposed",
+        SoftInterruptSource::PeerMessage,
         sessions,
+        soft_interrupt_queues,
+        crate::server::live_turn::LiveTurnSwarmContext::new(
+            swarm_members,
+            swarms_by_id,
+            event_history,
+            event_counter,
+            swarm_event_tx,
+        ),
+        |_| true,
     )
     .await;
     queue_soft_interrupt_for_session(

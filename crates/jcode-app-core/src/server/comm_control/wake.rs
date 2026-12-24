@@ -196,30 +196,31 @@ pub(super) async fn wake_session_without_plan(
         None => "Coordinator requested you wake and continue your assigned work.".to_string(),
     };
 
+    let swarm = crate::server::live_turn::LiveTurnSwarmContext::new(
+        swarm_members,
+        swarms_by_id,
+        event_history,
+        event_counter,
+        swarm_event_tx,
+    );
     let woke = crate::server::live_turn::run_live_turn_if_idle(
         &session_id,
         &wake_message,
         None,
         sessions,
-        crate::server::live_turn::LiveTurnSwarmContext::new(
-            swarm_members,
-            swarms_by_id,
-            event_history,
-            event_counter,
-            swarm_event_tx,
-        ),
+        swarm.clone(),
     )
     .await;
     let status = if woke {
         "running"
     } else {
-        queue_soft_interrupt_for_session(
+        crate::server::background_tasks::queue_wake(
             &session_id,
             wake_message,
-            false,
-            SoftInterruptSource::System,
-            soft_interrupt_queues,
+            SoftInterruptSource::PeerMessage,
             sessions,
+            soft_interrupt_queues,
+            swarm,
         )
         .await;
         "queued"

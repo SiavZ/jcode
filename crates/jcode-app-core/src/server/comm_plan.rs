@@ -298,6 +298,7 @@ pub(super) async fn handle_comm_reject_plan(
     swarm_coordinators: &Arc<RwLock<HashMap<String, String>>>,
     sessions: &SessionAgents,
     soft_interrupt_queues: &SessionInterruptQueues,
+    swarms_by_id: &Arc<RwLock<HashMap<String, HashSet<String>>>>,
     event_history: &Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>,
     event_counter: &Arc<std::sync::atomic::AtomicU64>,
     swarm_event_tx: &broadcast::Sender<SwarmEvent>,
@@ -397,13 +398,21 @@ pub(super) async fn handle_comm_reject_plan(
             message: message.clone(),
         });
 
-        let _ = queue_soft_interrupt_for_session(
+        super::background_tasks::deliver_wake_message(
             &proposer_session,
             message,
-            false,
-            SoftInterruptSource::System,
-            soft_interrupt_queues,
+            "plan_rejected",
+            SoftInterruptSource::PeerMessage,
             sessions,
+            soft_interrupt_queues,
+            super::live_turn::LiveTurnSwarmContext::new(
+                swarm_members,
+                swarms_by_id,
+                event_history,
+                event_counter,
+                swarm_event_tx,
+            ),
+            |_| true,
         )
         .await;
     }

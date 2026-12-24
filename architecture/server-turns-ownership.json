@@ -487,6 +487,7 @@
       "tests": [
         "crates/jcode-app-core/src/server/headless_live_turn_tests.rs",
         "crates/jcode-app-core/src/server/headless_live_turn_tests/release_races.rs",
+        "crates/jcode-app-core/src/server/headless_live_turn_tests/swarm_wakes.rs",
         "crates/jcode-app-core/src/server/headless_live_turn_tests/wake_delivery.rs"
       ],
       "registrations": [
@@ -522,6 +523,13 @@
           "kind": "declaration",
           "usage": "test",
           "evidence": "mod release_races",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/headless_live_turn_tests/swarm_wakes.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod swarm_wakes",
           "relation": "module-declaration"
         },
         {

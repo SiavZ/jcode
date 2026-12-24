@@ -8,6 +8,7 @@
 // ├── crates/jcode-app-core/src/server/client_resume_all.rs
 // ├── crates/jcode-app-core/src/server/debug/clients.rs
 // ├── crates/jcode-app-core/src/server/headless_live_turn_tests/release_races.rs
+// ├── crates/jcode-app-core/src/server/headless_live_turn_tests/swarm_wakes.rs
 // ├── crates/jcode-app-core/src/server/headless_live_turn_tests/wake_delivery.rs
 // ├── crates/jcode-app-core/src/server/live_turn/eligibility.rs
 // ├── crates/jcode-app-core/src/server/live_turn/wake.rs
@@ -370,5 +371,7 @@ async fn server_started_turn_runs_as_the_lane_that_drove_the_session() {
 
 #[path = "headless_live_turn_tests/release_races.rs"]
 mod release_races;
+#[path = "headless_live_turn_tests/swarm_wakes.rs"]
+mod swarm_wakes;
 #[path = "headless_live_turn_tests/wake_delivery.rs"]
 mod wake_delivery;

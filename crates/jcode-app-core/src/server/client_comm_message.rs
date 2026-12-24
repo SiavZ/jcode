@@ -396,29 +396,29 @@ server_resumes: false,
                             delivered_targets += 1;
                             continue;
                         }
-                        let woke_immediately = run_live_turn_if_idle(
+                        let swarm = LiveTurnSwarmContext::new(
+                            swarm_members,
+                            swarms_by_id,
+                            event_history,
+                            event_counter,
+                            swarm_event_tx,
+                        );
+                        if !run_live_turn_if_idle(
                             session_id,
                             &notification_msg,
                             reminder,
                             sessions,
-                            LiveTurnSwarmContext::new(
-                                swarm_members,
-                                swarms_by_id,
-                                event_history,
-                                event_counter,
-                                swarm_event_tx,
-                            ),
+                            swarm.clone(),
                         )
-                        .await;
-
-                        if !woke_immediately {
-                            let _ = queue_soft_interrupt_for_session(
+                        .await
+                        {
+                            let _ = super::background_tasks::queue_wake(
                                 session_id,
                                 notification_msg.clone(),
-                                false,
-                                SoftInterruptSource::System,
-                                soft_interrupt_queues,
+                                SoftInterruptSource::PeerMessage,
                                 sessions,
+                                soft_interrupt_queues,
+                                swarm,
                             )
                             .await;
                         }

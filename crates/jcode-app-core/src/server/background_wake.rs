@@ -201,6 +201,30 @@ pub(in crate::server) async fn dispatch_peer_message(
     .await;
 }
 
+/// The coordinator steers a worker by editing its lane. The worker's todo list
+/// already matches, so just tell it. An idle worker starts a turn for it.
+pub(in crate::server) async fn dispatch_lane_edited(
+    edit: &crate::bus::LaneEdited,
+    sessions: &SessionAgents,
+    soft_interrupt_queues: &SessionInterruptQueues,
+    swarm: LiveTurnSwarmContext,
+) {
+    deliver_wake_message(
+        &edit.worker,
+        format!(
+            "[lane updated by coordinator] Your todo list (lane {}) changed: {}. Re-read it with the todo tool and continue from it.",
+            edit.lane, edit.summary
+        ),
+        "lane_edited",
+        SoftInterruptSource::PeerMessage,
+        sessions,
+        soft_interrupt_queues,
+        swarm,
+        |_| true,
+    )
+    .await;
+}
+
 /// Claude Code started a turn on its own; run a jcode turn that adopts it.
 pub(in crate::server) async fn dispatch_provider_turn_started(
     event: &crate::bus::ProviderTurnStarted,
@@ -245,7 +269,7 @@ pub(in crate::server) fn on_claude_code(agent: &crate::agent::Agent) -> bool {
 
 /// Wake an idle session `accepts` with `message`, or queue it for a busy one.
 #[allow(clippy::too_many_arguments)]
-async fn deliver_wake_message(
+pub(in crate::server) async fn deliver_wake_message(
     session_id: &str,
     message: String,
     reason: &str,

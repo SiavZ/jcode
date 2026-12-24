@@ -377,13 +377,19 @@ pub(in crate::server) async fn handle_comm_task_control(
                     "Coordinator requested you wake and continue task '{}'.\n\n{}",
                     task_id, assignment_text
                 );
-                queue_soft_interrupt_for_session(
+                crate::server::background_tasks::queue_wake(
                     &assignee,
                     wake_message,
-                    false,
-                    SoftInterruptSource::System,
-                    soft_interrupt_queues,
+                    SoftInterruptSource::PeerMessage,
                     sessions,
+                    soft_interrupt_queues,
+                    crate::server::live_turn::LiveTurnSwarmContext::new(
+                        swarm_members,
+                        swarms_by_id,
+                        event_history,
+                        event_counter,
+                        swarm_event_tx,
+                    ),
                 )
                 .await;
                 let summary = plan_graph_status_for(&swarm_id, swarm_plans).await;

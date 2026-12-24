@@ -330,7 +330,7 @@ use crate::runtime_memory_log::{
 };
 use crate::transport::Listener;
 use anyhow::Result;
-use jcode_agent_runtime::{InterruptSignal, SoftInterruptSource};
+use jcode_agent_runtime::InterruptSignal;
 use jcode_swarm_core::{format_structured_completion_report, summarize_plan_items};
 use session_lifecycle::ReloadContext;
 use std::collections::{HashMap, HashSet};

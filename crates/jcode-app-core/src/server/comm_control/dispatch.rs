@@ -363,15 +363,42 @@ pub(super) async fn handle_comm_assign_task_with_mode(
     .await;
 
     let target_agent = task_agent_session(&target_session, sessions, swarm_members).await;
-    queue_soft_interrupt_for_session(
-        &target_session,
-        notification.clone(),
-        false,
-        SoftInterruptSource::System,
-        soft_interrupt_queues,
-        sessions,
-    )
-    .await;
+    let target_has_client = {
+        let connections = client_connections.read().await;
+        connections
+            .values()
+            .any(|connection| connection.session_id == target_session)
+    };
+    if target_has_client {
+        crate::server::background_tasks::deliver_wake_message(
+            &target_session,
+            notification.clone(),
+            "task_assigned",
+            SoftInterruptSource::PeerMessage,
+            sessions,
+            soft_interrupt_queues,
+            crate::server::live_turn::LiveTurnSwarmContext::new(
+                swarm_members,
+                swarms_by_id,
+                event_history,
+                event_counter,
+                swarm_event_tx,
+            ),
+            |_| true,
+        )
+        .await;
+    } else {
+        // The run spawned below reads this at its first step.
+        queue_soft_interrupt_for_session(
+            &target_session,
+            notification.clone(),
+            false,
+            SoftInterruptSource::System,
+            soft_interrupt_queues,
+            sessions,
+        )
+        .await;
+    }
     if let Some(member) = swarm_members.read().await.get(&target_session) {
         send_event_to_targets(
             [&member.event_tx],
@@ -388,12 +415,6 @@ pub(super) async fn handle_comm_assign_task_with_mode(
         );
     }
 
-    let target_has_client = {
-        let connections = client_connections.read().await;
-        connections
-            .values()
-            .any(|connection| connection.session_id == target_session)
-    };
     if !target_has_client && let Some(agent_arc) = target_agent {
         let target_session_for_run = target_session.clone();
         let swarm_members_for_run = Arc::clone(swarm_members);

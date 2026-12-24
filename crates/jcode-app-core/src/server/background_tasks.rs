@@ -277,6 +277,13 @@ pub(super) async fn dispatch_background_task_stalled(
         ));
     }
 
+    let swarm = LiveTurnSwarmContext::new(
+        swarm_members,
+        swarms_by_id,
+        event_history,
+        event_counter,
+        swarm_event_tx,
+    );
     if task.wake
         && !emit_external_wake(
             &task.session_id,
@@ -295,22 +302,16 @@ pub(super) async fn dispatch_background_task_stalled(
                     .to_string()
             }),
             sessions,
-            LiveTurnSwarmContext::new(
-                swarm_members,
-                swarms_by_id,
-                event_history,
-                event_counter,
-                swarm_event_tx,
-            ),
+            swarm.clone(),
         )
         .await
-        && !queue_soft_interrupt_for_session(
+        && !queue_wake(
             &task.session_id,
             notification.clone(),
-            false,
             SoftInterruptSource::BackgroundTask,
-            soft_interrupt_queues,
             sessions,
+            soft_interrupt_queues,
+            swarm,
         )
         .await
     {
@@ -324,8 +325,9 @@ pub(super) async fn dispatch_background_task_stalled(
 #[path = "background_wake.rs"]
 mod wake;
 pub(super) use wake::{
-    dispatch_peer_message, dispatch_provider_turn_started, dispatch_swarm_await_completion,
-    dispatch_swarm_worker_report, on_claude_code, queue_wake,
+    deliver_wake_message, dispatch_lane_edited, dispatch_peer_message,
+    dispatch_provider_turn_started, dispatch_swarm_await_completion, dispatch_swarm_worker_report,
+    on_claude_code, queue_wake,
 };
 
 #[path = "background_progress.rs"]
