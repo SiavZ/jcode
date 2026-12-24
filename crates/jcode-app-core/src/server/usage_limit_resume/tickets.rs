@@ -151,6 +151,29 @@ pub(in crate::server) fn cancel_pending_resume(session_id: &str) -> bool {
     }
 }
 
+/// Writes a provider wait back once the session that owned it is unloaded, as a
+/// daemon restart would have left it.
+pub(in crate::server) struct KeptWait(ResumeState);
+
+/// Hold this while unloading a session nobody stopped.
+pub(in crate::server) fn keep_wait_for_next_attach(session_id: &str) -> Option<KeptWait> {
+    let mut state = pending_state(session_id).ok().flatten()?;
+    // The cancelled runner still clears the record under its own generation.
+    state.generation = uuid::Uuid::new_v4().to_string();
+    Some(KeptWait(state))
+}
+
+impl Drop for KeptWait {
+    fn drop(&mut self) {
+        if let Err(error) = durable::save(&self.0, None) {
+            crate::logging::error(&format!(
+                "Could not keep the provider wait of {}: {error:#}",
+                self.0.session_id
+            ));
+        }
+    }
+}
+
 /// A confirmed account change can retry a waiting turn before the old reset.
 pub(in crate::server) fn resume_after_account_change(
     agent: &Agent,

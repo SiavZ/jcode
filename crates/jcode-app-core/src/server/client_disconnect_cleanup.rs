@@ -309,6 +309,8 @@ pub(super) async fn cleanup_client_connection(
 
     {
         crate::session::remove_reload_handoff(client_session_id);
+        // Losing the last client is not a Stop: the next attach takes the wait up.
+        let _wait = super::usage_limit_resume::keep_wait_for_next_attach(client_session_id);
         if let Some(agent_arc) = super::remove_session_entry(sessions, client_session_id).await {
             let lock_result =
                 tokio::time::timeout(std::time::Duration::from_secs(2), agent_arc.lock()).await;
