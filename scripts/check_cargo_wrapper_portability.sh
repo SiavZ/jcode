@@ -33,4 +33,7 @@ grep -Fq 'export RUSTC_WRAPPER="$repo_root/scripts/rustc-parallel-frontend"' \
 grep -Fq 'configure_parallel_frontend "$@"' "$repo_root/scripts/dev_cargo.sh"
 sh -n "$repo_root/scripts/rustc-parallel-frontend"
 bash -n "$repo_root/scripts/dev_cargo.sh"
+for lib in "$repo_root"/scripts/lib/dev_cargo_*.sh; do
+  bash -n "$lib"
+done
 printf '%s\n' 'Cargo wrapper source policy: OK (no Cargo/compiler execution)'

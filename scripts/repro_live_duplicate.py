@@ -1,4 +1,20 @@
 #!/usr/bin/env python3
+# Purpose: Reproduce duplicated chat messages in live TUI clients.
+# Invariants: A stage counts a marker by what the client shows and stores.
+# Outbound module/file tree:
+# scripts/repro_live_duplicate.py
+# ├── external: argparse [runtime]
+# ├── external: jcode [runtime]
+# ├── external: os [runtime]
+# ├── external: pathlib [runtime]
+# ├── external: shutil [runtime]
+# ├── external: signal [runtime]
+# ├── external: subprocess [runtime]
+# ├── external: tempfile [runtime]
+# ├── external: time [runtime]
+# ├── external: uuid [runtime]
+# ├── scripts/live_duplicate_client.py
+# └── scripts/live_duplicate_markers.py
 """
 Reproduction / detection harness for GitHub issue #314:
   "Live transcript duplicates assistant commentary and tool calls"
@@ -42,347 +58,19 @@ Exit code 0 = no duplication detected, 2 = duplication reproduced.
 from __future__ import annotations
 
 import argparse
-import json
 import os
-import pty
-import select
 import shutil
 import signal
-import socket
 import subprocess
 import tempfile
-import threading
 import time
 import uuid
-from dataclasses import dataclass, field
 from pathlib import Path
 
+from live_duplicate_client import dbg_output, launch_client, LiveClient, wait_for_socket
+from live_duplicate_markers import count_markers_in_text, diff_stage, seed_session, StageResult
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# debug socket helpers
-# ──────────────────────────────────────────────────────────────────────────────
-
-def _recv_debug_response(sock: socket.socket, timeout: float) -> dict:
-    sock.settimeout(timeout)
-    buf = b""
-    while True:
-        chunk = sock.recv(65536)
-        if not chunk:
-            break
-        buf += chunk
-        while b"\n" in buf:
-            line, buf = buf.split(b"\n", 1)
-            line = line.strip()
-            if not line:
-                continue
-            resp = json.loads(line.decode())
-            t = resp.get("type")
-            if t in ("ack", "pong"):
-                continue
-            return resp
-    raise RuntimeError("debug socket closed without a response")
-
-
-def dbg(debug_sock: Path, command: str, session_id: str | None = None,
-        timeout: float = 30.0) -> dict:
-    """Send one debug command, return parsed {ok, output, ...}."""
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.connect(str(debug_sock))
-    try:
-        req = {"type": "debug_command", "id": 1, "command": command}
-        if session_id:
-            req["session_id"] = session_id
-        s.sendall((json.dumps(req) + "\n").encode())
-        return _recv_debug_response(s, timeout)
-    finally:
-        s.close()
-
-
-def dbg_output(debug_sock: Path, command: str, session_id: str | None = None,
-               timeout: float = 30.0) -> str:
-    resp = dbg(debug_sock, command, session_id=session_id, timeout=timeout)
-    if resp.get("type") == "error":
-        raise RuntimeError(f"debug error for {command!r}: {resp.get('message')}")
-    if resp.get("ok") is False:
-        raise RuntimeError(f"command {command!r} failed: {resp.get('output')}")
-    return resp.get("output", "")
-
-
-def wait_for_socket(path: Path, timeout_s: float = 20.0) -> None:
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        if path.exists():
-            try:
-                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                s.settimeout(0.2)
-                s.connect(str(path))
-                s.close()
-                return
-            except OSError:
-                pass
-        time.sleep(0.02)
-    raise RuntimeError(f"socket not ready: {path}")
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# PTY-driven headed TUI client (this is the real live-render path)
-# ──────────────────────────────────────────────────────────────────────────────
-
-# Terminal capability queries the TUI emits at startup; we answer them so the
-# client finishes initializing under a pseudo-terminal.
-_TERM_REPLIES = [
-    (b"\x1b[6n", b"\x1b[1;1R"),
-    (b"\x1b[c", b"\x1b[?62;c"),
-    (b"\x1b]10;?\x1b\\", b"\x1b]10;rgb:ffff/ffff/ffff\x1b\\"),
-    (b"\x1b]11;?\x1b\\", b"\x1b]11;rgb:0000/0000/0000\x1b\\"),
-    (b"\x1b]10;?\x07", b"\x1b]10;rgb:ffff/ffff/ffff\x07"),
-    (b"\x1b]11;?\x07", b"\x1b]11;rgb:0000/0000/0000\x07"),
-    (b"\x1b[14t", b"\x1b[4;600;800t"),
-    (b"\x1b[16t", b"\x1b[6;16;8t"),
-    (b"\x1b[18t", b"\x1b[8;24;80t"),
-    (b"\x1b[?1016$p", b"\x1b[?1016;1$y"),
-    (b"\x1b[?2027$p", b"\x1b[?2027;1$y"),
-    (b"\x1b[?2031$p", b"\x1b[?2031;1$y"),
-    (b"\x1b[?1004$p", b"\x1b[?1004;1$y"),
-    (b"\x1b[?2004$p", b"\x1b[?2004;1$y"),
-    (b"\x1b[?2026$p", b"\x1b[?2026;1$y"),
-]
-
-
-@dataclass
-class LiveClient:
-    name: str
-    proc: subprocess.Popen
-    master_fd: int
-    stop: threading.Event = field(default_factory=threading.Event)
-    thread: threading.Thread | None = None
-    total_bytes: int = 0
-
-    def _pump(self) -> None:
-        buffer = b""
-        while not self.stop.is_set():
-            try:
-                rlist, _, _ = select.select([self.master_fd], [], [], 0.1)
-            except (OSError, ValueError):
-                break
-            if not rlist:
-                if self.proc.poll() is not None:
-                    break
-                continue
-            try:
-                chunk = os.read(self.master_fd, 65536)
-            except (BlockingIOError, OSError):
-                continue
-            if not chunk:
-                break
-            self.total_bytes += len(chunk)
-            buffer = (buffer + chunk)[-8192:]
-            changed = True
-            while changed:
-                changed = False
-                for query, response in _TERM_REPLIES:
-                    if query in buffer:
-                        try:
-                            os.write(self.master_fd, response)
-                        except OSError:
-                            pass
-                        buffer = buffer.replace(query, b"")
-                        changed = True
-
-    def start_pump(self) -> None:
-        self.thread = threading.Thread(target=self._pump, daemon=True)
-        self.thread.start()
-
-    def alive(self) -> bool:
-        return self.proc.poll() is None
-
-    def send_keys(self, data: bytes) -> None:
-        os.write(self.master_fd, data)
-
-    def shutdown(self) -> None:
-        self.stop.set()
-        if self.thread:
-            self.thread.join(timeout=1.0)
-        try:
-            os.killpg(self.proc.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError):
-            pass
-        try:
-            self.proc.wait(timeout=2.0)
-        except Exception:
-            try:
-                os.killpg(self.proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        try:
-            os.close(self.master_fd)
-        except OSError:
-            pass
-
-
-def launch_client(binary: str, env: dict, session_id: str, name: str) -> LiveClient:
-    master_fd, slave_fd = pty.openpty()
-    proc = subprocess.Popen(
-        [
-            binary,
-            "--no-update",
-            "--no-selfdev",
-            "--socket", env["JCODE_SOCKET"],
-            "--resume", session_id,
-        ],
-        stdin=slave_fd, stdout=slave_fd, stderr=slave_fd,
-        env=env, preexec_fn=os.setsid,
-    )
-    os.close(slave_fd)
-    os.set_blocking(master_fd, False)
-    client = LiveClient(name=name, proc=proc, master_fd=master_fd)
-    client.start_pump()
-    return client
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# session seeding
-# ──────────────────────────────────────────────────────────────────────────────
-
-@dataclass
-class SeededSession:
-    session_id: str
-    markers: dict[str, int]   # marker -> expected occurrence count in truth
-
-
-def now_iso() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%S.000000000Z", time.gmtime())
-
-
-def make_stored_message(role: str, blocks: list[dict],
-                        display_role: str | None = None) -> dict:
-    msg = {
-        "id": f"message_{uuid.uuid4().hex}",
-        "role": role,
-        "content": blocks,
-        "timestamp": now_iso(),
-    }
-    if display_role:
-        msg["display_role"] = display_role
-    return msg
-
-
-def seed_session(home: Path, working_dir: str, turns: int = 3) -> SeededSession:
-    """Write a session transcript with assistant commentary + tool calls.
-
-    Every assistant text, tool_use input, and tool_result carries a unique
-    MARK_xxxx token so duplication can be counted unambiguously.
-    """
-    sessions_dir = home / "sessions"
-    sessions_dir.mkdir(parents=True, exist_ok=True)
-
-    session_id = f"session_repro_{int(time.time()*1000)}_{uuid.uuid4().hex[:16]}"
-    markers: dict[str, int] = {}
-
-    def mark(tag: str) -> str:
-        token = f"MARK_{tag}"
-        markers[token] = 1
-        return token
-
-    messages: list[dict] = []
-    # opening user turn
-    messages.append(make_stored_message("user", [
-        {"type": "text", "text": f"{mark('USER_OPEN')} please run the repro tasks"}
-    ]))
-
-    for i in range(turns):
-        a_text = mark(f"ASSIST_{i:02d}")
-        t_in = mark(f"TOOLIN_{i:02d}")
-        t_out = mark(f"TOOLOUT_{i:02d}")
-        tool_id = f"toolu_{uuid.uuid4().hex[:20]}"
-        # assistant commentary + a tool call (mirrors the issue's pattern)
-        messages.append(make_stored_message("assistant", [
-            {"type": "text", "text": f"{a_text} I'll inspect step {i}."},
-            {"type": "tool_use", "id": tool_id, "name": "bash",
-             "input": {"command": f"echo {t_in}", "intent": f"repro step {i}"}},
-        ]))
-        # tool result comes back on the user turn
-        messages.append(make_stored_message("user", [
-            {"type": "tool_result", "tool_use_id": tool_id,
-             "content": f"{t_out} step {i} ok"},
-        ]))
-
-    # final assistant summary
-    messages.append(make_stored_message("assistant", [
-        {"type": "text", "text": f"{mark('ASSIST_FINAL')} all steps complete"}
-    ]))
-
-    session = {
-        "id": session_id,
-        "parent_id": None,
-        "title": "repro-314",
-        "created_at": now_iso(),
-        "updated_at": now_iso(),
-        "messages": messages,
-        "provider_key": "openai",
-        "model": "gpt-5.5",
-        "reasoning_effort": "low",
-        "is_canary": False,
-        "testing_build": None,
-        "working_dir": working_dir,
-        "short_name": "repro",
-        "status": "Active",
-        "last_pid": None,
-        "last_active_at": now_iso(),
-        "is_debug": True,
-        "saved": False,
-        "env_snapshots": [],
-    }
-
-    path = sessions_dir / f"{session_id}.json"
-    path.write_text(json.dumps(session, indent=2))
-    return SeededSession(session_id=session_id, markers=markers)
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# detection
-# ──────────────────────────────────────────────────────────────────────────────
-
-def count_markers_in_display(history_json: str, markers: dict[str, int]) -> dict[str, int]:
-    """Count how many display_messages contain each marker."""
-    counts = {m: 0 for m in markers}
-    try:
-        msgs = json.loads(history_json)
-    except json.JSONDecodeError:
-        return counts
-    for m in msgs:
-        blob = json.dumps(m)
-        for marker in markers:
-            if marker in blob:
-                counts[marker] += 1
-    return counts
-
-
-def count_markers_in_text(text: str, markers: dict[str, int]) -> dict[str, int]:
-    return {m: text.count(m) for m in markers}
-
-
-@dataclass
-class StageResult:
-    stage: str
-    client: str
-    display_count: int
-    duplicates: dict[str, int]   # marker -> count, only where count > 1
-    error: str | None = None
-
-
-def diff_stage(stage: str, client_name: str, history_json: str,
-               markers: dict[str, int]) -> StageResult:
-    try:
-        msgs = json.loads(history_json)
-        n = len(msgs)
-    except json.JSONDecodeError:
-        return StageResult(stage, client_name, 0, {}, error="non-JSON history")
-    counts = count_markers_in_display(history_json, markers)
-    dups = {m: c for m, c in counts.items() if c > markers[m]}
-    return StageResult(stage, client_name, n, dups)
 
 
 # ──────────────────────────────────────────────────────────────────────────────

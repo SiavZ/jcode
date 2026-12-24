@@ -26,6 +26,9 @@ class BuildPortabilityTests(unittest.TestCase):
             (self.root / directory).mkdir()
         for name in ["dev_cargo.sh", "remote_config.sh", "rustc-parallel-frontend"]:
             shutil.copy2(REPO / "scripts" / name, self.root / "scripts" / name)
+        (self.root / "scripts/lib").mkdir()
+        for lib in (REPO / "scripts/lib").glob("dev_cargo_*.sh"):
+            shutil.copy2(lib, self.root / "scripts/lib" / lib.name)
         shutil.copy2(REPO / ".cargo/config.toml", self.root / ".cargo/config.toml")
         (self.root / "Cargo.toml").write_text(
             '[package]\nname="portability_probe"\nversion="0.1.0"\nedition="2021"\n'

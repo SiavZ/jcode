@@ -1,4 +1,15 @@
 #!/usr/bin/env python3
+# Purpose: Compare solo, subagent and swarm runs of one optimization task.
+# Invariants: Every trial works in its own copy of the task.
+# Outbound module/file tree:
+# scripts/benchmark_swarm.py
+# ├── external: argparse [runtime]
+# ├── external: json [runtime]
+# ├── external: os [runtime]
+# ├── external: sys [runtime]
+# ├── external: time [runtime]
+# ├── scripts/swarm_benchmark_server.py
+# └── scripts/swarm_benchmark_workspace.py
 """
 Benchmark: single agent vs swarm on the Anthropic Performance Take-Home.
 
@@ -21,167 +32,14 @@ Environment:
 import argparse
 import json
 import os
-import select
-import shutil
-import socket
-import subprocess
 import sys
 import time
-from pathlib import Path
 
-DEBUG_SOCKET = f"/run/user/{os.getuid()}/jcode-debug.sock"
-MAIN_SOCKET = f"/run/user/{os.getuid()}/jcode.sock"
-TAKEHOME_SOURCE = os.environ.get(
-    "TAKEHOME_SOURCE", str(Path.home() / "original_performance_takehome")
+from swarm_benchmark_server import create_session, DEBUG_SOCKET, destroy_session, send_cmd
+from swarm_benchmark_workspace import (
+    BASELINE, BENCHMARK_DIR, get_cycles, get_test_summary, OPTIMIZATION_PROMPT_TEMPLATE,
+    setup_workspace, TAKEHOME_SOURCE,
 )
-BENCHMARK_DIR = "/tmp/takehome-benchmark"
-BASELINE = 147734
-
-
-# ---------------------------------------------------------------------------
-# Socket helpers
-# ---------------------------------------------------------------------------
-
-def send_cmd(cmd: str, session_id: str = None, timeout: float = 300) -> tuple:
-    """Send a debug command and return (ok, output, error)."""
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock.connect(DEBUG_SOCKET)
-    sock.setblocking(False)
-
-    req = {"type": "debug_command", "id": 1, "command": cmd}
-    if session_id:
-        req["session_id"] = session_id
-
-    sock.send((json.dumps(req) + "\n").encode())
-
-    start = time.time()
-    data = b""
-    while time.time() - start < timeout:
-        ready, _, _ = select.select([sock], [], [], 1.0)
-        if ready:
-            try:
-                chunk = sock.recv(65536)
-                if not chunk:
-                    break
-                data += chunk
-                if b"\n" in data:
-                    break
-            except BlockingIOError:
-                continue
-
-    sock.close()
-
-    if not data:
-        return False, "", "Timeout"
-
-    try:
-        resp = json.loads(data.decode().strip())
-        return resp.get("ok", False), resp.get("output", ""), resp.get("error", "")
-    except json.JSONDecodeError as e:
-        return False, "", f"JSON error: {e}"
-
-
-def create_session(working_dir: str) -> tuple:
-    """Create a headless session. Returns (session_id, friendly_name)."""
-    ok, output, err = send_cmd(f"create_session:{working_dir}", timeout=120)
-    if not ok:
-        raise RuntimeError(f"Failed to create session: {err}")
-    data = json.loads(output)
-    return data["session_id"], data.get("friendly_name", data["session_id"][:12])
-
-
-def destroy_session(session_id: str):
-    """Destroy a session."""
-    send_cmd(f"destroy_session:{session_id}")
-
-
-# ---------------------------------------------------------------------------
-# Workspace helpers
-# ---------------------------------------------------------------------------
-
-def setup_workspace(name: str) -> str:
-    """Create a clean copy of the take-home challenge."""
-    workspace = os.path.join(BENCHMARK_DIR, name)
-    if os.path.exists(workspace):
-        shutil.rmtree(workspace)
-    shutil.copytree(TAKEHOME_SOURCE, workspace)
-    # Initialize a git repo so swarm_id detection works
-    subprocess.run(["git", "init"], cwd=workspace, capture_output=True)
-    subprocess.run(["git", "add", "."], cwd=workspace, capture_output=True)
-    subprocess.run(
-        ["git", "commit", "-m", "initial"],
-        cwd=workspace,
-        capture_output=True,
-        env={**os.environ, "GIT_AUTHOR_NAME": "bench", "GIT_AUTHOR_EMAIL": "b@b",
-             "GIT_COMMITTER_NAME": "bench", "GIT_COMMITTER_EMAIL": "b@b"},
-    )
-    return workspace
-
-
-def get_cycles(workspace: str) -> int:
-    """Run submission_tests.py and extract cycle count."""
-    try:
-        result = subprocess.run(
-            [sys.executable, "tests/submission_tests.py", "-v"],
-            cwd=workspace,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        for line in (result.stdout + result.stderr).split("\n"):
-            if "CYCLES:" in line:
-                return int(line.split("CYCLES:")[1].strip())
-    except Exception as e:
-        print(f"  Error getting cycles: {e}")
-    return BASELINE
-
-
-def get_test_summary(workspace: str) -> str:
-    """Run submission tests and return the full output summary."""
-    try:
-        result = subprocess.run(
-            [sys.executable, "tests/submission_tests.py", "-v"],
-            cwd=workspace,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        return result.stdout + result.stderr
-    except Exception as e:
-        return f"Error: {e}"
-
-
-# ---------------------------------------------------------------------------
-# Optimization prompt
-# ---------------------------------------------------------------------------
-
-OPTIMIZATION_PROMPT_TEMPLATE = """Optimize the build_kernel() method in perf_takehome.py to minimize cycle count \
-on the VLIW SIMD machine simulator. The baseline is 147,734 cycles.
-
-IMPORTANT: You MUST work in this directory: {workspace}
-All file paths should be relative to or within this directory.
-
-Key files (in {workspace}):
-- problem.py: Defines the Machine, instruction set, slot limits, engines
-- perf_takehome.py: Contains KernelBuilder.build_kernel() - THIS is what you optimize
-- tests/submission_tests.py: Run to verify correctness and see cycle count. DO NOT modify tests/.
-
-Machine details (read problem.py for full spec):
-- VLEN=8 vector width, N_CORES=1
-- VLIW bundles: multiple operations per cycle, subject to slot limits per engine
-- Engines: load, store, alu, flow, debug, vload, vstore, valu
-- Scratch memory for temporaries (SCRATCH_SIZE limit)
-
-Focus on these optimization strategies:
-1. Vectorization - use VALU/VLOAD/VSTORE engines with VLEN=8 to process 8 elements at once
-2. VLIW instruction packing - bundle independent operations into the same cycle
-3. Loop structure - unroll loops, reduce iteration overhead
-4. Hash function optimization - it runs many times; pack hash stages
-5. Efficient memory access patterns - batch loads/stores, reduce address computation
-
-After each change, verify with: cd {workspace} && python tests/submission_tests.py
-
-Work efficiently - focus on the highest-impact optimizations first."""
 
 
 # ---------------------------------------------------------------------------

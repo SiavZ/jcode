@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+# Purpose: Check soft interrupts of a running agent through the debug socket.
+# Invariants: It needs a running server and destroys the sessions it creates.
+# Outbound module/file tree:
+# scripts/test_soft_interrupt.py
+# ├── external: os [test]
+# ├── external: queue [test]
+# ├── external: sys [test]
+# ├── external: threading [test]
+# ├── external: time [test]
+# ├── external: traceback [test]
+# ├── scripts/soft_interrupt_client.py
+# └── scripts/soft_interrupt_tool_cases.py
 """
 Comprehensive test for soft interrupt injection.
 Tests all injection points with real provider.
@@ -7,139 +19,18 @@ Uses separate socket connections to send messages and queue interrupts
 concurrently.
 """
 
-import socket
-import json
 import time
 import sys
 import os
 import threading
 import queue as queue_mod
 
-RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-SOCKET_PATH = os.path.join(RUNTIME_DIR, "jcode-debug.sock")
+from soft_interrupt_client import (
+    create_test_session, destroy_session, extract_text_from_content, get_history, print_history,
+    queue_interrupt, send_message_async, SOCKET_PATH,
+)
+from soft_interrupt_tool_cases import test_soft_interrupt_with_tools, test_urgent_interrupt_skips_tools
 
-def send_cmd_blocking(sock, cmd, session_id=None, timeout=180):
-    """Send a debug command and wait for response (blocks)."""
-    req = {"type": "debug_command", "id": int(time.time() * 1000000), "command": cmd}
-    if session_id:
-        req["session_id"] = session_id
-    sock.send((json.dumps(req) + '\n').encode())
-    sock.settimeout(timeout)
-    
-    data = b""
-    while True:
-        try:
-            chunk = sock.recv(65536)
-            if not chunk:
-                break
-            data += chunk
-            try:
-                resp = json.loads(data.decode())
-                return resp.get('ok', False), resp.get('output', '')
-            except json.JSONDecodeError:
-                continue
-        except socket.timeout:
-            break
-    
-    try:
-        resp = json.loads(data.decode())
-        return resp.get('ok', False), resp.get('output', '')
-    except:
-        return False, f"Failed to parse: {data.decode()[:500]}"
-
-def send_cmd_quick(cmd, session_id=None, timeout=10):
-    """Quick command on fresh connection."""
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock.connect(SOCKET_PATH)
-    try:
-        return send_cmd_blocking(sock, cmd, session_id, timeout)
-    finally:
-        sock.close()
-
-def send_message_async(msg, session_id, result_queue):
-    """Send message in a thread."""
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    try:
-        sock.connect(SOCKET_PATH)
-        ok, output = send_cmd_blocking(sock, f"message:{msg}", session_id, timeout=180)
-        result_queue.put((ok, output))
-    except Exception as e:
-        result_queue.put((False, str(e)))
-    finally:
-        sock.close()
-
-def create_test_session(cwd="/tmp"):
-    """Create a headless test session."""
-    ok, output = send_cmd_quick(f"create_session:{cwd}")
-    if not ok:
-        return None
-    try:
-        data = json.loads(output)
-        return data.get('session_id')
-    except:
-        return None
-
-def destroy_session(session_id):
-    """Destroy a test session."""
-    send_cmd_quick(f"destroy_session:{session_id}", timeout=5)
-
-def get_history(session_id):
-    """Get conversation history."""
-    ok, output = send_cmd_quick("history", session_id)
-    if ok:
-        try:
-            return json.loads(output)
-        except:
-            pass
-    return []
-
-def queue_interrupt(session_id, content, urgent=False):
-    """Queue a soft interrupt message."""
-    cmd = f"queue_interrupt_urgent:{content}" if urgent else f"queue_interrupt:{content}"
-    ok, output = send_cmd_quick(cmd, session_id, timeout=5)
-    return ok
-
-def extract_text_from_content(content):
-    """Extract text from message content blocks."""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        texts = []
-        for block in content:
-            if isinstance(block, dict):
-                if block.get('type') == 'text':
-                    texts.append(block.get('text', ''))
-                elif 'text' in block:
-                    texts.append(block['text'])
-            elif isinstance(block, str):
-                texts.append(block)
-        return ' '.join(texts)
-    return str(content)
-
-def print_history(history):
-    """Print conversation history for debugging."""
-    for i, msg in enumerate(history):
-        role = msg.get('role', '?')
-        content = msg.get('content', [])
-        text = extract_text_from_content(content)[:80]
-        
-        # Check for tool_use/tool_result
-        has_tool_use = any(
-            isinstance(b, dict) and b.get('type') == 'tool_use'
-            for b in (content if isinstance(content, list) else [])
-        )
-        has_tool_result = any(
-            isinstance(b, dict) and b.get('type') == 'tool_result'
-            for b in (content if isinstance(content, list) else [])
-        )
-        
-        suffix = ""
-        if has_tool_use:
-            suffix = " [tool_use]"
-        if has_tool_result:
-            suffix = " [tool_result]"
-        
-        print(f"  [{i}] {role}{suffix}: {text}...")
 
 def test_basic_message():
     """Test that basic messaging works."""
@@ -281,177 +172,6 @@ def test_soft_interrupt_during_streaming():
     finally:
         destroy_session(session_id)
 
-def test_soft_interrupt_with_tools():
-    """
-    Test soft interrupt injection when tools are involved.
-    
-    1. Send message that triggers a tool
-    2. Queue interrupt during tool execution
-    3. Verify interrupt appears after tool result
-    """
-    print("\n" + "="*60)
-    print("TEST: Soft interrupt with tool execution")
-    print("="*60)
-    
-    session_id = create_test_session(cwd="/tmp")
-    if not session_id:
-        print("❌ Failed to create session")
-        return False
-    print(f"Created session: {session_id}")
-    
-    try:
-        # Create a test file
-        test_file = "/tmp/test_interrupt_tools.txt"
-        with open(test_file, 'w') as f:
-            f.write("apple\nbanana\ncherry\ndate\nelderberry")
-        
-        # Start message that will trigger file read
-        result_q = queue_mod.Queue()
-        thread = threading.Thread(
-            target=send_message_async,
-            args=(f"Read {test_file} and list each fruit.", session_id, result_q)
-        )
-        thread.start()
-        
-        # Wait for tool execution to start, then queue interrupt
-        time.sleep(0.5)
-        print("Queueing soft interrupt: 'How many fruits are there?'")
-        queue_interrupt(session_id, "How many fruits are there in total?")
-        
-        # Wait for completion
-        thread.join(timeout=180)
-        
-        if thread.is_alive():
-            print("❌ Timed out")
-            os.remove(test_file)
-            return False
-        
-        ok, output = result_q.get()
-        os.remove(test_file)
-        
-        if not ok:
-            print(f"❌ Failed: {output[:200]}")
-            return False
-        
-        print(f"Response: {output[:150]}...")
-        
-        # Check history
-        history = get_history(session_id)
-        print(f"\nHistory ({len(history)} messages):")
-        print_history(history)
-        
-        # Verify tool was used
-        has_tool_use = False
-        for msg in history:
-            content = msg.get('content', [])
-            if isinstance(content, list):
-                for block in content:
-                    if isinstance(block, dict) and block.get('type') == 'tool_use':
-                        has_tool_use = True
-        
-        if has_tool_use:
-            print("✅ Tool was used")
-        else:
-            print("⚠️ No tool use detected (AI may have guessed)")
-        
-        # Check for our interrupt
-        found_interrupt = False
-        for msg in history:
-            text = extract_text_from_content(msg.get('content', []))
-            if 'how many' in text.lower() and 'fruit' in text.lower():
-                found_interrupt = True
-        
-        if found_interrupt:
-            print("✅ Interrupt found in history")
-        else:
-            print("⚠️ Interrupt may have arrived after completion")
-        
-        print("✅ Test completed")
-        return True
-            
-    finally:
-        destroy_session(session_id)
-
-def test_urgent_interrupt_skips_tools():
-    """
-    Test urgent interrupt can skip remaining tools.
-    
-    Note: This is hard to test reliably because we need multiple
-    tool calls and precise timing. We'll do a best-effort test.
-    """
-    print("\n" + "="*60)
-    print("TEST: Urgent interrupt (tool skipping)")
-    print("="*60)
-    
-    session_id = create_test_session(cwd="/tmp")
-    if not session_id:
-        print("❌ Failed to create session")
-        return False
-    print(f"Created session: {session_id}")
-    
-    try:
-        # Create multiple files so AI might try to read them all
-        files = []
-        for i in range(3):
-            f = f"/tmp/test_urgent_{i}.txt"
-            with open(f, 'w') as fp:
-                fp.write(f"Content of file {i}")
-            files.append(f)
-        
-        # Ask to read all files
-        result_q = queue_mod.Queue()
-        thread = threading.Thread(
-            target=send_message_async,
-            args=(f"Read all three files: {', '.join(files)}. Tell me what each contains.", session_id, result_q)
-        )
-        thread.start()
-        
-        # Send urgent interrupt quickly
-        time.sleep(0.3)
-        print("Queueing URGENT interrupt: 'Stop! Just tell me hi.'")
-        queue_interrupt(session_id, "Stop! Just tell me hi.", urgent=True)
-        
-        # Wait
-        thread.join(timeout=180)
-        
-        # Cleanup files
-        for f in files:
-            if os.path.exists(f):
-                os.remove(f)
-        
-        if thread.is_alive():
-            print("❌ Timed out")
-            return False
-        
-        ok, output = result_q.get()
-        if not ok:
-            print(f"❌ Failed: {output[:200]}")
-            return False
-        
-        print(f"Response: {output[:150]}...")
-        
-        # Check history
-        history = get_history(session_id)
-        print(f"\nHistory ({len(history)} messages):")
-        print_history(history)
-        
-        # Look for skipped tools
-        found_skipped = False
-        for msg in history:
-            text = extract_text_from_content(msg.get('content', []))
-            if 'skipped' in text.lower() or 'interrupted' in text.lower():
-                found_skipped = True
-        
-        if found_skipped:
-            print("✅ Found evidence of tool skipping")
-        else:
-            print("⚠️ Tools may have completed before interrupt")
-        
-        print("✅ Test completed")
-        return True
-            
-    finally:
-        destroy_session(session_id)
 
 def test_interrupt_during_long_response():
     """

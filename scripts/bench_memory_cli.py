@@ -1,23 +1,40 @@
 #!/usr/bin/env python3
+# Purpose: Compare the process-tree memory of interactive coding CLIs.
+# Invariants: Every process group it starts is stopped, also after an error.
+# Outbound module/file tree:
+# scripts/bench_memory_cli.py
+# ├── external: argparse [runtime]
+# ├── external: dataclasses [runtime]
+# ├── external: json [runtime]
+# ├── external: os [runtime]
+# ├── external: pathlib [runtime]
+# ├── external: shutil [runtime]
+# ├── external: signal [runtime]
+# ├── external: subprocess [runtime]
+# ├── external: tempfile [runtime]
+# ├── external: time [runtime]
+# ├── scripts/bench_memory_processes.py
+# ├── scripts/bench_memory_sessions.py
+# └── scripts/bench_memory_tools.py
 from __future__ import annotations
 
 import argparse
 import json
 import os
-import pty
-import re
-import select
 import shutil
 import signal
-import socket
 import subprocess
 import tempfile
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-ANSI_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~]|\][^\x1b\x07]*(?:\x07|\x1b\\))")
-PROBE = "jqx92"
+from bench_memory_tools import build_specs, ToolSpec
+from bench_memory_sessions import launch_interactive, SessionLaunch, wait_for_socket
+from bench_memory_processes import collect_pattern_pids, sum_tree_pss, sum_tree_rss, terminate_pgroup
+from bench_memory_sessions import reply_queries  # noqa: F401
+from bench_memory_processes import collect_descendants  # noqa: F401
+
 DEFAULT_TIMEOUT_S = 20.0
 DEFAULT_SETTLE_S = 1.0
 DEFAULT_TOOLS = [
@@ -35,31 +52,6 @@ DEFAULT_TOOLS = [
 
 
 @dataclass
-class ToolSpec:
-    name: str
-    argv: list[str]
-    version_argv: list[str]
-    env: dict[str, str] | None = None
-    jcode: bool = False
-    # Command-line substrings for detached daemons/workers that escape the
-    # launched process tree (e.g. Prime Agent's daemon and Python kernels).
-    extra_proc_patterns: tuple[str, ...] = ()
-
-
-@dataclass
-class SessionLaunch:
-    root_pid: int
-    pgid: int
-    master_fd: int
-    ready: bool
-    input_ready: bool
-    excerpt: str | None
-    seconds_to_visible: float | None
-    seconds_to_input_ready: float | None
-    buffer_excerpt: str | None
-
-
-@dataclass
 class ToolRunResult:
     tool: str
     sessions: int
@@ -67,321 +59,6 @@ class ToolRunResult:
     process_count: int
     version: str
     notes: list[str]
-
-
-def shutil_which(name: str) -> str | None:
-    return subprocess.run(
-        ["bash", "-lc", f"command -v {name}"], capture_output=True, text=True, check=False
-    ).stdout.strip() or None
-
-
-def detect_pi_bin() -> str:
-    direct = shutil_which("pi")
-    if direct:
-        return direct
-    prefix = subprocess.check_output(["npm", "prefix", "-g"], text=True).strip()
-    candidate = Path(prefix) / "bin" / "pi"
-    if candidate.exists():
-        return str(candidate)
-    return "pi"
-
-
-def build_specs() -> dict[str, ToolSpec]:
-    jcode = shutil.which("jcode") or str(Path.home() / ".local/bin/jcode")
-    codex = shutil.which("codex") or "/usr/bin/codex"
-    opencode = shutil.which("opencode") or "/usr/bin/opencode"
-    copilot = shutil.which("copilot") or str(Path.home() / ".local/bin/copilot")
-    cursor_agent = shutil.which("cursor-agent") or str(Path.home() / ".local/bin/cursor-agent")
-    claude = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
-    agy = shutil.which("agy") or str(Path.home() / ".local/bin/agy")
-    prime_agent = shutil.which("prime-agent") or str(Path.home() / ".local/bin/prime-agent")
-    specs = {
-        "jcode_memory_off": ToolSpec(
-            name="jcode_memory_off",
-            argv=[jcode, "--no-update", "--no-selfdev"],
-            version_argv=[jcode, "version"],
-            env={"JCODE_NO_TELEMETRY": "1", "JCODE_MEMORY_ENABLED": "0"},
-            jcode=True,
-        ),
-        "jcode_memory_on": ToolSpec(
-            name="jcode_memory_on",
-            argv=[jcode, "--no-update", "--no-selfdev"],
-            version_argv=[jcode, "version"],
-            env={"JCODE_NO_TELEMETRY": "1", "JCODE_MEMORY_ENABLED": "1"},
-            jcode=True,
-        ),
-        "pi": ToolSpec(
-            name="pi",
-            argv=[detect_pi_bin()],
-            version_argv=[detect_pi_bin(), "--version"],
-        ),
-        "prime_agent": ToolSpec(
-            name="prime_agent",
-            argv=[prime_agent],
-            version_argv=[prime_agent, "--version"],
-            extra_proc_patterns=(
-                "/share/prime-agent/prime-agent",
-                "/.prime/agent/kernel-venv/bin/python",
-            ),
-        ),
-        "codex": ToolSpec(
-            name="codex",
-            argv=[codex],
-            version_argv=[codex, "--version"],
-        ),
-        "opencode": ToolSpec(
-            name="opencode",
-            argv=[opencode],
-            version_argv=[opencode, "--version"],
-        ),
-        "copilot_cli": ToolSpec(
-            name="copilot_cli",
-            argv=[copilot],
-            version_argv=[copilot, "--version"],
-        ),
-        "cursor_agent": ToolSpec(
-            name="cursor_agent",
-            argv=[cursor_agent],
-            version_argv=[cursor_agent, "--version"],
-        ),
-        "claude_code": ToolSpec(
-            name="claude_code",
-            argv=[claude],
-            version_argv=[claude, "--version"],
-        ),
-        "antigravity_cli": ToolSpec(
-            name="antigravity_cli",
-            argv=[agy],
-            version_argv=[agy, "--version"],
-        ),
-    }
-    return specs
-
-
-def reply_queries(master_fd: int, buffer: bytes) -> bytes:
-    replies = [
-        (b"\x1b[6n", b"\x1b[1;1R"),
-        (b"\x1b[c", b"\x1b[?62;c"),
-        (b"\x1b]10;?\x1b\\", b"\x1b]10;rgb:ffff/ffff/ffff\x1b\\"),
-        (b"\x1b]11;?\x1b\\", b"\x1b]11;rgb:0000/0000/0000\x1b\\"),
-        (b"\x1b]10;?\x07", b"\x1b]10;rgb:ffff/ffff/ffff\x07"),
-        (b"\x1b]11;?\x07", b"\x1b]11;rgb:0000/0000/0000\x07"),
-        (b"\x1b]4;0;?\x07", b"\x1b]4;0;rgb:0000/0000/0000\x07"),
-        (b"\x1b[14t", b"\x1b[4;600;800t"),
-        (b"\x1b[16t", b"\x1b[6;16;8t"),
-        (b"\x1b[18t", b"\x1b[8;24;80t"),
-        (b"\x1b[?1016$p", b"\x1b[?1016;1$y"),
-        (b"\x1b[?2027$p", b"\x1b[?2027;1$y"),
-        (b"\x1b[?2031$p", b"\x1b[?2031;1$y"),
-        (b"\x1b[?1004$p", b"\x1b[?1004;1$y"),
-        (b"\x1b[?2004$p", b"\x1b[?2004;1$y"),
-        (b"\x1b[?2026$p", b"\x1b[?2026;1$y"),
-    ]
-    changed = True
-    while changed:
-        changed = False
-        for query, response in replies:
-            if query in buffer:
-                os.write(master_fd, response)
-                buffer = buffer.replace(query, b"")
-                changed = True
-    return buffer
-
-
-def strip_ansi(text: str) -> str:
-    return ANSI_RE.sub("", text).replace("\r", "\n")
-
-
-def first_meaningful_line(text: str) -> str | None:
-    for raw_line in text.splitlines():
-        line = " ".join(raw_line.split())
-        if not line:
-            continue
-        alnum_count = sum(ch.isalnum() for ch in line)
-        if alnum_count >= 3 and len(line) >= 4:
-            return line[:160]
-    return None
-
-
-def wait_for_socket(path: str, timeout_s: float) -> bool:
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        if os.path.exists(path):
-            try:
-                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                sock.connect(path)
-                sock.close()
-                return True
-            except OSError:
-                pass
-        time.sleep(0.05)
-    return False
-
-
-def launch_interactive(argv: list[str], cwd: Path, env: dict[str, str], timeout_s: float, settle_s: float) -> SessionLaunch:
-    master_fd, slave_fd = pty.openpty()
-    proc = subprocess.Popen(
-        argv,
-        cwd=str(cwd),
-        env=env,
-        stdin=slave_fd,
-        stdout=slave_fd,
-        stderr=slave_fd,
-        preexec_fn=os.setsid,
-    )
-    os.close(slave_fd)
-    os.set_blocking(master_fd, False)
-    start = time.perf_counter()
-    buf = b""
-    ready = False
-    input_ready = False
-    probe_sent = False
-    excerpt = None
-    while time.perf_counter() - start < timeout_s:
-        rlist, _, _ = select.select([master_fd], [], [], 0.05)
-        if rlist:
-            try:
-                chunk = os.read(master_fd, 65536)
-            except BlockingIOError:
-                chunk = b""
-            if chunk:
-                buf += chunk
-                buf = reply_queries(master_fd, buf)
-                plain = strip_ansi(buf.decode("utf-8", "replace"))
-                excerpt = first_meaningful_line(plain)
-                if excerpt:
-                    ready = True
-                    if not probe_sent:
-                        try:
-                            os.write(master_fd, PROBE.encode())
-                            probe_sent = True
-                        except OSError:
-                            break
-                if probe_sent and PROBE in plain:
-                    input_ready = True
-                    break
-        if proc.poll() is not None:
-            break
-    if input_ready or ready:
-        time.sleep(settle_s)
-    elapsed = time.perf_counter() - start
-    return SessionLaunch(
-        root_pid=proc.pid,
-        pgid=os.getpgid(proc.pid),
-        master_fd=master_fd,
-        ready=ready,
-        input_ready=input_ready,
-        excerpt=excerpt,
-        seconds_to_visible=elapsed if ready else None,
-        seconds_to_input_ready=elapsed if input_ready else None,
-        buffer_excerpt=(strip_ansi(buf.decode("utf-8", "replace"))[:300] or None),
-    )
-
-
-def iter_proc_stat() -> dict[int, tuple[int, int]]:
-    out: dict[int, tuple[int, int]] = {}
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            stat = (entry / "stat").read_text()
-        except Exception:
-            continue
-        try:
-            close = stat.rfind(")")
-            rest = stat[close + 2 :].split()
-            ppid = int(rest[1])
-            pgid = int(rest[2])
-            out[int(entry.name)] = (ppid, pgid)
-        except Exception:
-            continue
-    return out
-
-
-def collect_descendants(root_pids: list[int]) -> set[int]:
-    ppid_of = iter_proc_stat()
-    children: dict[int, list[int]] = {}
-    for pid, (ppid, _pgid) in ppid_of.items():
-        children.setdefault(ppid, []).append(pid)
-    seen: set[int] = set()
-    stack = list(root_pids)
-    while stack:
-        pid = stack.pop()
-        if pid in seen:
-            continue
-        seen.add(pid)
-        stack.extend(children.get(pid, []))
-    return seen
-
-
-def collect_process_group_pids(pgids: list[int]) -> set[int]:
-    proc_map = iter_proc_stat()
-    wanted = set(pgids)
-    return {pid for pid, (_ppid, pgid) in proc_map.items() if pgid in wanted}
-
-
-def read_pss_mb(pid: int) -> float | None:
-    path = Path(f"/proc/{pid}/smaps_rollup")
-    try:
-        for line in path.read_text().splitlines():
-            if line.startswith("Pss:"):
-                return int(line.split()[1]) / 1024.0
-    except Exception:
-        return None
-    return None
-
-
-def collect_pattern_pids(patterns: tuple[str, ...]) -> set[int]:
-    if not patterns:
-        return set()
-    found: set[int] = set()
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            cmdline = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
-        except OSError:
-            continue
-        if any(pattern in cmdline for pattern in patterns):
-            found.add(int(entry.name))
-    return found
-
-
-def read_rss_mb(pid: int) -> float | None:
-    try:
-        for line in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines():
-            if line.startswith("Rss:"):
-                return int(line.split()[1]) / 1024.0
-    except Exception:
-        return None
-    return None
-
-
-def sum_tree_rss(root_pids: list[int], pgids: list[int], patterns: tuple[str, ...] = ()) -> float:
-    all_pids = collect_descendants(root_pids) | collect_process_group_pids(pgids) | collect_pattern_pids(patterns)
-    return round(sum(read_rss_mb(pid) or 0.0 for pid in all_pids), 1)
-
-
-def sum_tree_pss(root_pids: list[int], pgids: list[int], patterns: tuple[str, ...] = ()) -> tuple[float, int]:
-    all_pids = collect_descendants(root_pids) | collect_process_group_pids(pgids) | collect_pattern_pids(patterns)
-    total = 0.0
-    counted = 0
-    for pid in sorted(all_pids):
-        pss = read_pss_mb(pid)
-        if pss is None:
-            continue
-        total += pss
-        counted += 1
-    return round(total, 1), counted
-
-
-def terminate_pgroup(pgid: int) -> None:
-    for sig in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(pgid, sig)
-            time.sleep(0.2)
-        except ProcessLookupError:
-            return
 
 
 def version_for(spec: ToolSpec) -> str:
