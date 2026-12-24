@@ -177,6 +177,7 @@ pub(crate) struct TurnLease {
     reservation: Arc<Reservation>,
     interrupt_baseline: OnceLock<InterruptBaseline>,
     pub(crate) swarm_nudge: SwarmNudge,
+    pub(crate) ran_tools: Arc<std::sync::atomic::AtomicBool>,
 }
 
 struct InterruptBaseline {
@@ -323,6 +324,7 @@ fn new_lease(guard: OwnedMutexGuard<()>, observer: &TurnObserver) -> anyhow::Res
     Ok(TurnLease {
         interrupt_baseline: OnceLock::new(),
         swarm_nudge: Default::default(),
+        ran_tools: Default::default(),
         reservation: Arc::new(Reservation {
             _guard: guard,
             observer: observer.clone(),

@@ -411,6 +411,7 @@ impl Agent {
 
             let mut live = LiveStream::new(self);
             let mut round = StreamRound::new(self.provider.name().to_string());
+            round.ran_tools = Arc::clone(&lease.ran_tools);
             match self
                 .receive_client_stream(
                     &mut stream,

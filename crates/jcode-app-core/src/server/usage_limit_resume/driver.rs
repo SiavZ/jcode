@@ -22,7 +22,7 @@ use super::*;
 use chrono::{DateTime, Utc};
 use futures::FutureExt;
 use jcode_provider_core::usage_limit_resume::usage_limit_hint;
-use std::time::Duration;
+use std::{sync::atomic::Ordering, time::Duration};
 
 // ---------------------------------------------------------------------------
 // Resume driver shared by every server-initiated turn runner
@@ -127,8 +127,9 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
     let mut overload_used = restored.as_ref().map_or(0, |s| s.overload_resumes_used);
     let mut restored = restored;
     let mut persisted = restored.is_some();
+    let ran = turn_lease.zip(restored.as_ref().map_or(Some(false), |s| s.ran_tools));
     let margin = restored.as_ref().map_or(Duration::ZERO, |s| s.margin);
-    let text = "This turn was waiting for a usage limit when Jcode restarted and was not continued. Send a message to continue.";
+    let text = "This turn was waiting to retry when Jcode restarted and was not continued. Send a message to continue.";
     let stop = |guard| ResumeOutcome::Failed {
         error: anyhow::anyhow!(text),
         retry_after_secs: None,
@@ -210,6 +211,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
             system_reminder: system_reminder.clone(),
             in_flight: false,
             transcript: held.as_deref().and_then(transcript_mark),
+            ran_tools: ran.map(|(lease, ran)| ran || lease.ran_tools.load(Ordering::Relaxed)),
             margin,
             terminal: false,
         };

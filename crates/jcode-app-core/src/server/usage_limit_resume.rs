@@ -160,7 +160,7 @@ fn attach_restorable(
     let tool = |b: &ContentBlock| matches!(b, ContentBlock::ToolUse { .. });
     let reply = agent.messages().iter().rfind(|m| m.role == Role::Assistant);
     let acted = reply.is_some_and(|m| m.content.iter().any(tool));
-    if acted || agent.last_message_role() != Some(Role::User) {
+    if state.ran_tools.unwrap_or(acted) || agent.last_message_role() != Some(Role::User) {
         return Err("the turn already ran tools or answered");
     }
     Ok(state)

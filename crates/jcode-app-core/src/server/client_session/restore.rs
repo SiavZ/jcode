@@ -394,6 +394,7 @@ pub(super) async fn restore_session(
                 let mut guard = persist_agent.lock().await;
                 crate::server::run_blocking_io(|| guard.persist_restored_session());
                 drop(guard);
+                swarm.joined(&drain_session_id).await;
                 // A wait the previous daemon parked has no runner here, and
                 // its record refuses every automatic turn below.
                 crate::server::headless_recovery::restore_parked_wait_on_attach(

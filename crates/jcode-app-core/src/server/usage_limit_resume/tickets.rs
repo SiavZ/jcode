@@ -16,6 +16,7 @@
 // ├── external: tokio [runtime]
 // └── external: tokio_util [runtime]
 use super::{Agent, ResumeState, durable};
+use futures::FutureExt;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -322,7 +323,7 @@ impl ResumeTicket {
             }
         });
         tokio::select! {
-            ready = self.wait(delay) => ready,
+            ready = tokio::time::sleep(margin).then(|_| self.wait(delay.saturating_sub(margin))) => ready,
             _ = probe => !self.token.is_cancelled(),
         }
     }

@@ -49,6 +49,8 @@ pub struct ResumeState {
     /// client reattaches after a restart; a record without it never does.
     #[serde(default)]
     pub transcript: Option<(usize, String)>,
+    /// The turn started a tool, finished or not. `None`: an older record.
+    pub ran_tools: Option<bool>,
     /// Least wait after an attach. shortcut: a time margin, not a handshake.
     #[serde(skip)]
     pub margin: std::time::Duration,
@@ -195,6 +197,7 @@ mod tests {
             system_reminder: Some("continue original turn".into()),
             in_flight: false,
             transcript: None,
+            ran_tools: None,
             margin: Default::default(),
             terminal: false,
         }

@@ -381,7 +381,7 @@ pub(super) async fn restore_parked_wait_on_attach(
         .read()
         .await
         .get(session_id)
-        .is_some_and(|member| {
+        .is_none_or(|member| {
             !member.is_headless
                 && !matches!(
                     member.status.as_str(),

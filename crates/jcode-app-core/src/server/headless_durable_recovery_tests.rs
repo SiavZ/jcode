@@ -186,6 +186,7 @@ fn seed(status: &str, waiting: bool, assigned: bool) -> Result<String> {
             system_reminder: Some("preserved original reminder".into()),
             in_flight: false,
             transcript: None,
+            ran_tools: None,
             margin: Default::default(),
             terminal: false,
         };

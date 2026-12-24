@@ -2,12 +2,13 @@
 // Invariants: `Cli` keeps its follow-ups in memory like Claude Code, and every line is read from the client's socket.
 use super::*;
 
-const NOT_CONTINUED: &str = "This turn was waiting for a usage limit when Jcode restarted and was not continued. Send a message to continue.";
+const NOT_CONTINUED: &str = "This turn was waiting to retry when Jcode restarted and was not continued. Send a message to continue.";
 
 /// One Claude Code process per daemon. As the real provider does, it answers
 /// nothing for a follow-up it does not hold, and otherwise sends the last user
 /// text. Script per request: 'L' limited, 'T' a jcode tool, 'N' a Claude Code
-/// tool and then the limit, else an answer.
+/// tool and then the limit, 'R' the limit while that tool still runs, else an
+/// answer.
 #[derive(Clone)]
 struct Cli {
     script: &'static str,
@@ -83,6 +84,11 @@ impl Provider for Cli {
                 }));
                 events
             }
+            Some('R') => {
+                let mut events = tool("subagent");
+                events.push(limit());
+                events
+            }
             Some('N') => {
                 let mut events = tool("bash");
                 events.push(Ok(StreamEvent::ToolResult {
@@ -106,7 +112,7 @@ impl Provider for Cli {
     }
 
     fn handles_tools_internally(&self) -> bool {
-        self.script.contains('N')
+        self.script.contains(['N', 'R'])
     }
 
     fn fork(&self) -> Arc<dyn Provider> {
@@ -330,3 +336,6 @@ fn b8d_damaged_record() {
         });
     }
 }
+
+#[path = "parked_wait_attach.rs"]
+mod parked_wait_attach;

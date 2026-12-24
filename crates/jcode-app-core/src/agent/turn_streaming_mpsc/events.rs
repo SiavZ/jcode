@@ -9,6 +9,7 @@
 // ├── crates/jcode-telemetry-core/src/lib.rs
 // └── external: std [runtime]
 use super::*;
+use std::sync::atomic::Ordering;
 
 impl Agent {
     #[allow(clippy::too_many_arguments)]
@@ -110,6 +111,7 @@ impl Agent {
             }
             StreamEvent::TextDelta(text) => return Ok(self.relay_text(round, live, event_tx, text)),
             StreamEvent::ToolUseStart { id, name } => {
+                round.ran_tools.store(true, Ordering::Relaxed);
                 self.start_streamed_tool(round, live, event_tx, id, name)?
             }
             StreamEvent::ToolInputDelta(delta) | StreamEvent::ToolInputDeltaFor { delta, .. } => {

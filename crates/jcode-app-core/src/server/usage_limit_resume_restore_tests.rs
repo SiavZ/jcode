@@ -122,6 +122,7 @@ async fn disk_only_wait_restores_deadline_and_original_transcript() {
         system_reminder: Some("preserved reminder".into()),
         in_flight: false,
         transcript: None,
+        ran_tools: None,
         margin: Default::default(),
         terminal: false,
     };
@@ -212,6 +213,7 @@ fn cancel_disk_only_wait_and_stale_generation_cannot_replace_successor() {
         system_reminder: None,
         in_flight: false,
         transcript: None,
+        ran_tools: None,
         margin: Default::default(),
         terminal: false,
     };
@@ -285,6 +287,7 @@ async fn stop_before_first_registration_cannot_leave_durable_orphan() {
         system_reminder: None,
         in_flight: false,
         transcript: None,
+        ran_tools: None,
         margin: Default::default(),
         terminal: false,
     };
