@@ -125,8 +125,9 @@ impl Session {
     fn finish_transcript_rewind(&mut self, previous: Self) -> anyhow::Result<()> {
         let result = self.persist_conversation_rewind();
         if result.is_err()
-            && !self.has_pending_rewind()
-            && !crate::file_history::rewind_boundary_saved(self)
+            && !crate::util::run_blocking_io(|| {
+                self.has_pending_rewind() || crate::file_history::rewind_boundary_saved(self)
+            })
         {
             *self = previous;
         }

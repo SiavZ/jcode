@@ -327,6 +327,10 @@ mod attributes;
 #[path = "file_history_tests/recovery.rs"]
 mod recovery;
 
+#[cfg(unix)]
+#[path = "file_history_tests/stalls.rs"]
+mod stalls;
+
 #[path = "file_history_tests/transcript.rs"]
 mod transcript;
 

@@ -43,9 +43,8 @@ impl crate::session::Session {
     }
 
     fn bind_checkpoint_blocking(&self, checkpoint_id: &str, message_id: &str) -> Result<()> {
-        let _guard = HISTORY_LOCK
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
+        let lock = history_lock(&self.id);
+        let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
         let dir = directory(&self.id)?;
         let mut history = load(&dir)?;
         let checkpoint = history
@@ -152,9 +151,8 @@ impl crate::session::Session {
                     if assistant_target {
                         return Ok(0);
                     }
-                    let _guard = HISTORY_LOCK
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner());
+                    let lock = history_lock(&session_id);
+                    let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
                     let dir = directory(&session_id)?;
                     if let Some(mut history) = load_optional(&dir)? {
                         retain_before(&mut history, boundary);
@@ -170,14 +168,15 @@ impl crate::session::Session {
                 // Once a durable transcript commit exists, reverting only the
                 // live Session would split memory from disk. Leave the target
                 // state installed and retain the recovery marker on failure.
-                let saved = |at: &_| crate::util::run_blocking_io(|| conversation_saved(at));
+                let commit = ConversationCommit {
+                    session_id: self.id.clone(),
+                    message_index: boundary,
+                    boundary_message_id: target.boundary_message_id().map(str::to_owned),
+                };
                 let committed = mode.restores_conversation()
-                    && (self.has_pending_rewind()
-                        || saved(&ConversationCommit {
-                            session_id: self.id.clone(),
-                            message_index: boundary,
-                            boundary_message_id: target.boundary_message_id().map(str::to_owned),
-                        }));
+                    && crate::util::run_blocking_io(|| {
+                        self.has_pending_rewind() || conversation_saved(&commit)
+                    });
                 if !committed {
                     *self = previous;
                 }
