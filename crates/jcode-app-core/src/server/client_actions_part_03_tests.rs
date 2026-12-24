@@ -296,23 +296,8 @@ async fn notify_session_queues_soft_interrupt_when_live_session_is_busy() {
     )
     .await;
 
-    let member_event = timeout(Duration::from_secs(2), member_event_rx.recv())
-        .await
-        .expect("notification should arrive promptly")
-        .expect("live member should receive notification");
-    match member_event {
-        ServerEvent::Notification {
-            from_session,
-            from_name,
-            message,
-            ..
-        } => {
-            assert_eq!(from_session, "schedule");
-            assert_eq!(from_name.as_deref(), Some("scheduled task"));
-            assert!(message.contains("Task: Follow up while busy"));
-        }
-        other => panic!("expected notification event, got {other:?}"),
-    }
+    // It shows itself once the session reads it, like a wake that ran at once.
+    assert!(member_event_rx.try_recv().is_err());
 
     let queued = queue.lock().unwrap();
     assert_eq!(

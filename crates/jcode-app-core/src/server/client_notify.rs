@@ -116,7 +116,23 @@ async fn notify_session(
         return;
     }
 
-    let notified = if ran_immediately {
+    let queued_interrupt = if ran_immediately {
+        false
+    } else {
+        crate::server::background_tasks::queue_wake(
+            &session_id,
+            message.clone(),
+            SoftInterruptSource::PeerMessage,
+            ctx.sessions,
+            ctx.soft_interrupt_queues,
+            swarm(),
+        )
+        .await
+    };
+
+    // A queued wake shows itself in the chat when it is read, like one that ran
+    // at once. Only a wake nobody can read is shown here.
+    let notified = if ran_immediately || queued_interrupt {
         false
     } else {
         let members = ctx.swarm_members.read().await;
@@ -141,20 +157,6 @@ async fn notify_session(
         } else {
             false
         }
-    };
-
-    let queued_interrupt = if ran_immediately {
-        false
-    } else {
-        crate::server::background_tasks::queue_wake(
-            &session_id,
-            message.clone(),
-            SoftInterruptSource::PeerMessage,
-            ctx.sessions,
-            ctx.soft_interrupt_queues,
-            swarm(),
-        )
-        .await
     };
 
     if ran_immediately || notified || queued_interrupt {

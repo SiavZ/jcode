@@ -314,3 +314,64 @@ async fn stranded_completion_starts_after_the_client_releases_the_finished_turn(
     .await
     .expect("the stranded completion must start a follow-up turn");
 }
+
+/// A scheduled wake that had to wait looks like one that ran at once: no extra
+/// card, and one message shown in the same way.
+#[tokio::test]
+async fn waited_scheduled_wake_looks_like_one_that_ran_at_once() {
+    let mut shown = Vec::new();
+    for busy in [false, true] {
+        let (id, sessions, members, mut receiver, _home) = fixture(true, "ready", true).await;
+        let agent = sessions.read().await.get(&id).unwrap().clone();
+        let queue = agent.lock().await.soft_interrupt_queue();
+        let queues = Arc::new(RwLock::new(HashMap::from([(id.clone(), queue)])));
+        let (swarm_tx, _) = broadcast::channel(16);
+        let (client_tx, _client_rx) = mpsc::unbounded_channel();
+        let holder = if busy { Some(agent.lock().await) } else { None };
+        crate::server::client_actions::handle_notify_session(
+            1,
+            id.clone(),
+            "[Scheduled task] check the build".into(),
+            crate::server::client_actions::NotifySessionContext {
+                sessions: &sessions,
+                soft_interrupt_queues: &queues,
+                client_connections: &Arc::default(),
+                swarm_members: &members,
+                swarms_by_id: &Arc::default(),
+                event_history: &Arc::default(),
+                event_counter: &Arc::default(),
+                swarm_event_tx: &swarm_tx,
+                client_event_tx: &client_tx,
+            },
+        )
+        .await;
+        drop(holder);
+        let receiver = receiver.as_mut().unwrap();
+        let mut cards = 0;
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let event = match receiver.recv().await.expect("turn event") {
+                    ServerEvent::TurnEvent { event, .. } => *event,
+                    event => event,
+                };
+                match event {
+                    ServerEvent::Notification { .. } => cards += 1,
+                    ServerEvent::Done { .. } => break,
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .expect("the wake runs a turn");
+        let agent = agent.lock().await;
+        let messages: Vec<_> = agent
+            .messages()
+            .iter()
+            .filter(|message| format!("{:?}", message.content).contains("check the build"))
+            .map(|message| format!("{:?} {:?}", message.role, message.display_role))
+            .collect();
+        assert_eq!(messages.len(), 1);
+        shown.push((cards, messages));
+    }
+    assert_eq!(shown[0], shown[1]);
+}
