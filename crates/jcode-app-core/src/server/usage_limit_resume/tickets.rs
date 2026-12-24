@@ -302,6 +302,7 @@ impl ResumeTicket {
         since: i64,
         margin: Duration,
     ) -> bool {
+        let margin = margin.min(delay);
         // Keep the usage HTTP futures off each turn runner's stack.
         let probe = Box::pin(async {
             let Some((provider, label)) = account else {

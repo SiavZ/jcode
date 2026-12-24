@@ -107,8 +107,12 @@ fn b8d2_5c_account_switch_inside_the_margin() {
 }
 
 /// One daemon on real threads and real time.
-fn real_daemon<T: Send + 'static, F: std::future::Future<Output = T>>(
-    cli: &Arc<Cli>,
+pub(super) fn real_daemon<
+    P: Provider + 'static,
+    T: Send + 'static,
+    F: std::future::Future<Output = T>,
+>(
+    cli: &Arc<P>,
     body: impl FnOnce(Server) -> F + Send + 'static,
 ) -> T {
     let cli = cli.clone();

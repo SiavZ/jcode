@@ -13,6 +13,7 @@
 // ├── external: std [runtime]
 // └── external: tokio [runtime]
 use super::*;
+use std::sync::atomic::Ordering;
 
 impl Agent {
     #[allow(clippy::too_many_arguments)]
@@ -246,6 +247,9 @@ impl Agent {
 
             receipts.observe(&event, round.saw_message_end)?;
             round.executed_native_tool |= crate::network_retry::stream_event_commits_work(&event);
+            round
+                .ran_tools
+                .fetch_or(round.executed_native_tool, Ordering::Relaxed);
             match self
                 .apply_client_event(
                     round,
