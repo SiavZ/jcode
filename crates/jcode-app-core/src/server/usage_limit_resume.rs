@@ -89,6 +89,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
+pub use tickets::cancel_pending_resume;
 pub(super) use tickets::*;
 
 #[path = "usage_limit_resume_state.rs"]

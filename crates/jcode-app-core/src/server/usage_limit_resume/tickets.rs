@@ -125,7 +125,7 @@ pub(super) async fn register_owned_durable_resume(
 
 /// Cancel the pending resume for `session_id`, if any. A user message
 /// supersedes the resume, and an explicit cancellation stops it.
-pub(in crate::server) fn cancel_pending_resume(session_id: &str) -> bool {
+pub fn cancel_pending_resume(session_id: &str) -> bool {
     let mut pending = PENDING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());

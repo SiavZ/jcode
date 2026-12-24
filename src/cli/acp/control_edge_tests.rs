@@ -245,6 +245,39 @@ async fn session_close_wakes_catalog_prompt_and_releases_reader() {
     assert!(!runtime.sessions.lock().await.contains_key("fixture"));
 }
 
+/// The bridge restarted since the session's turn parked, so it is not loaded.
+#[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
+async fn closing_an_unloaded_session_ends_its_kept_wait() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _env = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let waits = home.path().join("provider-waits");
+    std::fs::create_dir(&waits).unwrap();
+    let record = |id: &str| {
+        let name: String = id.bytes().map(|b| format!("{b:02x}")).collect();
+        waits.join(format!("{name}.json"))
+    };
+    for id in ["closed", "other"] {
+        let state = json!({"session_id":id,"generation":"g","resume_at":"2026-12-24T18:00:00Z",
+            "quota_resumes_used":0,"overload_resumes_used":0,"kind":"UsageLimit",
+            "system_reminder":null});
+        std::fs::write(record(id), state.to_string()).unwrap();
+    }
+    let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
+    runtime.stdout = Arc::new(Mutex::new(Box::new(tokio::io::sink())));
+    runtime
+        .handle_session_close(JsonRpcMessage {
+            id: Some(json!(2)),
+            method: Some("session/close".into()),
+            params: json!({"sessionId":"closed"}),
+        })
+        .await
+        .unwrap();
+    assert!(!record("closed").exists(), "a later attach would resume it");
+    assert!(record("other").exists());
+}
+
 /// A prompt's message and a large daemon reply (the model catalog) once
 /// blocked each other: the daemon reads no request while it writes, and a
 /// starting prompt stops the idle reader. `send` must read until it lands.
