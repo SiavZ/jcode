@@ -38,6 +38,10 @@ enum BeforeLimit {
     UnreportedTool,
     /// It streams part of a text answer.
     Text,
+    /// It refuses the request, so no stream opens.
+    Open,
+    /// The request fails for another reason; the CLI may have worked.
+    OpenFailure,
 }
 
 /// Claude Code with one CLI instance (account) per id. `spent` answers
@@ -62,6 +66,16 @@ impl Provider for ClaudeCodeInstances {
     ) -> anyhow::Result<EventStream> {
         let instance = self.instance.lock().unwrap().clone();
         self.calls.lock().unwrap().push(instance.clone());
+        if instance == self.spent {
+            match self.before_limit {
+                BeforeLimit::Open => anyhow::bail!(
+                    "Claude Code ({instance}) weekly limit reached; resets in 7h 53m. \
+                     [account-usage-limit resets_at=4102444800]"
+                ),
+                BeforeLimit::OpenFailure => anyhow::bail!("Claude Code exited with status 1"),
+                _ => {}
+            }
+        }
         let events = if instance == self.spent {
             let mut events: Vec<anyhow::Result<StreamEvent>> = Vec::new();
             if self.before_limit == BeforeLimit::Text {
@@ -250,6 +264,32 @@ fn auth_never_again_claude_code_usage_limit_fails_over_to_another_account() {
     );
     assert_eq!(calls, vec!["cc-spent-a", "cc-ready-a"]);
     assert_eq!(pin.as_deref(), Some("cc-ready-a"));
+}
+
+/// The CLI refuses the request itself, so nothing ran: the other account takes
+/// the turn. Any other failure to open may follow work and is not replayed.
+#[test]
+fn auth_never_again_claude_code_limit_at_request_open_fails_over_to_another_account() {
+    let (result, calls, pin, ..) = claude_code_spent_account_turn(
+        ["cc-spent-f", "cc-ready-f"],
+        Default::default(),
+        BeforeLimit::Open,
+    );
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(calls, vec!["cc-spent-f", "cc-ready-f"]);
+    assert_eq!(pin.as_deref(), Some("cc-ready-f"));
+
+    let (result, calls, ..) = claude_code_spent_account_turn(
+        ["cc-spent-g", "cc-ready-g"],
+        Default::default(),
+        BeforeLimit::OpenFailure,
+    );
+    let error = crate::util::format_error_chain(&result.expect_err("no failover"));
+    assert!(
+        error.contains(crate::network_retry::INFERENCE_NO_REPLAY),
+        "{error}"
+    );
+    assert_eq!(calls, vec!["cc-spent-g"]);
 }
 
 /// An account taken out of the automatic pool is a manual choice: the

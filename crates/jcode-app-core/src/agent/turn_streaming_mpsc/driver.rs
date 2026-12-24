@@ -335,7 +335,7 @@ impl Agent {
                                     return Err(e);
                                 }
                                 Err(e) if self.provider.handles_tools_internally() => {
-                                    return Err(e.context(crate::network_retry::INFERENCE_NO_REPLAY));
+                                    return Err(Self::fence_internal_tool_error(e, false));
                                 }
                                 Err(e) => {
                                     let err_chain = crate::util::format_error_chain(&e);

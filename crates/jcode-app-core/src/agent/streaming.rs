@@ -265,6 +265,20 @@ impl Agent {
         Ok(())
     }
 
+    /// An error of a provider that runs its own tools: the prompt must not be
+    /// sent again, because tools may have run. An account that hit its limit
+    /// before any tool did no work, so another account may run the turn.
+    pub(super) fn fence_internal_tool_error(
+        error: anyhow::Error,
+        committed: bool,
+    ) -> anyhow::Error {
+        let limit = jcode_provider_core::classify_account_usage_limit(&format!("{error:#}"));
+        if !committed && limit.is_some() {
+            return error;
+        }
+        error.context(INFERENCE_NO_REPLAY)
+    }
+
     /// A provider can fail via either the stream's Result or an Error event.
     /// Both must pass the same ownership, retry, and compaction checks.
     pub(super) fn prepare_stream_item(
@@ -295,16 +309,7 @@ impl Agent {
             && !self.provider.relays_remote_agent_activity()
         {
             match item {
-                // An account that hit its limit before any tool did no work: another may run the turn.
-                Err(error)
-                    if committed
-                        || jcode_provider_core::classify_account_usage_limit(&format!(
-                            "{error:#}"
-                        ))
-                        .is_none() =>
-                {
-                    return Err(error.context(crate::network_retry::INFERENCE_NO_REPLAY));
-                }
+                Err(error) => return Err(Self::fence_internal_tool_error(error, committed)),
                 Ok(StreamEvent::RetryRollback { .. }) => anyhow::bail!(
                     "{}: rejected rollback after execution",
                     crate::network_retry::INFERENCE_NO_REPLAY
