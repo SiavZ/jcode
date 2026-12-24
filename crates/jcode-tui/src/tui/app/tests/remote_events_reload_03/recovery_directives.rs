@@ -140,6 +140,7 @@ fn test_handle_server_event_history_uses_server_owned_reload_recovery_directive(
         reload_recovery: Some(crate::protocol::ReloadRecoverySnapshot {
             reconnect_notice: Some("Reloaded with build srv1234".to_string()),
             continuation_message: "Server-owned reload continuation".to_string(),
+            ..Default::default()
         }),
         connection_type: Some("websocket".to_string()),
         status_detail: None,
@@ -156,6 +157,21 @@ fn test_handle_server_event_history_uses_server_owned_reload_recovery_directive(
         side_panel: crate::side_panel::SidePanelSnapshot::default(),
         applets: Default::default(),
     };
+
+    // F-B6-3: another client already continued the turn, nothing to queue.
+    let mut taken = event.clone();
+    if let crate::protocol::ServerEvent::History {
+        reload_recovery: Some(directive),
+        was_interrupted,
+        ..
+    } = &mut taken
+    {
+        directive.accepted = true;
+        *was_interrupted = Some(true);
+    }
+    let mut late = create_test_app();
+    late.handle_server_event(taken, &mut remote);
+    assert!(late.hidden_queued_system_messages.is_empty());
 
     app.handle_server_event(event.clone(), &mut remote);
     app.handle_server_event(event, &mut remote);

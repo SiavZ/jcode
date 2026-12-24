@@ -344,6 +344,42 @@ fn reload_recovery_dedup_is_session_scoped_and_resets_for_new_reload() {
     ));
 }
 
+/// F-B6-1: two daemon stops cut two turns while the terminal stays open.
+#[test]
+fn each_interrupted_turn_is_continued_once() {
+    let mut app = create_test_app();
+    let mut queue = |cut: &str| {
+        let text = ReloadContext::interrupted_session_continuation_message();
+        let directive = crate::tool::selfdev::ReloadRecoveryDirective {
+            continuation_message: format!("{text} (Interrupted turn {cut})"),
+            ..Default::default()
+        };
+        remote::queue_reload_continuation_once(&mut app, "session-a", directive, "continue")
+    };
+    assert!(queue("a1.a1"));
+    assert!(!queue("a1.a1"));
+    assert!(queue("b2.b2"), "the second cut turn is never continued");
+}
+
+/// Only the watchdog's stop is followed by the same turn again.
+#[test]
+fn only_the_stall_guard_announces_a_retry() {
+    use tokio::io::AsyncBufReadExt;
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        for (reason, retry) in [("stall_guard", true), ("remote.cancel", false)] {
+            let mut connection = crate::tui::backend::RemoteConnection::dummy();
+            let mut peer = tokio::io::BufReader::new(connection.take_dummy_peer().unwrap());
+            connection.cancel_with_reason(reason).await.unwrap();
+            let mut line = String::new();
+            peer.read_line(&mut line).await.unwrap();
+            let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["type"], "cancel");
+            assert_eq!(request["retry"] == true, retry, "{reason}");
+        }
+    });
+}
+
 /// Another client's message took the place of the terminal's hidden
 /// continuation. Nothing may continue the old turn after that.
 #[test]

@@ -33,6 +33,10 @@ impl BridgeState {
             return None;
         }
         let directive = &event["reload_recovery"];
+        // Another client or the daemon already runs or ran the continuation.
+        if directive["accepted"] == true {
+            return None;
+        }
         let (continuation_message, reconnect_notice) = if let Some(message) =
             directive["continuation_message"].as_str()
         {
