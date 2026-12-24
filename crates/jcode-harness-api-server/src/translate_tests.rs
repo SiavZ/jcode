@@ -100,14 +100,7 @@ impl ScopedJcodeHome {
     fn new(label: &str) -> Self {
         let guard = jcode_home_test_lock();
         let previous = jcode_env::var_os("JCODE_HOME");
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "jcode-harness-api-{label}-{}-{unique}",
-            std::process::id()
-        ));
+        let path = crate::test_paths::unique_temp_path(&format!("jcode-harness-api-{label}"));
         std::fs::create_dir_all(&path).expect("create isolated JCODE_HOME");
         // SAFETY: all tests in this module that mutate JCODE_HOME share `LOCK`,
         // and this guard restores the prior value before it is released.

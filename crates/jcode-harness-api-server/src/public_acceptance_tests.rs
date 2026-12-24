@@ -17,14 +17,7 @@ use tokio::net::{UnixListener, UnixStream};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn stdio_stream_handshake_ping_and_eof() {
-    let path = std::env::temp_dir().join(format!(
-        "jcode-stdio-{}-{}.sock",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let path = crate::test_paths::unique_temp_path("jc-io");
     let listener = UnixListener::bind(&path).unwrap();
     let (client, bridge) = tokio::io::duplex(4096);
     let (read, write) = tokio::io::split(bridge);
@@ -96,14 +89,7 @@ impl Drop for JcodeHomeGuard {
 #[tokio::test(flavor = "multi_thread")]
 async fn public_socket_keeps_its_attachment_after_another_sessions_state() {
     let _home_lock = translate::jcode_home_test_lock();
-    let root = std::env::temp_dir().join(format!(
-        "jc-at-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_path("jc-at");
     std::fs::create_dir_all(&root).unwrap();
     let previous_home = jcode_env::var_os("JCODE_HOME");
     jcode_env::set_var("JCODE_HOME", &root);

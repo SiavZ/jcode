@@ -35,14 +35,7 @@ async fn reply_to(reader: &mut (impl AsyncBufRead + Unpin), id: u64) -> Value {
 }
 
 async fn runtime_capability_case(initial_timeout: bool, refreshed_support: Option<bool>) {
-    let root = std::env::temp_dir().join(format!(
-        "jc-rc-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_path("jc-rc");
     std::fs::create_dir_all(&root).unwrap();
     let socket = root.join("daemon.sock");
     let listener = UnixListener::bind(&socket).unwrap();

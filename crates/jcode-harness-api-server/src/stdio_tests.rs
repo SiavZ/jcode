@@ -19,14 +19,7 @@ use tokio::io::{AsyncWriteExt, BufReader};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn stdio_stream_handshake_ping_and_eof_release_daemon_connection() {
-    let root = std::env::temp_dir().join(format!(
-        "jc-st-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let root = crate::test_paths::unique_temp_path("jc-st");
     std::fs::create_dir_all(&root).unwrap();
     let socket = root.join("daemon.sock");
     let listener = tokio::net::UnixListener::bind(&socket).unwrap();
@@ -105,14 +98,7 @@ async fn stdio_stream_rejects_bad_hello_without_dialing_daemon() {
 async fn session_tools_negotiation_and_stream_translation() {
     use serde_json::json;
     for supported in [false, true] {
-        let root = std::env::temp_dir().join(format!(
-            "jc-t-{}-{}-{supported}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let root = crate::test_paths::unique_temp_path("jc-t");
         std::fs::create_dir_all(&root).unwrap();
         let socket = root.join("daemon.sock");
         let listener = tokio::net::UnixListener::bind(&socket).unwrap();

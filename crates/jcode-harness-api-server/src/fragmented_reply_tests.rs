@@ -14,7 +14,7 @@ use tokio::net::UnixListener;
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrent_history_replies_survive_api_requests_between_fragments() {
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        let path = std::env::temp_dir().join(format!("jcode-fragments-{}-{}.sock", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let path = crate::test_paths::unique_temp_path("jc-fr");
         let listener = UnixListener::bind(&path).unwrap();
         let (client, bridge) = tokio::io::duplex(4 * 1024 * 1024);
         let (bridge_read, bridge_write) = tokio::io::split(bridge);

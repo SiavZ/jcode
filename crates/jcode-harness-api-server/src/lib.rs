@@ -59,6 +59,8 @@ pub mod translate;
 mod session_presence_tests;
 #[cfg(all(test, unix))]
 mod stdio_tests;
+#[cfg(test)]
+mod test_paths;
 
 mod connection;
 mod framing;
