@@ -1,6 +1,7 @@
 // Purpose: Prove a restored wait only resends a request that did nothing, and says so when it is not continued.
 // Invariants: `Cli` keeps its follow-ups in memory like Claude Code, and every line is read from the client's socket.
 use super::*;
+use std::sync::atomic::Ordering::SeqCst;
 
 const NOT_CONTINUED: &str = "This turn was waiting to retry when Jcode restarted and was not continued. Send a message to continue.";
 
@@ -12,7 +13,10 @@ const NOT_CONTINUED: &str = "This turn was waiting to retry when Jcode restarted
 #[derive(Clone)]
 struct Cli {
     script: &'static str,
-    holds_wakes: bool,
+    /// The follow-ups it holds or, once told, goes on with.
+    holds_wakes: Arc<std::sync::atomic::AtomicBool>,
+    /// Whether it can go on with a follow-up of an earlier process.
+    takes_back: bool,
     sent: Arc<StdMutex<Vec<String>>>,
 }
 
@@ -20,14 +24,15 @@ impl Cli {
     fn new(script: &'static str) -> Arc<Self> {
         Arc::new(Self {
             script,
-            holds_wakes: true,
+            holds_wakes: Arc::new(true.into()),
+            takes_back: false,
             sent: Arc::default(),
         })
     }
 
     fn restarted(&self) -> Arc<Self> {
         Arc::new(Self {
-            holds_wakes: false,
+            holds_wakes: Arc::default(),
             ..self.clone()
         })
     }
@@ -120,7 +125,11 @@ impl Provider for Cli {
     }
 
     fn is_stale_wake(&self, text: &str) -> bool {
-        !self.holds_wakes && jcode_message_types::is_provider_wake(text)
+        !self.holds_wakes.load(SeqCst) && jcode_message_types::is_provider_wake(text)
+    }
+
+    fn take_back_wake(&self, _: &str) {
+        self.holds_wakes.store(self.takes_back, SeqCst);
     }
 }
 
@@ -216,6 +225,23 @@ fn b8d_a_wake_retry_after_restart() {
     });
     assert!(cli.sent()[1].contains(CONTINUE));
     assert!(usage_limit_resume::pending_state(&id).unwrap().is_none());
+}
+
+/// A: a follow-up that did nothing before the limit goes on, once, although the
+/// process that held it died with the daemon. One that ran a tool does not.
+#[test]
+fn a_limited_follow_up_goes_on_after_a_restart() {
+    for (script, told, asked) in [("L", vec![], 2), ("N", vec![NOT_CONTINUED], 1)] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let mut cli = (*Cli::new(script)).clone();
+        cli.takes_back = true;
+        let cli = Arc::new(cli);
+        let id = park(&cli, &wake());
+        assert_eq!(reattach(&cli, &id), told, "{script}");
+        assert_eq!(cli.sent().len(), asked, "{script}");
+        assert_eq!(reattach(&cli, &id), told, "{script}");
+        assert_eq!(cli.sent().len(), asked, "{script} went on twice");
+    }
 }
 
 /// B: a turn that ran a tool, jcode's or Claude Code's own, is never asked again.

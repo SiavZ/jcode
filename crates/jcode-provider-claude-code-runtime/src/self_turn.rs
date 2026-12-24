@@ -259,6 +259,15 @@ impl WakeTokens {
         keep(&mut self.lost, wakes.lost);
     }
 
+    /// The process that sent the wakes in `text` died with its daemon before
+    /// their follow-up did anything, so they are lost, not spent.
+    pub fn take_back(&mut self, text: &str) {
+        if self.is_stale(text) && !self.is_unfinished(text) {
+            let tokens = text.split("\n\n").filter_map(provider_wake_token);
+            keep(&mut self.lost, tokens.map(String::from));
+        }
+    }
+
     /// Whether `text` is only wakes with nothing to show, to drop unrun.
     pub fn is_stale(&self, text: &str) -> bool {
         jcode_message_types::is_provider_wake(text)

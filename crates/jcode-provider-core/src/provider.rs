@@ -299,6 +299,10 @@ pub trait Provider: Send + Sync {
         jcode_message_types::is_provider_wake(text)
     }
 
+    /// The wakes in `text` come from an earlier daemon, and their turn did
+    /// nothing before it waited for a limit reset: go on with that follow-up.
+    fn take_back_wake(&self, _text: &str) {}
+
     /// Get a sender for native tool results (if the provider supports it).
     fn native_result_sender(&self) -> Option<NativeToolResultSender> {
         None
