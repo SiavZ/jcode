@@ -129,7 +129,11 @@ impl Attempt {
         if network_retry::hosted_turn_stop(&format!("{error:#}")).is_some() {
             return Err(error);
         }
-        if self.provider_owned || self.sdk || self.committed || self.ended {
+        // An account that hit its limit before any tool did no work: another may run the turn.
+        let refused = !self.provider_owned
+            && self.draft_ids.is_empty()
+            && jcode_provider_core::classify_account_usage_limit(&format!("{error:#}")).is_some();
+        if self.provider_owned || (self.sdk && !refused) || self.committed || self.ended {
             return Err(error.context(INFERENCE_NO_REPLAY));
         }
         if error

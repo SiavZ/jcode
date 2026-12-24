@@ -2102,6 +2102,7 @@
         {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_02/credential_fallback.rs", "kind": "declaration", "usage": "test", "evidence": "mod credential_fallback", "relation": "module-declaration"},
         {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_02/failover_recovery.rs", "kind": "declaration", "usage": "test", "evidence": "mod failover_recovery", "relation": "module-declaration"},
         {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_02/picker_providers.rs", "kind": "declaration", "usage": "test", "evidence": "mod picker_providers, use create_antigravity_picker_test_app, use create_failing_model_switch_test_app, use create_login_smoke_model_app", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_02/usage_limit_failover.rs", "kind": "declaration", "usage": "test", "evidence": "mod usage_limit_failover", "relation": "module-declaration"},
         {"target": "crates/jcode-tui/src/tui/app/tui_lifecycle_startup.rs", "kind": "static", "usage": "test", "evidence": "App::new_for_test_harness"},
         {"target": "crates/jcode-tui/src/tui/app/turn_fields.rs", "kind": "static", "usage": "test", "evidence": "App"},
         {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "clear_test_render_state_for_tests"},

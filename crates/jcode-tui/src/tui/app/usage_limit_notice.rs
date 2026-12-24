@@ -174,13 +174,32 @@ impl App {
         true
     }
 
-    /// Local mode: hold a turn that hit a subscription usage limit and run it
+    /// A local turn got its answer.
+    pub(super) fn turn_succeeded(&mut self) {
+        self.last_stream_error = None;
+        self.local_usage_limit_resume_attempts = 0;
+        self.last_submitted_input = None;
+    }
+
+    /// The failed local turn is still to be run, so nothing queued behind it
+    /// may go first.
+    pub(super) fn turn_waits_to_run_again(&self) -> bool {
+        self.local_usage_limit_resume_attempts > 0
+            || self.pending_turn
+            || self.pending_provider_failover.is_some()
+    }
+
+    /// Local mode: move a turn that hit a subscription usage limit to another
+    /// account, or hold a turn that hit a subscription usage limit and run it
     /// again after the reset. Returns false when `error` is not a usage limit
     /// with a known reset, or this is a remote client (the remote error path
     /// owns its hold).
     pub(super) fn hold_local_turn_for_usage_limit(&mut self, error: &str) -> bool {
         if self.is_remote {
             return false;
+        }
+        if self.switch_claude_code_account(error) {
+            return true;
         }
         let Some(reset_in) = jcode_provider_core::usage_limit_resume::usage_limit_hint_from_text(
             error,
@@ -189,6 +208,16 @@ impl App {
         .and_then(|hint| hint.reset_in) else {
             return false;
         };
+        // An account that is ready takes the turn now, not at the reset.
+        if crate::config::Config::load()
+            .provider
+            .cross_provider_failover
+            == crate::config::CrossProviderFailoverMode::Countdown
+            && self.offer_fallback_after_error(error)
+            && (self.pending_provider_failover.is_some() || self.pending_turn)
+        {
+            return true;
+        }
         if self.local_usage_limit_resume_attempts >= 3 {
             // Exhaustion is terminal for this logical turn, including default
             // and overnight pokes. Keep the transcript and draft input intact.

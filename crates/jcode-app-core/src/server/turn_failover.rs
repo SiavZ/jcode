@@ -309,32 +309,17 @@ fn pick_claude_code_instance(
     routes: &[crate::provider::ModelRoute],
     error: &str,
 ) -> Option<FailoverTarget> {
-    let current = agent
-        .provider_handle()
-        .resolved_account_label(crate::provider::AccountProviderKind::ClaudeCode)?;
-    let model = agent.provider_model();
-    let default = crate::auth::claude_code::default_instance_id();
-    crate::provider::claude_code_failover_instances(&current, error, agent.account_failover())
-        .into_iter()
-        .find_map(|id| {
-            let method =
-                jcode_provider_core::claude_code_api_method((id != default).then_some(&*id));
-            routes
-                .iter()
-                .find(|route| route.available && route.model == model && route.api_method == method)
-                .map(|route| (route, id))
-        })
-        .map(|(route, id)| {
-            let mut selection = RouteSelection::from_model_route(route);
-            // Capture the configured default's identity across countdown-time configuration changes.
-            selection.runtime_key =
-                jcode_provider_core::RuntimeKey::ClaudeCode { instance: Some(id) };
-            FailoverTarget {
-                spec: selection.routed_model_spec(),
-                selection: Some(selection),
-                label: describe_route(route),
-            }
-        })
+    let (route, selection) = crate::provider::claude_code_failover_route(
+        agent.provider_handle().as_ref(),
+        routes,
+        error,
+        agent.account_failover(),
+    )?;
+    Some(FailoverTarget {
+        spec: selection.routed_model_spec(),
+        selection: Some(selection),
+        label: describe_route(&route),
+    })
 }
 
 /// Whether this window's same-provider account policy allows an automatic

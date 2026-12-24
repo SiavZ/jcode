@@ -94,8 +94,7 @@ impl App {
         self.messages.clear();
         match retry_result {
             Ok(()) => {
-                self.last_stream_error = None;
-                self.local_usage_limit_resume_attempts = 0;
+                self.turn_succeeded();
                 true
             }
             Err(e) => {

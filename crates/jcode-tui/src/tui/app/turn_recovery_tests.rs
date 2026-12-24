@@ -426,6 +426,39 @@ async fn committed_provider_work_fences_errors_and_premature_eof() {
     }
 }
 
+/// A subscription limit before any work leaves the turn free for another
+/// account. After a tool started, nobody may send the turn again.
+#[tokio::test]
+async fn usage_limit_is_fenced_only_after_the_provider_worked() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let limit = || StreamEvent::Error {
+        message: "weekly limit reached [account-usage-limit resets_at=4102444800]".into(),
+        retry_after_secs: Some(60),
+    };
+    let result = StreamEvent::ToolResult {
+        tool_use_id: "one".into(),
+        content: "done".into(),
+        is_error: false,
+    };
+    for (events, fenced) in [
+        (vec![limit()], false),
+        (vec![fault()], true),
+        (vec![start("Bash"), limit()], true),
+        (
+            vec![start("Bash"), StreamEvent::ToolUseEnd, result, limit()],
+            true,
+        ),
+    ] {
+        let (_, result) = run(&Script::new(Mode::Sdk, events), 0, 1).await;
+        let error = result.unwrap_err();
+        assert_eq!(
+            error.to_string().contains(INFERENCE_NO_REPLAY),
+            fenced,
+            "{error:#}"
+        );
+    }
+}
+
 #[path = "turn_recovery_tests/response_receipts.rs"]
 mod response_receipts;
 

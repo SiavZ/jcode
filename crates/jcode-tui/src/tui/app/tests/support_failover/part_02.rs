@@ -18,6 +18,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/credential_fallback.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/failover_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/picker_providers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/usage_limit_failover.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_startup.rs
 // ├── crates/jcode-tui/src/tui/app/turn_fields.rs
 // ├── crates/jcode-tui/src/tui/ui.rs
@@ -421,3 +422,5 @@ use picker_providers::{
 };
 #[path = "part_02/credential_fallback.rs"]
 mod credential_fallback;
+#[path = "part_02/usage_limit_failover.rs"]
+mod usage_limit_failover;

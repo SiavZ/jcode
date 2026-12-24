@@ -288,6 +288,33 @@ pub fn claude_code_failover_instances(
         .collect()
 }
 
+/// Route and selection that run the current model on the next ready Claude
+/// Code instance after `provider`'s instance failed with `error`.
+pub fn claude_code_failover_route(
+    provider: &dyn Provider,
+    routes: &[super::ModelRoute],
+    error: &str,
+    window_policy: Option<bool>,
+) -> Option<(super::ModelRoute, super::RouteSelection)> {
+    let current = provider.resolved_account_label(AccountProviderKind::ClaudeCode)?;
+    let model = provider.model();
+    let default = crate::auth::claude_code::default_instance_id();
+    claude_code_failover_instances(&current, error, window_policy)
+        .into_iter()
+        .find_map(|id| {
+            let method =
+                jcode_provider_core::claude_code_api_method((id != default).then_some(&*id));
+            let route = routes.iter().find(|route| {
+                route.available && route.model == model && route.api_method == method
+            })?;
+            let mut selection = super::RouteSelection::from_model_route(route);
+            // Capture the configured default's identity across countdown-time configuration changes.
+            selection.runtime_key =
+                jcode_provider_core::RuntimeKey::ClaudeCode { instance: Some(id) };
+            Some((route.clone(), selection))
+        })
+}
+
 mod exhaustion;
 pub(crate) use exhaustion::*;
 

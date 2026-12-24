@@ -142,11 +142,7 @@ pub(super) async fn process_turn_with_input(
         .run_turn_interactive(terminal, event_stream, Some(bus_receiver))
         .await
     {
-        Ok(()) => {
-            app.last_stream_error = None;
-            app.local_usage_limit_resume_attempts = 0;
-            app.last_submitted_input = None;
-        }
+        Ok(()) => app.turn_succeeded(),
         Err(error) => {
             let err_str = crate::util::format_error_chain(&error);
             if super::is_request_payload_too_large_error(&err_str) {
@@ -179,7 +175,7 @@ pub(super) async fn process_turn_with_input(
 
     // A quota hold remains the same logical turn. Do not queue pokes or
     // drain user followups while waiting, or after its resume budget trips.
-    if app.local_usage_limit_resume_attempts > 0 {
+    if app.turn_waits_to_run_again() {
         finish_turn(app);
         return;
     }
@@ -401,7 +397,7 @@ pub(super) fn finish_turn(app: &mut App) {
         .and_then(crate::network_retry::hosted_turn_stop)
         .is_some();
     let followup_scheduled = !stopped
-        && app.local_usage_limit_resume_attempts == 0
+        && !app.turn_waits_to_run_again()
         && app.schedule_turn_end_followups_after_response(
             app.last_stream_error.is_none() && app.streaming.response_output.has_final_response(),
         );

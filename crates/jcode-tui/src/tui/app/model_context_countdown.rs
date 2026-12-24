@@ -105,6 +105,7 @@ impl App {
         };
         if !self.is_remote {
             self.pending_turn = false;
+            self.restore_failed_input_to_box();
         }
         if let Some(payload) = pending.remote_resend {
             self.restore_failover_payload(payload);
@@ -259,12 +260,14 @@ impl App {
                     "Provider → {} (retrying)",
                     pending.prompt.to_label
                 ));
+                self.withdraw_restored_failed_input_on_resume();
                 self.pending_turn = true;
                 true
             }
             Err(error) => {
                 self.automatic_failover_stopped = true;
                 self.pending_turn = false;
+                self.restore_failed_input_to_box();
                 self.push_display_message(DisplayMessage::error(format!(
                     "Failed to switch provider to {}: {}",
                     pending.prompt.to_label, error

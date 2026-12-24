@@ -189,6 +189,44 @@ impl App {
         true
     }
 
+    /// Local mode: run a turn that hit its Claude Code limit on the next ready
+    /// instance. Returns true when the turn is staged to run there.
+    pub(in crate::tui::app) fn switch_claude_code_account(&mut self, error: &str) -> bool {
+        if !matches!(self.provider.name(), "Claude Code" | "claude-code")
+            || crate::config::Config::load()
+                .provider
+                .cross_provider_failover
+                != crate::config::CrossProviderFailoverMode::Countdown
+            || jcode_provider_core::classify_account_usage_limit(error).is_none()
+            || self.automatic_failover_targets.len() >= usize::from(Self::AUTO_RETRY_MAX_ATTEMPTS)
+        {
+            return false;
+        }
+        let Some((route, selection)) = crate::provider::claude_code_failover_route(
+            self.provider.as_ref(),
+            &self.provider.model_routes(),
+            error,
+            self.window_account_failover
+                .or(self.session.account_failover),
+        ) else {
+            return false;
+        };
+        self.push_display_message(DisplayMessage::error(Self::compact_provider_failure(error)));
+        self.automatic_failover_targets
+            .push(super::super::AutomaticFailoverAttempt {
+                exhausted_account: None,
+                target: selection.routed_model_spec(),
+            });
+        self.pending_fallback_offer = Some(super::super::PendingFallbackOffer {
+            selection,
+            target_label: Self::describe_route(&route),
+            from_label: self.current_provider_label_for_fallback(),
+            remote_resend: None,
+        });
+        self.apply_pending_fallback_offer();
+        self.pending_turn
+    }
+
     /// Apply the armed fallback offer: switch to the alternative route and resend
     /// the failed turn. Returns true when an offer was present and consumed.
     ///
@@ -230,6 +268,7 @@ impl App {
                     offer.target_label, offer.from_label,
                 )));
                 self.set_status_notice(format!("Switched → {} (retrying)", active_model));
+                self.withdraw_restored_failed_input_on_resume();
                 self.pending_turn = true;
                 true
             }

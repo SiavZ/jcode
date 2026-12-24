@@ -73,11 +73,7 @@ impl App {
                 .run_turn_interactive(terminal, event_stream, None)
                 .await
             {
-                Ok(()) => {
-                    self.last_stream_error = None;
-                    self.local_usage_limit_resume_attempts = 0;
-                    self.last_submitted_input = None;
-                }
+                Ok(()) => self.turn_succeeded(),
                 Err(e) => {
                     let err_str = crate::util::format_error_chain(&e);
                     if is_request_payload_too_large_error(&err_str) {
@@ -101,7 +97,7 @@ impl App {
                     }
                 }
             }
-            if self.local_usage_limit_resume_attempts > 0 {
+            if self.turn_waits_to_run_again() {
                 break;
             }
             // Loop will check if more messages were queued during this turn
