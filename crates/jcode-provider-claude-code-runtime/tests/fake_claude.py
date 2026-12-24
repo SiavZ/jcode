@@ -432,8 +432,7 @@ def turn(msg):
     elif cmd in ("selflimit", "limitmid"):
         # The CLI's own follow-up hits the usage limit, in the real CLI's order.
         assistant_text("started" if cmd == "selflimit" else "Order check")
-        if cmd == "selflimit":
-            result(user_uuid)
+        if cmd == "selflimit": result(user_uuid)
         else:
             # 2026-12-23: our own turn is rejected first, a tool call of its round still open.
             if words[1:]:  # after a round that finished
