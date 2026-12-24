@@ -10,6 +10,7 @@
 # ├── external: os [runtime]
 # ├── external: pathlib [runtime]
 # ├── external: subprocess [runtime]
+# ├── external: sys [runtime]
 # ├── external: tempfile [runtime]
 # ├── external: time [runtime]
 # ├── external: urllib [runtime]
@@ -31,6 +32,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.parse import urlsplit
@@ -127,7 +129,9 @@ def bridge_call(action, tab_id, **params):
 def guard_tab(tab_id):
     """Read-only preflight, invoked only for explicitly requested live runs."""
     global _TAB_LOCK
-    runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
+    # test_browser_handoff_live.py locks the same file.
+    runtime = Path(os.environ.get('XDG_RUNTIME_DIR') or (
+        os.environ.get('TMPDIR', '/tmp') if sys.platform == 'darwin' else f'/run/user/{os.getuid()}'))
     fd = os.open(runtime / f'jcode-browser-acceptance-tab-{tab_id}.lock',
                  os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     _TAB_LOCK = os.fdopen(fd, 'w')

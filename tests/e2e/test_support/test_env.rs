@@ -11,15 +11,18 @@ use super::*;
 
 static JCODE_HOME_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
 
+/// Directories handed out by `short_runtime_dir`. `TestEnvGuard` removes them,
+/// so a failing test cleans up too.
+static SHORT_RUNTIME_DIRS: Mutex<Vec<std::path::PathBuf>> = Mutex::new(Vec::new());
+
+/// Call it only while a `TestEnvGuard` is held.
 pub(crate) fn short_runtime_dir(name: String) -> std::path::PathBuf {
     #[cfg(unix)]
-    {
-        std::path::PathBuf::from("/tmp").join(name)
-    }
+    let dir = std::path::PathBuf::from("/tmp").join(name);
     #[cfg(not(unix))]
-    {
-        std::env::temp_dir().join(name)
-    }
+    let dir = std::env::temp_dir().join(name);
+    SHORT_RUNTIME_DIRS.lock().unwrap().push(dir.clone());
+    dir
 }
 
 fn lock_jcode_home() -> std::sync::MutexGuard<'static, ()> {
@@ -94,6 +97,9 @@ impl TestEnvGuard {
 
 impl Drop for TestEnvGuard {
     fn drop(&mut self) {
+        for dir in SHORT_RUNTIME_DIRS.lock().unwrap().drain(..) {
+            let _ = std::fs::remove_dir_all(dir);
+        }
         if let Some(prev_home) = &self.prev_home {
             jcode::env::set_var("JCODE_HOME", prev_home);
         } else {

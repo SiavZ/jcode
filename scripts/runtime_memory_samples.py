@@ -136,9 +136,8 @@ def extract_log_date(path: Path) -> str | None:
     if not name.endswith('.jsonl'):
         return None
     stem = name[:-len('.jsonl')]
-    if '-' not in stem:
-        return None
-    return stem.rsplit('-', 3)[-3] + '-' + stem.rsplit('-', 3)[-2] + '-' + stem.rsplit('-', 3)[-1]
+    parts = stem.rsplit('-', 3)[-3:]
+    return '-'.join(parts) if len(parts) == 3 else None
 
 
 def load_samples(paths: Iterable[Path]) -> list[Sample]:
@@ -155,6 +154,8 @@ def load_samples(paths: Iterable[Path]) -> list[Sample]:
             try:
                 raw = json.loads(line)
             except json.JSONDecodeError:
+                continue
+            if not isinstance(raw, dict):
                 continue
             trigger = raw.get("trigger") or {}
             source = str(raw.get("source") or "")

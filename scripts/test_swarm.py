@@ -31,8 +31,8 @@ import os
 import sys
 
 from swarm_test_client import (
-    create_session, DEBUG_SOCKET, destroy_session, get_coordinator, get_swarm_id, send_cmd,
-    TEST_DIR,
+    create_session, DEBUG_SOCKET, destroy_leftover_sessions, destroy_session, get_coordinator,
+    get_swarm_id, send_cmd, TEST_DIR,
 )
 from swarm_test_plan_cases import test_coordinator_only_approval, test_plan_approval, test_plan_rejection
 
@@ -252,6 +252,8 @@ def main():
             import traceback
             traceback.print_exc()
             results.append((name, False))
+        finally:
+            destroy_leftover_sessions()
 
     # Summary
     print("\n" + "=" * 60)

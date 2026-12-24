@@ -1,5 +1,5 @@
 // Purpose: Serve canned model list replies on a local port and record each request.
-// Invariants: The server stops after the request limit or two seconds.
+// Invariants: The server stops after the request limit or 30 seconds.
 // Outbound module/file tree:
 // tests/auth_login_flow/fake_models_server.rs
 // └── external: std [test]
@@ -41,7 +41,8 @@ pub(super) fn spawn_raw_models_server(
     let status = status.into();
 
     std::thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(2);
+        // Only a safety stop. A loaded CI machine can need more than two seconds.
+        let deadline = Instant::now() + Duration::from_secs(30);
         while request_count_thread.load(Ordering::SeqCst) < max_requests
             && Instant::now() < deadline
         {

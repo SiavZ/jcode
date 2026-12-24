@@ -51,7 +51,6 @@ class IntentRecord:
     history_queued: list[Event] = dataclasses.field(default_factory=list)
     tui_flows: list[Event] = dataclasses.field(default_factory=list)
     send_history: list[Event] = dataclasses.field(default_factory=list)
-    hidden_sends_nearby: list[Event] = dataclasses.field(default_factory=list)
     member_running: list[Event] = dataclasses.field(default_factory=list)
     durable_status: str | None = None
     durable_delivered_at: str | None = None
@@ -104,6 +103,7 @@ class IntentRecord:
             "attached_count": len(self.attached),
             "delivered_count": len(self.delivered),
             "delivery_mismatch_count": len(self.delivery_mismatch),
+            "non_pending_count": len(self.non_pending),
             "history_snapshot_count": len(self.history_snapshot),
             "history_queued_count": len(self.history_queued),
             "tui_flow_count": len(self.tui_flows),
@@ -118,6 +118,7 @@ class IntentRecord:
                 *(event.compact() for event in self.attached),
                 *(event.compact() for event in self.delivered),
                 *(event.compact() for event in self.delivery_mismatch),
+                *(event.compact() for event in self.non_pending),
                 *(event.compact() for event in self.history_snapshot),
                 *(event.compact() for event in self.history_queued),
                 *(event.compact() for event in self.tui_flows),

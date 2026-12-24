@@ -46,8 +46,8 @@ def setup_workspace(name: str) -> str:
     return workspace
 
 
-def get_cycles(workspace: str) -> int:
-    """Run submission_tests.py and extract cycle count."""
+def get_cycles(workspace: str) -> "int | None":
+    """Run submission_tests.py and extract cycle count, or None without one."""
     try:
         result = subprocess.run(
             [sys.executable, "tests/submission_tests.py", "-v"],
@@ -61,7 +61,7 @@ def get_cycles(workspace: str) -> int:
                 return int(line.split("CYCLES:")[1].strip())
     except Exception as e:
         print(f"  Error getting cycles: {e}")
-    return BASELINE
+    return None
 
 
 def get_test_summary(workspace: str) -> str:

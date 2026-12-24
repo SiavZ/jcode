@@ -5,6 +5,7 @@
 // ├── external: chrono [test]
 // ├── external: serde_json [test]
 // ├── external: std [test]
+// ├── external: tempfile [test]
 // ├── external: tokio [test]
 // ├── src/lib.rs
 // ├── tests/e2e/ambient/agent_tools.rs
@@ -51,9 +52,8 @@ fn test_ambient_state_lifecycle() {
 fn test_ambient_scheduled_queue() {
     use jcode::ambient::{Priority, ScheduledItem, ScheduledQueue};
 
-    let tmp = std::env::temp_dir().join("jcode-test-queue.json");
-    let _ = std::fs::remove_file(&tmp); // Clean up from previous runs
-    let mut queue = ScheduledQueue::load(tmp);
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut queue = ScheduledQueue::load(dir.path().join("queue.json"));
     assert!(queue.is_empty());
 
     // Push items with different priorities
@@ -249,6 +249,7 @@ async fn test_ambient_runner_status() {
     use jcode::ambient_runner::AmbientRunnerHandle;
     use jcode::safety::SafetySystem;
 
+    let _env = setup_test_env().expect("isolated JCODE_HOME");
     let safety = Arc::new(SafetySystem::new());
     let handle = AmbientRunnerHandle::new(safety);
 
@@ -313,6 +314,7 @@ async fn test_ambient_runner_queue_json() {
     use jcode::ambient_runner::AmbientRunnerHandle;
     use jcode::safety::SafetySystem;
 
+    let _env = setup_test_env().expect("isolated JCODE_HOME");
     let safety = Arc::new(SafetySystem::new());
     let handle = AmbientRunnerHandle::new(safety);
 
@@ -327,6 +329,7 @@ async fn test_ambient_runner_log_json() {
     use jcode::ambient_runner::AmbientRunnerHandle;
     use jcode::safety::SafetySystem;
 
+    let _env = setup_test_env().expect("isolated JCODE_HOME");
     let safety = Arc::new(SafetySystem::new());
     let handle = AmbientRunnerHandle::new(safety);
 

@@ -31,10 +31,13 @@ from pathlib import Path
 
 from bench_memory_tools import build_specs, ToolSpec
 from bench_memory_sessions import launch_interactive, SessionLaunch, wait_for_socket
-from bench_memory_processes import collect_pattern_pids, sum_tree_pss, sum_tree_rss, terminate_pgroup
+from bench_memory_processes import (
+    collect_pattern_pids, has_env_entry, sum_tree_pss, sum_tree_rss, terminate_pgroup,
+)
 from bench_memory_sessions import reply_queries  # noqa: F401
 from bench_memory_processes import collect_descendants  # noqa: F401
 
+RUN_MARKER = "JCODE_MEMORY_BENCH_RUN"
 DEFAULT_TIMEOUT_S = 20.0
 DEFAULT_SETTLE_S = 1.0
 DEFAULT_TOOLS = [
@@ -69,11 +72,6 @@ def version_for(spec: ToolSpec) -> str:
 
 def run_tool(spec: ToolSpec, sessions: int, cwd: Path, timeout_s: float, settle_s: float) -> ToolRunResult:
     notes: list[str] = []
-    for stale_pid in collect_pattern_pids(spec.extra_proc_patterns):
-        try:
-            os.kill(stale_pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
     version = version_for(spec)
     launches: list[SessionLaunch] = []
     cleanup_pgids: list[int] = []
@@ -139,6 +137,7 @@ def run_tool(spec: ToolSpec, sessions: int, cwd: Path, timeout_s: float, settle_
             env = os.environ.copy()
             if spec.env:
                 env.update(spec.env)
+            env[RUN_MARKER] = str(os.getpid())
             for _ in range(sessions):
                 launches.append(launch_interactive(spec.argv, cwd, env, timeout_s, settle_s))
                 cleanup_pgids.append(launches[-1].pgid)
@@ -170,6 +169,9 @@ def run_tool(spec: ToolSpec, sessions: int, cwd: Path, timeout_s: float, settle_
         for pgid in reversed(cleanup_pgids):
             terminate_pgroup(pgid)
         for pid in collect_pattern_pids(spec.extra_proc_patterns):
+            # The user may have started the same tool meanwhile; leave that alone.
+            if not has_env_entry(pid, f"{RUN_MARKER}={os.getpid()}"):
+                continue
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -189,6 +191,11 @@ def main() -> int:
     args = parser.parse_args()
 
     specs = build_specs()
+    for name in args.tools:
+        running = collect_pattern_pids(specs[name].extra_proc_patterns)
+        if running:
+            parser.error(f"{name} is already running (pid {', '.join(map(str, sorted(running)))}); "
+                         "stop it or leave it out of --tools")
     cwd = Path(args.cwd).resolve()
     results = []
     for name in args.tools:

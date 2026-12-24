@@ -110,7 +110,8 @@ async fn test_resume_restores_model_and_tool_history() -> Result<()> {
     Ok(())
 }
 
-/// Test that subscribe selfdev hint marks the session as canary
+/// Test that resuming a session the client already shows returns its stored
+/// messages and keeps the provider session id for the next turn
 #[tokio::test]
 async fn test_resume_session_with_local_history_uses_metadata_only_history() -> Result<()> {
     let _env = setup_test_env()?;

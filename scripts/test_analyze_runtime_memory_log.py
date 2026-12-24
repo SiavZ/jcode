@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -161,6 +162,22 @@ class RuntimeMemoryAnalyzerTests(unittest.TestCase):
 
         self.assertEqual(incident["primary_cause"], "allocator_retention")
         self.assertIn("purge", incident["recommended_actions"][0]["action"].lower())
+
+
+class OddInputTests(unittest.TestCase):
+    def test_log_date_needs_three_parts(self):
+        date = sys.modules["runtime_memory_samples"].extract_log_date
+        self.assertEqual(date(Path("server-runtime-memory-2026-01-02.jsonl")), "2026-01-02")
+        self.assertEqual(date(Path("2026-01-02.jsonl")), "2026-01-02")
+        self.assertIsNone(date(Path("my-log.jsonl")))
+        self.assertIsNone(date(Path("log.jsonl")))
+
+    def test_non_object_lines_are_skipped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "server-runtime-memory-2026-01-02.jsonl"
+            log.write_text('[1]\n3\nnull\n{"timestamp_ms": 5}\n')
+            samples = analyzer.load_samples([log])
+        self.assertEqual([s.timestamp_ms for s in samples], [5])
 
 
 if __name__ == "__main__":

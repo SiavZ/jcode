@@ -22,7 +22,7 @@ def send_cmd_blocking(sock, cmd, session_id=None, timeout=180):
     req = {"type": "debug_command", "id": int(time.time() * 1000000), "command": cmd}
     if session_id:
         req["session_id"] = session_id
-    sock.send((json.dumps(req) + '\n').encode())
+    sock.sendall((json.dumps(req) + '\n').encode())
     sock.settimeout(timeout)
 
     data = b""

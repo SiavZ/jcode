@@ -4,15 +4,21 @@
 # scripts/swarm_test_client.py
 # ├── external: json [test]
 # ├── external: os [test]
-# └── external: socket [test]
+# ├── external: socket [test]
+# └── external: sys [test]
 """Debug socket client for the swarm integration tests."""
 
 import socket
 import json
 import os
+import sys
 
-DEBUG_SOCKET = f"/run/user/{os.getuid()}/jcode-debug.sock"
+_RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or (
+    os.environ.get("TMPDIR", "/tmp") if sys.platform == "darwin" else f"/run/user/{os.getuid()}"
+)
+DEBUG_SOCKET = os.path.join(_RUNTIME_DIR, "jcode-debug.sock")
 TEST_DIR = "/tmp/swarm-test"
+OPEN_SESSIONS = []
 
 
 def send_cmd(cmd: str, session_id: str = None, timeout: float = 30) -> tuple:
@@ -25,7 +31,7 @@ def send_cmd(cmd: str, session_id: str = None, timeout: float = 30) -> tuple:
     if session_id:
         req["session_id"] = session_id
 
-    sock.send((json.dumps(req) + '\n').encode())
+    sock.sendall((json.dumps(req) + '\n').encode())
 
     data = b""
     while True:
@@ -46,12 +52,25 @@ def create_session(working_dir: str = TEST_DIR) -> str:
     ok, output, err = send_cmd(f"create_session:{working_dir}")
     if not ok:
         raise RuntimeError(f"Failed to create session: {err or output}")
-    return json.loads(output)['session_id']
+    session_id = json.loads(output)['session_id']
+    OPEN_SESSIONS.append(session_id)
+    return session_id
 
 
 def destroy_session(session_id: str):
     """Destroy a session."""
     send_cmd(f"destroy_session:{session_id}")
+    OPEN_SESSIONS.remove(session_id)
+
+
+def destroy_leftover_sessions():
+    """Destroy the sessions of a test that stopped early."""
+    while OPEN_SESSIONS:
+        session_id = OPEN_SESSIONS.pop()
+        try:
+            send_cmd(f"destroy_session:{session_id}")
+        except Exception as e:
+            print(f"  Could not destroy {session_id}: {e}")
 
 
 def get_swarm_id(path: str = TEST_DIR) -> str:

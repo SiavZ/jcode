@@ -41,6 +41,8 @@ from swarm_benchmark_workspace import (
     setup_workspace, TAKEHOME_SOURCE,
 )
 
+NO_CYCLES = "the submission tests report no cycle count"
+
 
 # ---------------------------------------------------------------------------
 # Poll loop for async jobs
@@ -80,7 +82,9 @@ def poll_job(
 
         # Check current cycles in workspace
         cycles = get_cycles(workspace)
-        if cycles < best_cycles:
+        if cycles is None:
+            print(f"  [{label}] [{elapsed/60:.1f}m] No cycle count from the submission tests")
+        elif cycles < best_cycles:
             best_cycles = cycles
             speedup = BASELINE / cycles
             print(f"  [{label}] [{elapsed/60:.1f}m] NEW BEST: {cycles} cycles ({speedup:.2f}x speedup)")
@@ -92,7 +96,10 @@ def poll_job(
 
     # Final check
     cycles = get_cycles(workspace)
-    if cycles < best_cycles:
+    if cycles is None:
+        if best_cycles == BASELINE:
+            raise RuntimeError(NO_CYCLES)
+    elif cycles < best_cycles:
         best_cycles = cycles
 
     return best_cycles
@@ -119,6 +126,8 @@ def run_single_agent(timeout_minutes: float, check_interval: float) -> dict:
         print(f"  Session: {name} ({session_id[:12]}...)")
 
         baseline_cycles = get_cycles(workspace)
+        if baseline_cycles is None:
+            raise RuntimeError(NO_CYCLES)
         print(f"  Baseline: {baseline_cycles} cycles")
 
         # Build prompt
@@ -198,6 +207,8 @@ def run_swarm(timeout_minutes: float, check_interval: float) -> dict:
         print(f"  Coordinator: {name} ({session_id[:12]}...)")
 
         baseline_cycles = get_cycles(workspace)
+        if baseline_cycles is None:
+            raise RuntimeError(NO_CYCLES)
         print(f"  Baseline: {baseline_cycles} cycles")
 
         # Build prompt (same optimization goal)
@@ -260,7 +271,9 @@ def run_swarm(timeout_minutes: float, check_interval: float) -> dict:
 
             # Check current cycles
             cycles = get_cycles(workspace)
-            if cycles < best_cycles:
+            if cycles is None:
+                print(f"  [swarm] [{elapsed/60:.1f}m] No cycle count from the submission tests")
+            elif cycles < best_cycles:
                 best_cycles = cycles
                 speedup = BASELINE / cycles
                 print(f"  [swarm] [{elapsed/60:.1f}m] NEW BEST: {cycles} cycles ({speedup:.2f}x speedup)")
@@ -272,7 +285,10 @@ def run_swarm(timeout_minutes: float, check_interval: float) -> dict:
 
         # Final check
         cycles = get_cycles(workspace)
-        if cycles < best_cycles:
+        if cycles is None:
+            if best_cycles == BASELINE:
+                raise RuntimeError(NO_CYCLES)
+        elif cycles < best_cycles:
             best_cycles = cycles
 
         elapsed = time.time() - start_time
@@ -326,10 +342,12 @@ def print_comparison(results: dict):
         status = "ERROR" if "error" in data else "OK"
         print(f"  {name:<15} {cycles:<12} {time_m:<12.1f}m {speedup:<12.2f}x {status}")
 
-    if len(results) > 1:
+    # A failed trial carries the baseline as a placeholder, not as a measurement.
+    measured = {name: data for name, data in results.items() if "error" not in data}
+    if len(measured) > 1:
         print()
-        winner = min(results.items(), key=lambda x: x[1]["cycles"])
-        loser = max(results.items(), key=lambda x: x[1]["cycles"])
+        winner = min(measured.items(), key=lambda x: x[1]["cycles"])
+        loser = max(measured.items(), key=lambda x: x[1]["cycles"])
 
         winner_name, winner_data = winner
         loser_name, loser_data = loser
@@ -360,7 +378,7 @@ def print_comparison(results: dict):
         ("Opus 4.5 improved harness", 1363),
     ]
 
-    for name, data in results.items():
+    for name, data in measured.items():
         cycles = data["cycles"]
         print(f"\n  {name} ({cycles} cycles):")
         for thresh_name, thresh_val in thresholds:

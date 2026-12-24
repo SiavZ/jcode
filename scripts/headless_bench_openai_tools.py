@@ -8,6 +8,7 @@
 # ├── external: os [runtime]
 # ├── external: pathlib [runtime]
 # ├── external: pi [runtime]
+# ├── external: select [runtime]
 # ├── external: shutil [runtime]
 # ├── external: socket [runtime]
 # ├── external: subprocess [runtime]
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
 import socket
 import subprocess
@@ -73,13 +75,14 @@ def provision_openai_homes(root: Path, account: str | None) -> dict[str, dict[st
         path.write_text(json.dumps(obj))
         path.chmod(0o600)
 
+    # Never copy the refresh token: a tool that uses it can end the user's real login.
     write(root / "codex" / "auth.json", {
         "auth_mode": "chatgpt", "OPENAI_API_KEY": None,
         "tokens": {"id_token": acct["id_token"], "access_token": acct["access_token"],
-                   "refresh_token": acct["refresh_token"], "account_id": acct["account_id"]},
+                   "refresh_token": "", "account_id": acct["account_id"]},
         "last_refresh": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     })
-    oauth = {"type": "oauth", "access": acct["access_token"], "refresh": acct["refresh_token"],
+    oauth = {"type": "oauth", "access": acct["access_token"], "refresh": "",
              "expires": acct["expires_at"], "accountId": acct["account_id"]}
     write(root / "opencode" / "opencode" / "auth.json", {"openai": oauth})
     write(root / "pi" / "auth.json", {"openai-codex": oauth})
@@ -101,6 +104,7 @@ class JsonLineProc:
             stderr=subprocess.DEVNULL, preexec_fn=os.setsid, text=True, bufsize=1,
         )
         self.pgid = os.getpgid(self.proc.pid)
+        self.buffer = b""
         self.tool_uses = 0
         self.last_result = ""
 
@@ -110,10 +114,17 @@ class JsonLineProc:
 
     def read_until(self, done, timeout: float = 600) -> str | None:
         deadline = time.time() + timeout
-        while time.time() < deadline:
-            line = self.proc.stdout.readline()
-            if not line:
-                return "process exited"
+        # readline() would block past the deadline on a silent tool.
+        stdout = self.proc.stdout.fileno()
+        while (left := deadline - time.time()) > 0:
+            if b"\n" not in self.buffer:
+                if select.select([stdout], [], [], left)[0]:
+                    chunk = os.read(stdout, 65536)
+                    if not chunk:
+                        return "process exited"
+                    self.buffer += chunk
+                continue
+            line, self.buffer = self.buffer.split(b"\n", 1)
             try:
                 ev = json.loads(line)
             except json.JSONDecodeError:

@@ -89,6 +89,12 @@ def make_handler(sc: Scenario):
             rng = self.headers.get("Range")
             if rng and rng.startswith("bytes="):
                 start = int(rng[6:].split("-")[0] or 0)
+            if start >= sc.size:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{sc.size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             remaining = sc.size - start
             if start:
                 self.send_response(206)

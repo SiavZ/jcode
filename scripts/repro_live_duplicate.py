@@ -53,7 +53,8 @@ Usage
 -----
   python3 scripts/repro_live_duplicate.py [--binary PATH] [--keep] [-v]
 
-Exit code 0 = no duplication detected, 2 = duplication reproduced.
+Exit code 0 = no duplication detected, 2 = duplication reproduced,
+3 = the run proves nothing (failed self-test or a stage without a reading).
 """
 from __future__ import annotations
 
@@ -71,6 +72,7 @@ from live_duplicate_client import dbg_output, launch_client, LiveClient, wait_fo
 from live_duplicate_markers import count_markers_in_text, diff_stage, seed_session, StageResult
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+STAGES = ("fresh-resume", "second-attach", "post-reload", "detach-reattach")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -119,6 +121,11 @@ def run_self_test(debug_sock: Path, session_id: str, verbose: bool) -> bool:
               f"duplicates={r.duplicates}")
     # detector must have caught exactly the injected duplicate
     return r.duplicates.get(marker, 0) == 2
+
+
+def unchecked_stages(results: list[StageResult]) -> list[str]:
+    checked = {r.stage.split("/")[0] for r in results if not r.error}
+    return [stage for stage in STAGES if stage not in checked]
 
 
 def main() -> int:
@@ -282,6 +289,9 @@ def main() -> int:
                 for marker, cnt in sorted(r.duplicates.items()):
                     print(f"        {marker}: rendered x{cnt} (expected x1)")
             return 2
+        elif missing := unchecked_stages(results):
+            print(f"  ⛔ INCOMPLETE: no usable reading for {', '.join(missing)}")
+            return 3
         else:
             print("  🟢 no duplication detected across all stages")
             print(f"     stages checked: {len(results)}")

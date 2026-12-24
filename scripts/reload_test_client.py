@@ -22,22 +22,21 @@ def jcode_debug_socket():
 
 
 def _send_recv(sock_path, request, timeout=TIMEOUT_SECS):
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.connect(sock_path)
-    s.settimeout(timeout)
-    s.sendall((json.dumps(request) + "\n").encode())
     buf = b""
-    while True:
-        try:
-            chunk = s.recv(65536)
-        except socket.timeout:
-            raise TimeoutError(f"No response after {timeout}s from {sock_path}")
-        if not chunk:
-            break
-        buf += chunk
-        if b"\n" in buf:
-            break
-    s.close()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.connect(sock_path)
+        s.settimeout(timeout)
+        s.sendall((json.dumps(request) + "\n").encode())
+        while True:
+            try:
+                chunk = s.recv(65536)
+            except socket.timeout:
+                raise TimeoutError(f"No response after {timeout}s from {sock_path}")
+            if not chunk:
+                break
+            buf += chunk
+            if b"\n" in buf:
+                break
     line = buf.decode().strip().splitlines()[0] if buf else "{}"
     return json.loads(line)
 

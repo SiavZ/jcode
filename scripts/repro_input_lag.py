@@ -78,6 +78,14 @@ BUDGET_P95_MS = 120.0
 BUDGET_IDLE_CHUNKS_PER_S = 8.0
 
 
+def create_session(debug_sock: Path) -> str:
+    session_id = dbg(debug_sock, f"create_session:{REPO_ROOT}").strip()
+    # `create_session` may answer with a JSON blob or a bare id.
+    if session_id.startswith("{"):
+        session_id = json.loads(session_id).get("session_id", "")
+    return session_id.split()[-1] if session_id else ""
+
+
 # ── measurement ─────────────────────────────────────────────────────────────
 @dataclass
 class Scenario:
@@ -313,11 +321,7 @@ def main() -> int:
                 pass
             return 3
         wait_for_socket(debug_sock)
-        session_id = dbg(debug_sock, f"create_session:{REPO_ROOT}").strip()
-        # `create_session` may answer with a JSON blob or a bare id.
-        if session_id.startswith("{"):
-            session_id = json.loads(session_id).get("session_id", "")
-        session_id = session_id.split()[-1] if session_id else ""
+        session_id = create_session(debug_sock)
         if not session_id:
             print("could not create a session")
             return 3
@@ -326,8 +330,7 @@ def main() -> int:
 
         background: list[LiveClient] = []
         for i in range(max(0, args.background_clients)):
-            bg_session = dbg(debug_sock, f"create_session:{REPO_ROOT}").strip()
-            bg_session = bg_session.split()[-1] if bg_session else ""
+            bg_session = create_session(debug_sock)
             if not bg_session:
                 break
             bg_cmd = run / f"bg_cmd_{i}"

@@ -108,6 +108,7 @@ class WorkflowGraphTests(unittest.TestCase):
             case "$*" in
                 *isDraft*) echo true ;;
                 *"--json assets"*) echo "$ATTACHED" ;;
+                *releases/latest*) echo v1.2.2 ;;
                 *--draft=false*) echo published ;;
                 *) exit 2 ;;
             esac
@@ -115,6 +116,7 @@ class WorkflowGraphTests(unittest.TestCase):
         """
         for accepted, attached in itertools.product((True, False), repeat=2):
             env = dict(os.environ, EVENT_NAME="push", RELEASE_TAG="v1.2.3",
+                       GITHUB_REPOSITORY="example/repository",
                        LINUX_AARCH64_AVAILABLE=str(accepted).lower(),
                        ATTACHED="jcode-linux-aarch64.tar.gz" if attached else "jcode-linux-x86_64.tar.gz")
             result = subprocess.run(["bash", "-c", stub + script], env=env, text=True, capture_output=True)

@@ -85,6 +85,13 @@ def collect_pattern_pids(patterns: tuple[str, ...]) -> set[int]:
     return found
 
 
+def has_env_entry(pid: int, entry: str) -> bool:
+    try:
+        return entry.encode() in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+    except OSError:
+        return False
+
+
 def read_rss_mb(pid: int) -> float | None:
     try:
         for line in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines():
