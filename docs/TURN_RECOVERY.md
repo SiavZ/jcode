@@ -14,9 +14,13 @@ Claude Code can start a turn of its own, for example when a background task
 finishes. Jcode calls this a follow-up.
 
 - A follow-up ends when its own turn ends, not when another turn does.
-- If a usage limit cuts a follow-up, Jcode continues it after the limit resets.
-  The reset time is kept when the CLI repeats the limit without a new event.
-  Limits of a subagent or of an unknown window do not end the turn.
+- If a usage limit cuts a follow-up, it goes on at once on another Claude Code
+  account when one has room. It stays on its account while that account's
+  process still runs a background task, and goes on after the limit resets. The
+  reset time is kept when the CLI repeats the limit without a new event. Limits
+  of a subagent or of an unknown window do not end the turn.
+- After a daemon restart, a limited follow-up that ran no tool goes on at the
+  next attach.
 - If the CLI child is replaced while a follow-up is pending, the work continues
   in the resumed Claude session, or in a new session that is given the
   conversation and told what was lost.
@@ -39,12 +43,39 @@ rejection. Code: `crates/jcode-app-core/src/server/background_wake.rs`.
 - A wake that finds a turn running joins that turn, or runs after it.
 - A wake that had to wait looks the same in the chat as one that ran at once.
 - A message from the phone or the relay follows the same rules. If the running
-  turn ends without reading it, it gets a turn of its own. A message an ambient
-  cycle did not read is kept for the next cycle.
+  turn ends without reading it, it gets a turn of its own, also when the client
+  has left and the daemon has unloaded the session in the meantime.
 - Plan updates, approvals, file-change notices and messages sent as an
   interrupt start no turn. The session reads them in its next turn.
 - A short attach does not lock the session. A client that leaves at once does
   not keep the next one out.
+
+## Queued messages
+
+A message the daemon queues for a busy or parked session (a background
+completion, a peer or swarm message, a system note, a phone or relay prompt) is
+first written to `pending-soft-interrupts/<session>.json` and synced to the
+disk. The copy goes away once the saved transcript holds the message. Code:
+`crates/jcode-base/src/soft_interrupt_store.rs`.
+
+- After a daemon stop, a kill or a power loss, the next attach or worker revival
+  queues what the file holds, except messages the transcript already has from
+  after they were queued. So a message runs once. It still waits for a parked
+  turn to end.
+- A phone or relay prompt restored this way gets a turn of its own. No client
+  will send it again.
+- A background task that finishes while the daemon reloads wakes its session
+  once, whether the queue, the reload record or both hold the result, and
+  whichever way the client attaches.
+- A Claude Code wake cannot run after a restart, because the Claude Code process
+  that held its output is gone. The next attached client reads one notice that
+  the result was not read. The entry stays on disk until a client got it.
+- A steer from a client stays with that client, which sends it again. It is
+  written only when the daemon closes the session. File activity notices are
+  hints and are handled the same way.
+- A message sent into a running ambient cycle is kept in the ambient directives
+  until the cycle's transcript holds it. If the cycle ends or is killed first,
+  the next cycle gets it.
 
 ## Parked waits
 
@@ -52,87 +83,48 @@ A turn the server started that hits a usage limit or an overload is parked: the
 daemon waits and sends the request again. Code:
 `crates/jcode-app-core/src/server/usage_limit_resume/`.
 
-- A parked wait survives a daemon restart. On every attach the client either
-  resumes the wait or is told how it ended.
-- A parked turn that the daemon restored is not offered again to a client that
-  attaches later. A turn the daemon refused to restore stays on offer.
+What is parked:
+
 - A turn that already did work (a tool call or visible output) is marked. A
-  marked turn is never sent again; the user sees the error instead.
+  marked turn is never sent again; the user sees the error instead. ChatGPT web
+  sandbox use counts as work. Gemini thoughts and tool search do not.
 - An agent that runs its own tools and does not report them is marked from the
   start, because Jcode cannot see what it did.
-- A hosted gateway turn whose outcome is unknown, or that the gateway says must
-  not be replayed, is never parked. Cost: a harmless gateway worker turn that
-  hits a limit stops instead of waiting, because the two cases look the same.
-- A new prompt, Stop, or the client closing ends the wait.
+- An Antigravity turn whose stream opened is never sent again.
+- A gateway worker turn that was refused before any work is parked like a local
+  one. If anything of it was shown, even only text, if its outcome is unknown,
+  or if the gateway says it must not be replayed, it is never parked.
+- An outcome nobody may resend carries no retry time.
+
+How a wait ends:
+
+- When the last client's connection drops, the wait stays. Nothing runs
+  unattended; the next attach takes the wait up. On every attach the client
+  either resumes the wait or is told how it ended.
+- A parked wait survives a daemon restart. A turn that the daemon restored is
+  not offered again to a client that attaches later. A turn the daemon refused
+  to restore stays on offer.
+- Stop, `/clear`, a new prompt and `session/close` end it. `session/close` does
+  so for a session the ACP bridge has not loaded too.
 
 ## Daemon stop and reload
 
 Code: `crates/jcode-app-core/src/server/reload_*.rs`.
 
 - A turn that a daemon SIGTERM cut can be continued by its client after the
-  restart.
+  restart. The daemon itself continues a headless worker.
 - A prompt the stop cut is never run again by itself, and a prompt or turn that
   did not run is never reported as finished.
 - Once the client sends something else, the stopped turn is retired for good. A
   turn that another message replaced is never continued.
 
-## ACP turn reports and tool approvals
+Each interrupted turn has one continuation
+(`crates/jcode-app-core/src/server/reload_recovery_turns.rs`):
 
-Code: `src/cli/acp/`.
-
-- The daemon reports over ACP when each of its turns runs, waits and ends. The
-  extensions are used only after the client's `initialize` reply lists them.
-- A tool approval waits as long as its turn runs.
-- A tool whose approval was asked and never answered does not run. If the
-  approving client left with an approval open, the session refuses gated calls
-  until a client routes it again or a user sends a prompt. A turn the daemon
-  starts itself (wake, schedule, retry) does not lift the refusal.
-
-## Route, account and model
-
-- An ACP session keeps its assigned account route across wakes, daemon restarts
-  and catalog refreshes. Only a model change the user or client makes drops it;
-  an effort change that switches the model drops it too. Old model reports that
-  arrive after a change are ignored.
-- When a Claude Code account hits its usage limit before the turn used any tool,
-  another account may take the turn, also when the request itself is refused.
-  Once a tool has started, even without a result, the turn stays where it is.
-- The terminal follows the same rule for the turns it runs itself, for every
-  subscription with another account ready. A Claude Code turn moves only to
-  another Claude Code account. It waits for the reset only when no
-  account is ready. It then runs the turn before anything queued behind it, and
-  not at all if another turn has answered in the meantime.
-- A turn that the terminal sent to the daemon and that already showed output
-  goes on from its last saved step after a limit. The prompt is not sent again.
-- A Claude Code subagent with no model named runs on the session's model. A
-  model the Claude Code instance sets for its own subagents still wins.
-- In T3 Code sessions, native Claude Code agents run in the foreground. The
-  switch is not passed on to daemons the session spawns.
-
-## Daemon start and stalled files
-
-- A client does not spawn a second server while the daemon lock is held or
-  while an earlier start is unfinished; it waits for that start. Code:
-  `crates/jcode-app-core/src/server/socket_start.rs`.
-- Session and ambient file reads that stall (for example on a slow disk) run
-  off the daemon's main tasks, so one stalled session does not block the
-  others.
-
-## Known limits
-
-- The final error of a gateway turn that was retried once can still carry a
-  retry time. Nothing uses it.
-- ChatGPT web sandbox tools are not covered by the parked-wait mark.
-
-## One continuation per interrupted turn
-
-Code: `crates/jcode-app-core/src/server/reload_recovery_turns.rs`. A second daemon
-stop no longer loses a headless worker's continuation.
-
-- A continuation stays owed until its reminder is saved, for a headless worker
-  and for an attached client alike. A daemon stop before that offers it again; a
-  stop between the save and the mark can repeat the reminder, but no model was
-  asked yet.
+- It stays owed until its reminder is saved, for a headless worker and for an
+  attached client alike. A daemon stop before that offers it again, also when
+  the turn was a retry after a limit. A stop between the save and the mark can
+  repeat the reminder, but no model was asked yet.
 - Each interrupted turn has its own continuation text, ending in
   `(Interrupted turn <cut>.<stop>)`. `<cut>` stays the same when the continuation
   is itself interrupted. Text for an older cut runs nothing. A turn that was
@@ -150,74 +142,72 @@ stop no longer loses a headless worker's continuation.
 - The terminal's stall watchdog says that it will send the turn again
   (`retry` on `cancel`). Every other stop ends the work.
 
-## Queued messages and tool approvals
+## ACP turn reports and tool approvals
 
-A message the daemon queues for a busy or parked session (a background
-completion, a peer or swarm message, a system note, a phone prompt) is also
-written to `pending-soft-interrupts/<session>.json` before it is queued. The
-copy goes away once the saved transcript holds the message. After a daemon stop,
-a kill included, the next attach or worker revival queues what the file holds,
-except messages the transcript already has from after they were queued. So a
-message runs once. It still waits for a parked turn to end.
+Code: `src/cli/acp/`.
 
-- A Claude Code wake cannot run after a restart, because the Claude Code process
-  that held its output is gone. The next attached client reads one notice that
-  the result was not read. The entry stays on disk until a client got it.
-- A steer from a client stays with that client, which sends it again. It is
-  written only when the daemon closes the session. File activity notices are
-  hints and are handled the same way.
-- The file is not synced to the disk platter: it survives a killed process, not
-  a power loss.
+- The daemon reports over ACP when each of its turns runs, waits and ends. The
+  extensions are used only after the client's `initialize` reply lists them.
+- A tool approval waits as long as its turn runs. Time spent waiting for a
+  person does not count toward a tool's foreground budget.
+- A tool whose approval was asked and never answered does not run.
+- If the approving client left with an approval open, the session refuses gated
+  calls until a client routes approvals again or a person types a prompt. A turn
+  the daemon starts itself (wake, schedule, retry) does not lift the refusal, and
+  neither does a prompt a client sends by itself (loops, pokes, resends), which
+  carries `typed: false`.
+- When several clients are attached and the newest one leaves, the next newest
+  is asked.
 
-A tool approval whose client went away refuses that session's gated calls. Only
-a new approval route or a prompt a person typed lifts the refusal. Prompts a
-client sends by itself (loops, pokes, resends) carry `typed: false` and never
-lift it. When several clients are attached and the newest one leaves, the next
-newest is asked. Time spent waiting for a person does not count toward a tool's
-foreground budget.
+## Route, account and model
 
-## Limits, accounts and clients: later changes
-
-These rules replace what the sections above say about the same cases: the cost
-of a harmless gateway worker turn, a client closing, the retry time of a
-gateway turn, and ChatGPT web sandbox tools.
-
-Turns that stop at a limit or an overload:
-
-- A follow-up of Claude Code that a limit cuts goes on at once on another
-  Claude Code account when one has room. It stays where it is while the spent
-  account's process still runs a background task.
-- After a daemon restart, a limited follow-up that ran no tool goes on at the
-  next attach.
-- An Antigravity turn whose stream opened is never sent again. The user sees
-  the error.
-- A gateway worker turn that was refused before any work is parked like a local
-  one. If anything of the turn was shown, even only text, it is not sent again.
-- An outcome nobody may resend carries no retry time.
-- ChatGPT web sandbox use counts as work. Gemini thoughts and tool search do
-  not.
-- When the last client's connection drops, the parked wait stays. Nothing runs
-  unattended; the next attach takes the wait up. Stop, `/clear`, a new prompt
-  and `session/close` end it. `session/close` does so for a session the ACP
-  bridge has not loaded too.
-
-Accounts and models:
-
-- A usage-limit failover does not change the assigned account. Clients are told
-  the assigned one, and the session goes back to it after its reset once the
-  backup's process holds no background work. A daemon restart forgets which
-  account was spent, so the session can go back early and fail over once more.
+- An ACP session keeps its assigned account route across wakes, daemon restarts
+  and catalog refreshes. Only a model change the user or client makes drops it;
+  an effort change that switches the model drops it too.
 - The ACP bridge applies the daemon's model and effort reports in the order
-  they were sent, also while the client does not read. A late reply to an
-  effort change is applied, and a late refusal takes the effort back.
+  they were sent, also while the client does not read. Old reports that arrive
+  after a change are ignored. A late reply to an effort change is applied, and a
+  late refusal takes the effort back.
 - OpenRouter's report of `vendor/m` keeps the route that pins `vendor/m` to an
   upstream.
-
-Agents and stalled sessions:
-
+- When a Claude Code account hits its usage limit before the turn used any tool,
+  another account may take the turn, also when the request itself is refused.
+  Once a tool has started, even without a result, the turn stays where it is.
+- Such a failover does not change the assigned account. Clients are told the
+  assigned one, and the session goes back to it after its reset once the
+  backup's process holds no background work.
+- The terminal follows the same rule for the turns it runs itself, for every
+  subscription with another account ready. A Claude Code turn moves only to
+  another Claude Code account. It waits for the reset only when no
+  account is ready. It then runs the turn before anything queued behind it, and
+  not at all if another turn has answered in the meantime.
+- A turn that the terminal sent to the daemon and that already showed output
+  goes on from its last saved step after a limit. The prompt is not sent again.
+- A Claude Code subagent with no model named runs on the session's model. A
+  model the Claude Code instance sets for its own subagents still wins.
+- In T3 Code sessions, native Claude Code agents run in the foreground. The
+  switch is not passed on to daemons the session spawns.
 - Claude Code is refused when it sends a message to its own finished agent,
   because that resumes the agent in the background. It starts a new agent
-  instead, which does not have the old one's context. Messages to running
-  agents and to peers are allowed.
+  instead. Messages to running agents and to peers are allowed.
+
+## Daemon start and stalled sessions
+
+- A client does not spawn a second server while the daemon lock is held or
+  while an earlier start is unfinished; it waits for that start. Code:
+  `crates/jcode-app-core/src/server/socket_start.rs`.
+- Session and ambient file reads that stall (for example on a slow disk) run
+  off the daemon's main tasks, so one stalled session does not block the
+  others.
 - Each session has its own file history lock. A session whose agent is stuck
   when its client leaves is finished without the server-wide connections lock.
+
+## Known limits
+
+- A daemon restart forgets which account was spent. The session can go back to
+  its assigned account before the reset, and then fails over once more.
+- A new Claude Code agent started in place of a finished one does not have the
+  old one's context.
+- A turn whose outcome Jcode cannot see (unreported tools, an unknown gateway
+  outcome) stops at a limit even if it did nothing. Sending it again could run
+  a tool twice.
