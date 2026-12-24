@@ -91,6 +91,62 @@ async fn message_queued_behind_a_settings_lock_is_delivered() {
     .expect("the queued message must be delivered");
 }
 
+fn finished_task(session_id: &str, task_id: &str) -> crate::bus::BackgroundTaskCompleted {
+    crate::bus::BackgroundTaskCompleted {
+        task_id: task_id.into(),
+        tool_name: "bash".into(),
+        display_name: None,
+        session_id: session_id.into(),
+        status: crate::bus::BackgroundTaskStatus::Completed,
+        exit_code: Some(0),
+        output_preview: "done\n".into(),
+        output_file: std::env::temp_dir().join(format!("{task_id}.output")),
+        duration_secs: 1.0,
+        notify: true,
+        wake: true,
+    }
+}
+
+/// What wakes a session.
+enum Wake {
+    FinishedTask,
+}
+
+/// `wake` arrives while something that runs no turn, such as an attach, holds
+/// the agent, and must start a turn once that lets go.
+async fn runs_once_the_holder_lets_go(wake: Wake) {
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    let queues = Arc::new(RwLock::new(HashMap::from([(id.clone(), queue.clone())])));
+    let (swarms, history, counter) = (Arc::default(), Arc::default(), Arc::default());
+    let (swarm_tx, _) = broadcast::channel(16);
+    let holder = agent.lock().await;
+    match wake {
+        Wake::FinishedTask => {
+            let task = finished_task(&id, "bg-held");
+            crate::server::background_tasks::dispatch_background_task_completion(
+                &task, &sessions, &queues, &members, &swarms, &history, &counter, &swarm_tx,
+            )
+            .await;
+        }
+    }
+    assert_eq!(queue.lock().unwrap().len(), 1);
+    drop(holder);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !queue.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the wake sits in the queue of an idle session");
+}
+
+#[tokio::test]
+async fn finished_task_runs_once_a_brief_holder_lets_go() {
+    runs_once_the_holder_lets_go(Wake::FinishedTask).await;
+}
+
 /// A runner that finds a finishing turn still holding its lease keeps the
 /// message and looks again once the lease is released.
 #[tokio::test]
@@ -275,19 +331,7 @@ async fn completion_retry_leaves_the_active_turn_its_terminal_event() {
     let queue = agent.lock().await.soft_interrupt_queue();
     let lease = agent.lock().await.claim_server_turn().unwrap();
     let publication = crate::server::swarm::begin_turn_publication(&id).await;
-    let task = crate::bus::BackgroundTaskCompleted {
-        task_id: "bg-mid-turn".into(),
-        tool_name: "bash".into(),
-        display_name: None,
-        session_id: id.clone(),
-        status: crate::bus::BackgroundTaskStatus::Completed,
-        exit_code: Some(0),
-        output_preview: "done\n".into(),
-        output_file: std::env::temp_dir().join("bg-mid-turn.output"),
-        duration_secs: 1.0,
-        notify: true,
-        wake: true,
-    };
+    let task = finished_task(&id, "bg-mid-turn");
     let (swarm_tx, _) = broadcast::channel(16);
 
     crate::server::background_tasks::dispatch_background_task_completion(

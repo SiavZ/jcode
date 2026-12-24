@@ -262,6 +262,33 @@ async fn deliver_wake_message(
     {
         return;
     }
+    if !queue_wake(
+        session_id,
+        message,
+        source,
+        sessions,
+        soft_interrupt_queues,
+        swarm,
+    )
+    .await
+    {
+        crate::logging::warn(&format!(
+            "Failed to deliver {reason} to session {session_id}"
+        ));
+    }
+}
+
+/// Queue `message` for a session that could not take a turn now, and run it
+/// once whatever holds the agent lets go. False when it could not be queued.
+/// Only `BackgroundTask` and `PeerMessage` sources start a turn.
+pub(in crate::server) async fn queue_wake(
+    session_id: &str,
+    message: String,
+    source: SoftInterruptSource,
+    sessions: &SessionAgents,
+    soft_interrupt_queues: &SessionInterruptQueues,
+    swarm: LiveTurnSwarmContext,
+) -> bool {
     if !queue_soft_interrupt_for_session(
         session_id,
         message,
@@ -272,15 +299,12 @@ async fn deliver_wake_message(
     )
     .await
     {
-        crate::logging::warn(&format!(
-            "Failed to deliver {reason} to session {session_id}"
-        ));
-        return;
+        return false;
     }
     let agent = sessions.read().await.get(session_id).cloned();
     if let Some(agent) = agent {
-        // Waits for the mutex in its own task: a brief holder, such as a
-        // settings request, runs no turn that would drain the queue.
+        // Waits for the mutex in its own task: a brief holder, such as an
+        // attach or a settings request, runs no turn that would drain the queue.
         crate::server::live_turn::spawn_stranded_background_completions_after_release(
             std::future::ready(()),
             session_id.to_string(),
@@ -288,6 +312,7 @@ async fn deliver_wake_message(
             swarm,
         );
     }
+    true
 }
 
 pub(super) async fn emit_external_wake(

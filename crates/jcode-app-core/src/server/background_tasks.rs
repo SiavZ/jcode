@@ -36,10 +36,7 @@
 // ├── crates/jcode-app-core/src/server/t3_delivery_tests.rs
 // ├── crates/jcode-app-core/src/server/tests.rs
 // └── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
-use super::live_turn::{
-    LiveTurnSwarmContext, run_live_turn_if_idle, run_live_turn_if_idle_and,
-    run_stranded_background_completions,
-};
+use super::live_turn::{LiveTurnSwarmContext, run_live_turn_if_idle, run_live_turn_if_idle_and};
 use super::state::SwarmEvent;
 use super::{
     SessionAgents, SessionInterruptQueues, SwarmMember, fanout_session_event,
@@ -217,27 +214,21 @@ async fn wake_for_background_completion(
     {
         return;
     }
-    if !queue_soft_interrupt_for_session(
+    // Also covers a turn that let go, and found nothing stranded, before this
+    // queued: the queue is taken atomically, so it is delivered once.
+    if !queue_wake(
         session_id,
         notification,
-        false,
         SoftInterruptSource::BackgroundTask,
-        soft_interrupt_queues,
         sessions,
+        soft_interrupt_queues,
+        swarm,
     )
     .await
     {
         crate::logging::warn(&format!(
             "Failed to deliver background task completion to session {session_id}"
         ));
-        return;
-    }
-    // The busy turn may have released, and found nothing stranded, before
-    // this queued. Drain it now if so; the drain takes the queue atomically,
-    // so it and the turn's own drain deliver it once.
-    let agent = sessions.read().await.get(session_id).cloned();
-    if let Some(agent) = agent {
-        run_stranded_background_completions(session_id.to_string(), agent, swarm).await;
     }
 }
 
@@ -334,7 +325,7 @@ pub(super) async fn dispatch_background_task_stalled(
 mod wake;
 pub(super) use wake::{
     dispatch_peer_message, dispatch_provider_turn_started, dispatch_swarm_await_completion,
-    dispatch_swarm_worker_report, on_claude_code,
+    dispatch_swarm_worker_report, on_claude_code, queue_wake,
 };
 
 #[path = "background_progress.rs"]
