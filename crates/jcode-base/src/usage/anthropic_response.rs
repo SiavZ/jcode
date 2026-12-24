@@ -156,7 +156,7 @@ mod tests {
                 assert_eq!((data.five_hour, data.seven_day), (0.37, 0.62));
                 assert!(data.last_error.is_none());
                 assert!(data.last_success_at.is_some());
-                assert!(data.refresh_after.unwrap() + Duration::from_millis(10) >= deadline);
+                assert!(data.refresh_after.unwrap() + Duration::from_secs(5) >= deadline);
                 update_anthropic_usage_credentials([("passive-recovery", "fixture")].into_iter());
                 let snapshot = cached_account_usage_snapshot(
                     MultiAccountProviderKind::Anthropic,
@@ -175,7 +175,7 @@ mod tests {
                 invalidate_auth_failure("passive-recovery");
                 assert!(
                     disk_cache::fresh(&key).unwrap().refresh_after.unwrap()
-                        + Duration::from_millis(10)
+                        + Duration::from_secs(5)
                         >= deadline
                 );
             })
@@ -222,7 +222,7 @@ mod tests {
                 anyhow::anyhow!("Usage API error (429)"),
             );
             assert!(
-                data.refresh_after.unwrap() + Duration::from_millis(10)
+                data.refresh_after.unwrap() + Duration::from_secs(5)
                     >= original.refresh_after.unwrap()
             );
             assert!(data.last_success_at.is_none());

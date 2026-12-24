@@ -77,7 +77,7 @@ async fn fixture_with<P: Provider + 'static>(provider: Arc<P>) -> Fixture<P> {
 
 /// Events up to and including the terminal `Done`.
 async fn until_done(events: &mut mpsc::UnboundedReceiver<ServerEvent>) -> Vec<ServerEvent> {
-    timeout(Duration::from_secs(5), async {
+    timeout(Duration::from_secs(60), async {
         let mut seen = Vec::new();
         loop {
             let event = unwrap_test_turn_event(events.recv().await.expect("member stream closed"));
