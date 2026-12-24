@@ -158,10 +158,16 @@ impl Connection<'_> {
                 full_access,
                 checks_access,
             } => {
-                if let Some(session) = self.tool_approval_session.take() {
+                // Routing the same session again keeps its open approvals.
+                if let Some(session) = self
+                    .tool_approval_session
+                    .take_if(|routed| !enabled || *routed != self.client_session_id)
+                {
                     tool::client_approval::unroute(&session, &self.stdin_req_tx);
                     self.tool_approvals.lock().await.clear();
                 }
+                let mut approvals = self.tool_approvals.lock().await;
+                approvals.retain(|id, _| !id.starts_with("full-access-"));
                 if enabled {
                     tool::client_approval::route(
                         &self.client_session_id,

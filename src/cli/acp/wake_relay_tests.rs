@@ -8,6 +8,7 @@
 //! ├── external: serde_json [test]
 //! ├── external: tokio [test]
 //! ├── src/cli/acp/mode_permission_tests.rs
+//! ├── src/cli/acp/turn_signal_tests.rs
 //! ├── src/cli/acp/wake_relay_tests/held_approvals.rs
 //! └── src/cli/acp/wake_relay_tests/peer_turns.rs
 use super::*;
@@ -399,3 +400,6 @@ async fn a_held_turn_still_gets_its_full_access_check_answered() {
     ));
     assert!(session.wake.lock().unwrap().is_some());
 }
+
+#[path = "turn_signal_tests.rs"]
+mod turn_signal_tests;

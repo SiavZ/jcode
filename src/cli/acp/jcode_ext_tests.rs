@@ -181,6 +181,7 @@ fn announcement_and_opt_in_list_known_extensions_only() {
             "subagents",
             "background_tasks",
             "usage",
+            "turns",
             "uncached_prompt_usage"
         ])
     );
@@ -197,15 +198,21 @@ async fn initialize_records_the_client_opt_in() {
     let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
     let (output, _capture) = tokio::io::duplex(1 << 16);
     runtime.stdout = Arc::new(Mutex::new(Box::new(output)));
-    runtime
-        .handle_message(
-            JsonRpcMessage::parse(&json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{
-                "protocolVersion":1,"clientCapabilities":{"_meta":{"jcode":{"extensions":["subagents"]}}}}})
-            .to_string())
-            .unwrap(),
-        )
-        .await
-        .unwrap();
+    let message = JsonRpcMessage::parse(
+        &json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{
+            "protocolVersion":1,"clientCapabilities":{"_meta":{"jcode":{"extensions":["subagents"]}}}}})
+        .to_string(),
+    )
+    .unwrap();
+    // No extension is on, so nothing of it is written, until the reply that lists it is.
+    let stdout = Arc::clone(&runtime.stdout);
+    let blocked = stdout.lock().await;
+    let mut initialize = Box::pin(runtime.handle_message(message));
+    let wait = std::time::Duration::from_millis(50);
+    assert!(tokio::time::timeout(wait, &mut initialize).await.is_err());
+    assert!(!runtime.ext_enabled("subagents"), "on before its reply");
+    drop(blocked);
+    initialize.await.unwrap();
     assert!(runtime.ext_enabled("subagents"));
     assert!(!runtime.ext_enabled("steer"));
     // Without opt-in nothing is written.

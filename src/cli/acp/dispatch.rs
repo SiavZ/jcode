@@ -25,6 +25,11 @@ impl AcpRuntime {
         match method {
             "initialize" => {
                 self.client.observe_initialize(&message.params);
+                if let Some(id) = message.id {
+                    self.write_result(id, initialize_result(&message.params, self.profile))
+                        .await?;
+                }
+                // After the reply: the client trusts an extension only once it is listed.
                 if self
                     .jcode_ext
                     .set(jcode_ext::opted_in(&message.params))
@@ -33,10 +38,6 @@ impl AcpRuntime {
                     crate::logging::debug(
                         "ACP ignored repeated extension capability initialization",
                     );
-                }
-                if let Some(id) = message.id {
-                    self.write_result(id, initialize_result(&message.params, self.profile))
-                        .await?;
                 }
             }
             "session/new" => self.handle_session_new(message).await?,

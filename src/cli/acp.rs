@@ -35,6 +35,7 @@ mod wake_relay;
 use builtins::*;
 mod model_state;
 use model_state::apply_model_catalog;
+mod turn_signal;
 mod turn_state;
 use turn_state::*;
 mod usage;
@@ -198,14 +199,15 @@ struct DaemonSession {
     /// Which daemon turn is running, and which one another attached client
     /// (a TUI) started; see `DaemonSession::in_peer_turn`.
     turns: std::sync::Mutex<WireTurns>,
+    /// The turn state last written as `_jcode/turn`; a reattached session shares it.
+    reported_turn: Arc<std::sync::Mutex<turn_signal::TurnTracker>>,
     /// The `configOptions` the client last received, so an unchanged catalog is not resent.
     sent_config_options: std::sync::Mutex<Option<Vec<Value>>>,
 }
 /// Turn identities seen on the daemon wire.
 #[derive(Default)]
 struct WireTurns {
-    /// From `TurnStarted` and each wrapped turn event.
-    current: Option<crate::protocol::TurnIdentity>,
+    tracker: turn_signal::TurnTracker,
     /// From the last tagged `PeerUserMessage`.
     peer: Option<crate::protocol::TurnIdentity>,
 }

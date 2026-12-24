@@ -24,6 +24,7 @@ impl AcpRuntime {
         let response = self
             .run_prompt_inner(rpc_id, session, text, images, explicit_skill, &mut guard)
             .await;
+        self.flush_turn_signals(&guard.0).await;
         drop(guard);
         self.write_value(response?).await
     }
@@ -287,6 +288,10 @@ impl AcpRuntime {
                 }
                 Err(error) => return Err(error),
             };
+            if turn_signal::is_signal(&event) {
+                self.write_turn_signal(&session, &event).await?;
+                continue;
+            }
             match &event {
                 ServerEvent::Reloading { .. } => {
                     reloading = true;

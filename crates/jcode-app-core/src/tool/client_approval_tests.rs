@@ -95,10 +95,81 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
     };
     request.response_tx.send(None).unwrap();
     gate.await.unwrap().unwrap();
-    // So does a routed client that is gone.
+    // One that was asked and then went away without an answer refuses it.
+    let gate = tokio::spawn(call(ctx.clone()));
+    let approver = binding(session, false, true).await.approver.unwrap();
+    let native = tokio::spawn(approver("call-2".into(), "Bash".into(), json!({})));
+    for _ in 0..2 {
+        drop(requests.recv().await.expect("two approval requests"));
+    }
+    gate.await.unwrap().unwrap_err();
+    assert_eq!(native.await.unwrap(), Some(false));
+    // Its channel closes only on a question it could not get, before its route
+    // goes. Neither step lets a call of that turn run unasked.
     drop(requests);
+    call(ctx.clone()).await.unwrap_err();
+    unroute(session, &client);
+    call(ctx.clone()).await.unwrap_err();
+    turn_starts(session);
     call(ctx).await.unwrap();
-    ROUTES.write().unwrap().remove(session);
+}
+
+/// The refusal is for a client that left with an approval open, and for no other.
+#[tokio::test]
+async fn a_client_lost_with_an_approval_open_refuses_until_a_route_or_a_turn() {
+    let session = "client-approval-lost";
+    let (client, mut requests) = unbounded_channel();
+    let ctx = ctx(session);
+    let call = |ctx: ToolContext| async move { admit("bash", &json!({}), &ctx, false).await };
+    let mut open = async |answer: Option<Option<bool>>| {
+        let gate = tokio::spawn(call(ctx.clone()));
+        let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
+            panic!("expected a tool approval request");
+        };
+        if let Some(answer) = answer {
+            request.response_tx.send(answer).unwrap();
+            gate.await.unwrap().unwrap();
+            return None;
+        }
+        Some((gate, request))
+    };
+
+    // Nothing is open once the call was allowed or deferred.
+    for answer in [Some(true), None] {
+        route(session, client.clone(), Some(false));
+        open(Some(answer)).await;
+        unroute(session, &client);
+        call(ctx.clone()).await.unwrap();
+        assert!(binding(session, false, true).await.approver.is_none());
+    }
+
+    for new_turn in [false, true] {
+        route(session, client.clone(), Some(true));
+        let approver = binding(session, false, true).await.approver.unwrap();
+        let (gate, request) = open(None).await.unwrap();
+        // A repeated route does not forget the open approval.
+        route(session, client.clone(), Some(true));
+        unroute(session, &client);
+        drop(request);
+        gate.await.unwrap().unwrap_err();
+        call(ctx.clone()).await.unwrap_err();
+        let native = approver("call-2".into(), "Bash".into(), json!({}));
+        assert_eq!(native.await, Some(false));
+        // The next model round of the same turn is bound afresh.
+        let bound = binding(session, false, true).await;
+        assert!(!bound.full_access);
+        let native = bound.approver.unwrap()("call-3".into(), "Bash".into(), json!({}));
+        assert_eq!(native.await, Some(false));
+        if new_turn {
+            turn_starts(session);
+            call(ctx.clone()).await.unwrap();
+        } else {
+            route(session, client.clone(), Some(false));
+            // A turn start leaves a live route alone.
+            turn_starts(session);
+            open(Some(Some(true))).await;
+        }
+    }
 }
 
 #[tokio::test]

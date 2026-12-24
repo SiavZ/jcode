@@ -7,7 +7,7 @@ background tasks or report account usage. `jcode acp` adds these as vendor
 extensions, the same way Grok uses `_x.ai/*` and Kiro uses `_kiro/*`. Clients
 that do not opt in see nothing new.
 
-The extension has four parts, plus one marker:
+The extension has five parts, plus one marker:
 
 | Extension          | Client → agent request | Agent → client notification |
 |--------------------|------------------------|-----------------------------|
@@ -15,6 +15,7 @@ The extension has four parts, plus one marker:
 | `subagents`        | none                   | `_jcode/subagent`           |
 | `background_tasks` | none                   | `_jcode/background_task`    |
 | `usage`            | `_jcode/account_usage` | `_jcode/account_usage`      |
+| `turns`            | none                   | `_jcode/turn`               |
 
 `uncached_prompt_usage` is a marker with no messages: when listed,
 `PromptResponse.usage.inputTokens` leaves out cached tokens on every provider,
@@ -41,7 +42,7 @@ JSON-RPC error (see "Rate-limit errors"). That needs no opt-in.
       "jcode": {
         "profile": "standard",
         "extensionVersion": 1,
-        "extensions": ["steer", "subagents", "background_tasks", "usage", "uncached_prompt_usage"]
+        "extensions": ["steer", "subagents", "background_tasks", "usage", "turns", "uncached_prompt_usage"]
       }
     }
   }
@@ -61,7 +62,7 @@ The client lists the extensions it handles in `initialize`:
   "params": {
     "protocolVersion": 1,
     "clientCapabilities": {
-      "_meta": { "jcode": { "extensions": ["steer", "subagents", "background_tasks", "usage"] } }
+      "_meta": { "jcode": { "extensions": ["steer", "subagents", "background_tasks", "usage", "turns"] } }
     }
   }
 }
@@ -537,6 +538,55 @@ In T3, implement the flavor's `promptFailure`. When
 `error.data.jcode.kind === "usage_limit"`, return
 `{class: "usage_limit", message, code: "usage_limit", retryable: true, resetAt: resetsAt}`.
 Then refresh the panel with `_jcode/account_usage`.
+
+## 6. Turn state (`turns`)
+
+### `_jcode/turn` (notification, agent → client)
+
+Says when each daemon turn runs and when it is really over, for turns inside a
+prompt and turns the daemon starts itself. Silence never means an end: a turn
+can wait for minutes on one tool or model call.
+
+```json
+{ "sessionId": "s", "turn": { "generation": "g", "id": "7" }, "state": "running" }
+{ "sessionId": "s", "turn": { "generation": "g", "id": "7" }, "state": "waiting", "retryAfterSecs": 18000 }
+{ "sessionId": "s", "turn": { "generation": "g", "id": "7" }, "state": "ended" }
+```
+
+- `turn` names one turn. `generation` changes when the session gets a new
+  runtime (a daemon restart). `id` is a decimal string that grows within one
+  generation. A session has one current turn. Before a different turn is
+  reported, the open one is reported `ended`.
+- `running` comes before the turn's first output, and again when a waiting turn
+  resumes.
+- `waiting`: the turn hit a provider limit and jcode resumes it by itself. Keep
+  the session attached and do not send the prompt again. `retryAfterSecs` is
+  optional.
+- `ended` comes after the turn's last output, and before the response of a
+  prompt that ran it. A cancelled or replaced turn also ends.
+- An unchanged state is not sent again, except that `session/load` or
+  `session/resume` of a session that is already open repeats its open turn,
+  after the response. An idle session sends nothing. Ignore a state for any turn other
+  than the current one unless it is `running` or `waiting` for a new turn.
+- After a daemon restart jcode reattaches and sends what changed. If it cannot
+  reattach, it reports the open turn `ended`.
+- A turn reported `running` or `waiting` streams. A turn held for a wake prompt
+  is not reported until a prompt claims it: its states then come with the
+  replayed output. If no prompt claims it, it is never reported.
+- A turn that streamed before it waited streams again when it resumes, with no
+  wake, also while a background task runs.
+- A turn reported open is never held for a wake. Its tool approval waits for the
+  client's answer with no time limit, until the turn ends. A client that cannot
+  show the request must answer `cancelled` or an error: the call is then refused
+  and the turn streams on.
+- With this extension, `session/cancel` with no prompt open cancels the turn
+  last reported open, and leaves a newer turn alone.
+
+Limits: a client that first attaches to a waiting turn sees `running`, because
+the daemon does not say on attach that a turn waits. After a stop, `ended` can
+come just before the last output. With a daemon older than this extension, a
+turn that another client cancelled ends only at the next turn, a stop or a
+disconnect, and a stop cancels whatever turn runs.
 
 ## T3 fork ≥ 0.1.12-fork.20261210: all four extensions in use
 

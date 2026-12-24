@@ -27,7 +27,8 @@ impl AcpRuntime {
     /// `wakeOnDetachedRequest` for jcode opens a run for the request and asks.
     /// An older T3 fails it, whatever its mode, unless a run is open, so the
     /// approval is held with a wake and asked in the wake prompt, or rejected
-    /// when no wake can carry it.
+    /// when no wake can carry it. A turn reported open (`turn_signal`) is never
+    /// held: T3 answers its request or fails it, and a failure rejects.
     pub(super) fn answer_tool_approval(
         &self,
         session: Arc<DaemonSession>,
@@ -37,6 +38,8 @@ impl AcpRuntime {
         input: Value,
     ) {
         let runtime = self.clone();
+        // Read before the task runs: the turn may end first.
+        let reported = session.open_turn();
         tokio::spawn(async move {
             let always = session
                 .always_allowed
@@ -73,7 +76,7 @@ impl AcpRuntime {
             } else if runtime.routes_idle_approvals() {
                 // A daemon-started turn in a T3 thread, between prompts or with
                 // a prompt queued behind it: asked, never run unasked.
-                match ask_shown(&session, ask()).await {
+                match ask_shown(&runtime, &session, &reported, ask()).await {
                     Ok(allow) => Some(allow),
                     Err(error) => {
                         crate::logging::info(&format!(
@@ -85,7 +88,8 @@ impl AcpRuntime {
                             tool_name: tool_name.clone(),
                             input: input.clone(),
                         };
-                        if !session.prompt_running.load(Ordering::SeqCst)
+                        if reported.is_none()
+                            && !session.prompt_running.load(Ordering::SeqCst)
                             && runtime.hold_approval_for_wake(&session, held).await
                         {
                             return;
@@ -164,15 +168,22 @@ impl AcpRuntime {
 /// `ask` for a turn no prompt drives. T3 (`wakeOnDetachedRequest`) holds such
 /// a request until a run it opens shows it, and never answers it when that run
 /// fails to start. So while no prompt of ours is open, the request fails after
-/// `ADOPT_WAIT` and is held for a wake or rejected.
+/// `ADOPT_WAIT` and is held for a wake or rejected. In a `reported` turn it
+/// waits as in a prompt; each `ADOPT_WAIT` it checks that the turn is still open.
 async fn ask_shown(
-    session: &DaemonSession,
+    runtime: &AcpRuntime,
+    session: &Arc<DaemonSession>,
+    reported: &Option<crate::protocol::TurnIdentity>,
     ask: impl std::future::Future<Output = Result<bool>>,
 ) -> Result<bool> {
     tokio::pin!(ask);
     loop {
         match tokio::time::timeout(ADOPT_WAIT, &mut ask).await {
             Ok(answer) => return answer,
+            Err(_) if reported.is_some() => anyhow::ensure!(
+                session.open_turn() == *reported && runtime.is_attached(session).await,
+                "its turn ended or its session was replaced"
+            ),
             Err(_)
                 if session
                     .active_prompt_id

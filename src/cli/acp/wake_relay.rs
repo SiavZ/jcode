@@ -25,7 +25,8 @@
 //! rejected: a T3 thread wants its gated calls asked, never run unasked.
 //!
 //! An opted-in client's approval that T3 cannot show (an older T3 without
-//! `wakeOnDetachedRequest` for jcode, no run open) starts the same hold mid-turn.
+//! `wakeOnDetachedRequest` for jcode, no run open) starts the same hold mid-turn,
+//! unless that turn was reported open (`turn_signal`): it is then rejected.
 use super::*;
 use std::process::Stdio;
 use tokio::process::Command;
@@ -84,11 +85,15 @@ impl AcpRuntime {
             wake.events.push(event);
             return None;
         }
-        let (ServerEvent::TurnStarted { .. }, Some(post)) = (&event, &self.wake_poster) else {
+        let (ServerEvent::TurnStarted { identity }, Some(post)) = (&event, &self.wake_poster)
+        else {
             return Some(event);
         };
-        if self.ext_enabled(jcode_ext::BACKGROUND_TASKS) && !session.ext.reports_running_task() {
-            // T3's post-settle continuation shows it; see the module docs.
+        if session.open_turn().as_ref() == Some(identity)
+            || self.ext_enabled(jcode_ext::BACKGROUND_TASKS) && !session.ext.reports_running_task()
+        {
+            // T3 already shows this turn (it resumed), or its post-settle
+            // continuation will; see the module docs.
             return Some(event);
         }
         let Some(marker) = post_wake(post).await else {
@@ -182,6 +187,25 @@ impl AcpRuntime {
             };
             runtime.answer_daemon(&session, answer).await;
         });
+    }
+
+    /// Reports of a turn held for a wake prompt wait with its output: T3 starts
+    /// no queued prompt while a reported turn holds a run open.
+    pub(super) fn hold_turn_signal(
+        &self,
+        session: &Arc<DaemonSession>,
+        signal: &ServerEvent,
+    ) -> bool {
+        match session
+            .wake
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            Some(wake) => wake.events.push(signal.clone()),
+            None => return false,
+        }
+        true
     }
 
     /// A prompt starts: queue the held turn ahead of the wire. Returns the turn

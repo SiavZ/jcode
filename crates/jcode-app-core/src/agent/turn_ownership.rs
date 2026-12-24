@@ -96,6 +96,11 @@ impl TurnObserver {
         (state.latest, state.active.clone())
     }
 
+    /// False once a newer turn, or a new runtime, replaced `turn`.
+    pub(crate) fn is_latest(&self, turn: &TurnIdentity) -> bool {
+        *self.generation == *turn.runtime_generation && self.snapshot().0 == turn.turn_id
+    }
+
     #[cfg(test)]
     pub(crate) fn active(&self) -> Option<TurnIdentity> {
         self.state

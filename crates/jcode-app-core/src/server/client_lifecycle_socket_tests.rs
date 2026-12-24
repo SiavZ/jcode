@@ -10,6 +10,7 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/sdk_callbacks.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/socket_turns.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/tool_approvals.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_wake_tests.rs
 // ├── crates/jcode-app-core/src/server/debug/clients.rs
 // ├── crates/jcode-app-core/src/server/file_touch_service.rs
@@ -43,6 +44,8 @@ use serde_json::json;
 mod sdk_callbacks;
 #[path = "client_lifecycle_tests/socket_turns.rs"]
 mod socket_turns;
+#[path = "client_lifecycle_tests/tool_approvals.rs"]
+mod tool_approvals;
 
 async fn send(writer: &mut crate::transport::WriteHalf, value: serde_json::Value) {
     writer

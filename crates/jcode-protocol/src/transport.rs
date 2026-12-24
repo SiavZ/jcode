@@ -34,7 +34,7 @@ impl Request {
             | Request::ListTools { id }
             | Request::ToolResult { id, .. }
             | Request::Message { id, .. }
-            | Request::Cancel { id }
+            | Request::Cancel { id, .. }
             | Request::BackgroundTool { id }
             | Request::SoftInterrupt { id, .. }
             | Request::CancelSoftInterrupts { id, .. }

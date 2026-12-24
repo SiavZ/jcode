@@ -58,7 +58,13 @@ macro_rules! session_requests {
 
             /// Cancel current generation
             #[serde(rename = "cancel")]
-            Cancel { id: u64 },
+            Cancel {
+                id: u64,
+                /// Cancel only while this is the session's latest turn. Older
+                /// daemons ignore it and cancel whatever runs.
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                turn: Option<TurnIdentity>,
+            },
 
             /// Move the currently executing tool to background
             #[serde(rename = "background_tool")]

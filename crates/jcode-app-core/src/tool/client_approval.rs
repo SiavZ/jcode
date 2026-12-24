@@ -18,8 +18,8 @@
 // ├── crates/jcode-app-core/src/tool/mod.rs
 // └── crates/jcode-app-core/src/tool/registry_dispatch.rs
 //! Ask the attached client (an ACP host) to approve gated tool calls before they run.
-//! Off unless a connection routed the session's approvals to itself; an
-//! unanswerable request falls back to the session's own policy, never to a reject.
+//! Off unless a connection routed the session's approvals to itself. A client that
+//! defers leaves the call to the session's own policy; one lost once asked rejects it.
 use super::{ClientInputRequest, ToolApprovalInputRequest, ToolContext, ToolExecutionMode};
 use anyhow::Result;
 use serde_json::Value;
@@ -32,7 +32,7 @@ type Client = UnboundedSender<ClientInputRequest>;
 
 /// The answering connection, and whether its host grants full access; `None`
 /// asks it at each turn start.
-type Route = (Client, Option<bool>);
+type Route = (Client, Option<bool>, Arc<()>); // one more clone per open approval
 
 /// How long a turn waits for that answer. The ACP client may first spend 15 s
 /// posting the turn's wake to T3, then 3 s on each of two lookups.
@@ -45,21 +45,28 @@ static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
 /// Route this session's approvals to `client` (`set_tool_approval`).
 pub fn route(session_id: &str, client: Client, full_access: Option<bool>) {
-    ROUTES
-        .write()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(session_id.to_string(), (client, full_access));
+    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
+    let open = routes.remove(session_id).map_or_else(Arc::default, |r| r.2);
+    routes.insert(session_id.to_string(), (client, full_access, open));
 }
 
 /// Stop routing to `client`; a newer connection's route stays.
 pub fn unroute(session_id: &str, client: &Client) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    if routes
-        .get(session_id)
-        .is_some_and(|(current, _)| current.same_channel(client))
+    if let Some(route) = routes.get_mut(session_id)
+        && route.0.same_channel(client)
     {
-        routes.remove(session_id);
+        if client.is_closed() || Arc::strong_count(&route.2) > 1 {
+            (route.0, route.1) = (tokio::sync::mpsc::unbounded_channel().0, None); // refuses
+        } else {
+            routes.remove(session_id);
+        }
     }
+}
+
+pub(crate) fn turn_starts(session_id: &str) {
+    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
+    routes.retain(|id, route| id != session_id || !route.0.is_closed());
 }
 
 fn client(session_id: &str) -> Option<Route> {
@@ -70,7 +77,6 @@ fn client(session_id: &str) -> Option<Route> {
         .cloned()
 }
 
-/// Ask `client`. `None` when nobody answers.
 async fn ask(
     client: &Client,
     tool_call_id: String,
@@ -93,13 +99,13 @@ async fn ask(
         .is_err()
     {
         crate::logging::debug("Tool approval client disconnected before receiving the request");
-        return None;
+        return Some(false);
     }
     match response.await {
         Ok(answer) => answer,
         Err(error) => {
             crate::logging::debug(&format!("Tool approval response cancelled: {error}"));
-            None
+            Some(false)
         }
     }
 }
@@ -137,7 +143,7 @@ pub(super) async fn admit(
     {
         return Ok(());
     }
-    let Some((client, _)) = client(&ctx.session_id) else {
+    let Some((client, _, _open)) = client(&ctx.session_id) else {
         return Ok(());
     };
     let answer = ask(
@@ -147,8 +153,8 @@ pub(super) async fn admit(
         input.clone(),
     )
     .await;
-    // Unanswered: the same as no client routed, which runs unasked.
-    anyhow::ensure!(answer != Some(false), "The user rejected this {name} call.");
+    // `None`: the same as no client routed, which runs unasked.
+    anyhow::ensure!(answer != Some(false), "This {name} call was not allowed.");
     Ok(())
 }
 
@@ -163,7 +169,7 @@ pub async fn binding(
         planning,
         ..Default::default()
     };
-    if let Some((host, full_access)) = client(session_id) {
+    if let Some((host, full_access)) = client(session_id).map(|r| (r.0, r.1)) {
         binding.full_access = match full_access {
             Some(full_access) => full_access,
             None => native_tools && !planning && ask_full_access(&host).await,

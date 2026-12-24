@@ -8,7 +8,7 @@
       "outbound": [
         {"target": "src/cli/acp.rs", "kind": "static", "usage": "runtime", "evidence": "DaemonSession and protocol framing types"},
         {"target": "src/cli/acp/control.rs", "kind": "static", "usage": "runtime", "evidence": "CONTROL_TIMEOUT"},
-        {"target": "src/cli/commands.rs", "kind": "static", "usage": "runtime", "evidence": "unwrap_turn_event"},
+        {"target": "src/cli/acp/turn_signal.rs", "kind": "static", "usage": "runtime", "evidence": "turn signals queued with each unwrapped event"},
         {"target": "crates/jcode-base/src/skill.rs", "kind": "static", "usage": "runtime", "evidence": "SkillRegistry loading for session working directory"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "framing and deadline errors"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "request/event JSON"},
