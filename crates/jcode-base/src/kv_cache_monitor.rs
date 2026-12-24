@@ -21,6 +21,7 @@
 // ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
 // ├── crates/jcode-base/src/kv_cache_monitor/tail_gap.rs
 // ├── crates/jcode-base/src/kv_cache_monitor/tests.rs
+// ├── crates/jcode-base/src/kv_cache_monitor/tests/compaction.rs
 // ├── crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/accounting.rs

@@ -25,8 +25,10 @@
 // ├── crates/jcode-provider-anthropic/src/native_web_search_repair_tests.rs
 // ├── crates/jcode-provider-anthropic/src/repair_efficiency_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant_persistent_tests.rs
 // ├── crates/jcode-provider-openai/src/request.rs
-// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openai/src/request/replay.rs
+// ├── crates/jcode-provider-openai/src/stream/events.rs
 // ├── crates/jcode-provider-openai/src/stream/output.rs
 // ├── crates/jcode-provider-openai/src/stream_citation_tests.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs

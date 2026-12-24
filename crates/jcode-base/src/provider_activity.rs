@@ -3,10 +3,10 @@
 // Outbound module/file tree:
 // crates/jcode-base/src/provider_activity.rs
 // ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider_activity/source_keys.rs
 // ├── crates/jcode-base/src/provider_activity/tests.rs
 // ├── crates/jcode-base/src/provider_activity_oauth.rs
 // ├── crates/jcode-base/src/provider_activity_response.rs
-// ├── crates/jcode-base/src/provider_catalog.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── external: anyhow [runtime]
 // ├── external: chrono [runtime]
@@ -20,10 +20,16 @@
 // ├── crates/jcode-base/src/provider_activity_oauth.rs
 // ├── crates/jcode-base/src/usage/api_keys.rs
 // ├── crates/jcode-base/src/usage/local_activity.rs
+// ├── crates/jcode-base/src/usage/local_activity/tests.rs
 // ├── crates/jcode-base/src/usage/tasks.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/attempt.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/management.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/tables.rs
-// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/usage_details.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/usage_details.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost.rs
+// ├── crates/jcode-tui/src/tui/app/tests/live_api_cost/call_settlement.rs
+// └── crates/jcode-tui/src/tui/app/tests/live_api_cost/receipt_history.rs
 //! Cross-provider activity ledger.
 //!
 //! Tracks two things per login/credential ("source key"):
@@ -59,6 +65,14 @@ pub use oauth_usage::{
     record_openai_oauth_usage, record_openai_oauth_usage_with_writes,
 };
 
+mod source_keys;
+pub(crate) use source_keys::native_profile_source_key;
+use source_keys::{NATIVE_PROFILE_ALIASES, canonical_source_key};
+pub use source_keys::{
+    display_name_for_source_key, profile_source_key, source_key_for_provider_label,
+    subscription_profile,
+};
+
 use anyhow::Result;
 use chrono::{Local, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -69,48 +83,6 @@ use std::path::{Path, PathBuf};
 /// Skip persisting a new last-used timestamp when the stored one is within
 /// this many seconds, so busy sessions do not rewrite the file on every call.
 const LAST_USED_WRITE_THROTTLE_SECS: u64 = 30;
-
-// These compatible profiles exist for provider-doctor probes. Their actual
-// login targets are the native providers with the same credential, unlike a
-// custom compatible endpoint or the separate Gemini-compatible transport.
-const NATIVE_PROFILE_ALIASES: [(&str, &str); 3] = [
-    ("openai-api", "openai:api-key"),
-    ("anthropic-api", "claude:api-key"),
-    ("openrouter", "openrouter"),
-];
-
-pub(crate) fn native_profile_source_key(id: &str) -> Option<&'static str> {
-    NATIVE_PROFILE_ALIASES
-        .iter()
-        .find_map(|&(alias, key)| (id == alias).then_some(key))
-}
-
-fn canonical_source_key(key: &str) -> &str {
-    let key = key.trim();
-    key.strip_prefix("openai-compatible:")
-        .and_then(native_profile_source_key)
-        .unwrap_or(key)
-}
-
-pub fn profile_source_key(id: &str) -> String {
-    native_profile_source_key(id)
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("openai-compatible:{id}"))
-}
-
-/// A plan key is still an HTTP API key, but it is not a metered login.
-/// Z.AI also supports pay-as-you-go, so it needs a route or quota check.
-pub fn subscription_profile(id: &str) -> bool {
-    matches!(
-        id,
-        "kimi"
-            | "opencode-go"
-            | "alibaba-coding-plan"
-            | "muse-subscription"
-            | "grok-build"
-            | "jcode"
-    )
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProviderSpend {
@@ -434,51 +406,6 @@ pub fn all_entries() -> Vec<(String, ProviderActivityEntry)> {
     entries
 }
 
-/// Human-facing display name for a ledger source key, e.g.
-/// `openai-compatible:deepseek` -> `DeepSeek (API key)`,
-/// `claude:oauth:claude-1` -> `Anthropic (Claude) [claude-1]`.
-pub fn display_name_for_source_key(source_key: &str) -> String {
-    if let Some(profile_id) = source_key.strip_prefix("openai-compatible:") {
-        let name = crate::provider_catalog::openai_compatible_profile_by_id(profile_id)
-            .map(|profile| profile.display_name.to_string())
-            .unwrap_or_else(|| profile_id.to_string());
-        return format!("{} (API key)", name);
-    }
-    if let Some(label) = source_key.strip_prefix("claude:oauth:") {
-        return format!("Anthropic (Claude) [{}]", label);
-    }
-    if let Some(label) = source_key.strip_prefix("openai:oauth:") {
-        return format!("OpenAI (ChatGPT) [{}]", label);
-    }
-    match source_key {
-        "claude:api-key" => "Anthropic API key".to_string(),
-        "openai:api-key" => "OpenAI API key".to_string(),
-        "openrouter" => "OpenRouter".to_string(),
-        "jcode" => "Jcode subscription".to_string(),
-        "copilot" => "GitHub Copilot".to_string(),
-        "gemini" => "Google Gemini".to_string(),
-        "cursor" => "Cursor".to_string(),
-        "bedrock" => "AWS Bedrock".to_string(),
-        "antigravity" => "Antigravity".to_string(),
-        "azure-openai" => "Azure OpenAI".to_string(),
-        other => {
-            // Slug -> Title Case fallback.
-            other
-                .split('-')
-                .filter(|part| !part.is_empty())
-                .map(|part| {
-                    let mut chars = part.chars();
-                    match chars.next() {
-                        Some(first) => first.to_uppercase().to_string() + chars.as_str(),
-                        None => String::new(),
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(" ")
-        }
-    }
-}
-
 /// Human-readable relative age such as `just now`, `5m ago`, `3h ago`, `2d ago`.
 pub fn format_relative_age(unix_secs: u64) -> String {
     let secs = now_unix_secs().saturating_sub(unix_secs);
@@ -496,104 +423,6 @@ pub fn format_relative_age(unix_secs: u64) -> String {
         }
     } else {
         format!("{}d ago", secs / 86_400)
-    }
-}
-
-/// Map a human-facing provider label (e.g. `"DeepSeek"`, `"OpenRouter"`,
-/// `"NVIDIA NIM"`) plus the optional `JCODE_RUNTIME_PROVIDER` key onto a
-/// ledger source key. Used by spend recorders that only know display names.
-pub fn source_key_for_provider_label(label: &str, runtime_provider: Option<&str>) -> String {
-    let label = label.trim();
-    // An explicit login must never fall through to the API-key branches.
-    // The account label itself is case-sensitive.
-    if label.starts_with("claude:oauth:") || label.starts_with("openai:oauth:") {
-        return label.to_owned();
-    }
-    let normalized = label.to_ascii_lowercase();
-    let runtime = runtime_provider
-        .map(|value| value.trim().to_ascii_lowercase())
-        .filter(|value| !value.is_empty());
-
-    // A label that is already a ledger source key names its own profile:
-    // `openai-compatible:<id>` is the identity the ledger keys on, and the
-    // display-name lookups below cannot recover it (the profile's display name
-    // is e.g. `DeepSeek`, and the multiplexing OpenRouter slot reports the
-    // transport name for every direct profile). Without this, such a label
-    // falls through to the `contains("openai")` branch and is billed to
-    // `openai:api-key`.
-    if let Some(profile_id) = normalized.strip_prefix("openai-compatible:") {
-        let profile_id = profile_id.trim();
-        if !profile_id.is_empty() {
-            return profile_source_key(profile_id);
-        }
-    }
-
-    // OpenRouter first: the catalog also carries an `openrouter` compatible
-    // profile, but the ledger treats the public aggregator as its own bucket.
-    if normalized.contains("openrouter") {
-        // The OpenRouter slot multiplexes direct profiles; prefer the runtime
-        // provider key when it names one.
-        if let Some(runtime) = runtime.as_deref() {
-            if let Some(id) = runtime.strip_prefix("openai-compatible:")
-                && !id.is_empty()
-            {
-                return profile_source_key(id);
-            }
-            if native_profile_source_key(runtime).is_none()
-                && crate::provider_catalog::openai_compatible_profile_by_id(runtime).is_some()
-            {
-                return profile_source_key(runtime);
-            }
-        }
-        return "openrouter".to_string();
-    }
-
-    // Direct OpenAI-compatible profiles, matched by id or display name.
-    for profile in crate::provider_catalog::openai_compatible_profiles() {
-        if normalized == profile.id || normalized == profile.display_name.to_ascii_lowercase() {
-            return profile_source_key(profile.id);
-        }
-    }
-
-    if normalized.contains("azure") {
-        return "azure-openai".to_string();
-    }
-    if normalized.contains("bedrock") {
-        return "bedrock".to_string();
-    }
-    if normalized == "openai compatible" {
-        return profile_source_key(crate::provider_catalog::OPENAI_COMPAT_PROFILE.id);
-    }
-    if normalized.contains("anthropic") || normalized.contains("claude") {
-        return "claude:api-key".to_string();
-    }
-    if normalized.contains("openai") {
-        return "openai:api-key".to_string();
-    }
-    if normalized.contains("copilot") {
-        return "copilot".to_string();
-    }
-    if normalized.contains("gemini") {
-        return "gemini".to_string();
-    }
-    if normalized.contains("cursor") {
-        return "cursor".to_string();
-    }
-
-    // Fallback: slug of the display name so unknown providers still bucket
-    // consistently.
-    let slug: String = normalized
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect::<String>()
-        .split('-')
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-    if slug.is_empty() {
-        "unknown".to_string()
-    } else {
-        slug
     }
 }
 

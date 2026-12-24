@@ -43,8 +43,12 @@
 // ├── crates/jcode-app-core/src/server/maintenance.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/mobile_runner_local.rs
+// ├── crates/jcode-base/src/mobile_runner_local_tests/session_actions.rs
 // ├── crates/jcode-base/src/mobile_sync/auto_enable.rs
 // ├── crates/jcode-base/src/mobile_sync/background.rs
+// ├── crates/jcode-base/src/mobile_sync/background_tests.rs
+// ├── crates/jcode-base/src/mobile_sync/background_tests/sidecar_refresh.rs
+// ├── crates/jcode-base/src/mobile_sync/background_tests/uploads.rs
 // ├── crates/jcode-base/src/mobile_sync/http.rs
 // ├── crates/jcode-base/src/mobile_sync/state.rs
 // ├── crates/jcode-base/src/mobile_sync/thumbnail.rs
