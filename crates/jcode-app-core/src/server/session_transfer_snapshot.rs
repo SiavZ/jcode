@@ -70,15 +70,16 @@ fn clone_split_session_with_options(
     // busy. A brand-new Agent may not have saved anything yet, however. Only a
     // missing snapshot permits an in-memory fallback, never corrupt/unreadable
     // history or a session belonging to a different client.
-    let parent = Session::load(parent_session_id).or_else(|error| {
-        let missing = error
-            .downcast_ref::<std::io::Error>()
-            .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound);
-        match live_parent.filter(|parent| missing && parent.id == parent_session_id) {
-            Some(parent) => Ok(parent.clone()),
-            None => Err(error),
-        }
-    })?;
+    let parent =
+        crate::server::run_blocking_io(|| Session::load(parent_session_id)).or_else(|error| {
+            let missing = error
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+            match live_parent.filter(|parent| missing && parent.id == parent_session_id) {
+                Some(parent) => Ok(parent.clone()),
+                None => Err(error),
+            }
+        })?;
 
     anyhow::ensure!(
         parent.id == parent_session_id,

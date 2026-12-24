@@ -90,7 +90,9 @@ pub(super) fn capture(
                 if sessions.turn_observer(target).is_some() {
                     Ok(target.to_owned())
                 } else {
-                    crate::session::find_session_by_name_or_id(target)
+                    crate::server::run_blocking_io(|| {
+                        crate::session::find_session_by_name_or_id(target)
+                    })
                 }
             })
             .transpose()?;
@@ -105,9 +107,9 @@ pub(super) fn capture(
                         kind == Kind::Startup,
                         "Claude login requires a live session"
                     );
-                    Origin::Dormant(SavedChoice::of(
-                        &crate::session::Session::load_startup_stub(target)?,
-                    ))
+                    Origin::Dormant(SavedChoice::of(&crate::server::run_blocking_io(|| {
+                        crate::session::Session::load_startup_stub(target)
+                    })?))
                 }
             },
             None => Origin::New,

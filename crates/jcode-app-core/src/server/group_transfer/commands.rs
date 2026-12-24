@@ -156,7 +156,7 @@ pub(super) async fn handle_with_gate(
                     .collect(),
             };
             for id in &ids {
-                let session = crate::session::Session::load(id)?;
+                let session = crate::server::run_blocking_io(|| crate::session::Session::load(id))?;
                 ensure!(
                     session.migration_lease_block().is_none(),
                     "session {id} is not owned here"

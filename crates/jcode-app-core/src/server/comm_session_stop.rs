@@ -217,7 +217,9 @@ pub(in crate::server) async fn handle_comm_stop(
             // The agent was mid-turn so its lock was busy; still record that
             // the session is closed, or it looks alive on disk forever (and
             // reload keeps re-announcing awaits on it).
-            if let Ok(mut session) = crate::session::Session::load(&target_session) {
+            if let Ok(mut session) =
+                crate::server::run_blocking_io(|| crate::session::Session::load(&target_session))
+            {
                 session.mark_closed();
                 // save_prepared: a worker stopped before it wrote any message
                 // must still persist Closed (plain save skips empty sessions).

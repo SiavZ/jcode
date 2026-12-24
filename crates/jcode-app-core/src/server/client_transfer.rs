@@ -112,7 +112,7 @@ pub(in crate::server) async fn handle_transfer(
             ("session_id", client_session_id.to_string()),
         ],
     );
-    let parent = match Session::load(client_session_id) {
+    let parent = match crate::server::run_blocking_io(|| Session::load(client_session_id)) {
         Ok(session) => session,
         Err(error) => {
             crate::logging::event_warn(

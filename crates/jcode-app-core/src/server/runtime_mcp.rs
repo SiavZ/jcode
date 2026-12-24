@@ -77,7 +77,9 @@ pub(super) fn spawn_control(
         async move {
             let (_activity, _permit) = (activity, permit);
             let working_dir = working_dir.or_else(|| {
-                match crate::session::Session::load_startup_stub(&session_id) {
+                match crate::server::run_blocking_io(|| {
+                    crate::session::Session::load_startup_stub(&session_id)
+                }) {
                     Ok(saved) => saved.working_dir.map(std::path::PathBuf::from),
                     Err(error) => {
                         crate::logging::debug(&format!(

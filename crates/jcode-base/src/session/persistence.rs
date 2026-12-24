@@ -29,17 +29,44 @@ mod save;
 
 use anyhow::{Result, bail};
 use chrono::Utc;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::Instant;
 
 use super::Session;
 use super::storage_paths::{file_len_or_zero, session_journal_path_from_snapshot, session_path};
 use crate::storage;
 
-static REWIND_PERSIST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 fn rewind_pending_path(snapshot: &Path) -> PathBuf {
     snapshot.with_extension("rewind-pending.json")
+}
+
+/// Serializes saves, rewinds and loads of one session's files. A stalled
+/// session must not delay the others. Resolving the path can block.
+fn rewind_persist_lock(snapshot: &Path) -> Arc<Mutex<()>> {
+    static LOCKS: LazyLock<Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    let pending = rewind_pending_path(snapshot);
+    let pending = std::path::absolute(&pending).unwrap_or(pending);
+    // Callers may reach one session through a symlinked directory.
+    let key = match (
+        pending.parent().map(Path::canonicalize),
+        pending.file_name(),
+    ) {
+        (Some(Ok(directory)), Some(name)) => directory.join(name),
+        _ => pending,
+    };
+    #[cfg(any(target_os = "macos", windows))]
+    let key = PathBuf::from(key.to_string_lossy().to_lowercase());
+    let mut locks = LOCKS.lock().unwrap_or_else(|error| error.into_inner());
+    locks.retain(|_, lock| lock.strong_count() > 0);
+    if let Some(lock) = locks.get(&key).and_then(Weak::upgrade) {
+        return lock;
+    }
+    let lock = Arc::new(Mutex::new(()));
+    locks.insert(key, Arc::downgrade(&lock));
+    lock
 }
 
 /// A rewind snapshot supersedes the entire old append journal. Its durable
@@ -71,11 +98,13 @@ fn finish_pending_rewind_unlocked(snapshot: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Every load waits here while a save of the same session is stalled.
 fn finish_pending_rewind(snapshot: &Path) -> Result<()> {
-    let _guard = REWIND_PERSIST_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    finish_pending_rewind_unlocked(snapshot)
+    crate::util::run_blocking_io(|| {
+        let lock = rewind_persist_lock(snapshot);
+        let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
+        finish_pending_rewind_unlocked(snapshot)
+    })
 }
 
 /// Held (shared) for the duration of every session save. Shutdown takes it
@@ -215,6 +244,25 @@ mod tests {
             .filter_map(|entry| entry.ok().map(|entry| entry.path()))
             .filter(|path| path.to_string_lossy().contains(".pre-wipe-"))
             .collect()
+    }
+
+    #[test]
+    fn rewind_lock_is_shared_by_every_path_to_one_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let sessions = dir.path().join("sessions");
+        std::fs::create_dir(&sessions).unwrap();
+        let lock = rewind_persist_lock(&sessions.join("session_a.json"));
+        let same = |path: PathBuf| Arc::ptr_eq(&lock, &rewind_persist_lock(&path));
+        assert!(same(sessions.join("../sessions/session_a.json")));
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(&sessions, &link).unwrap();
+            assert!(same(link.join("session_a.json")));
+        }
+        #[cfg(any(target_os = "macos", windows))]
+        assert!(same(sessions.join("SESSION_A.json")));
+        assert!(!same(sessions.join("session_b.json")));
     }
 
     #[test]

@@ -105,7 +105,10 @@ pub(super) async fn resolve_target_subscribe_working_dir(
     } else if *require_live {
         return Err(super::super::client_session::not_live_message(target));
     } else {
-        let session = crate::session::Session::load_startup_stub(target).map_err(|error| {
+        let session = crate::server::run_blocking_io(|| {
+            crate::session::Session::load_startup_stub(target)
+        })
+        .map_err(|error| {
             format!("Unknown session '{target}' or session could not be loaded for attachment: {error:#}")
         })?;
         session.working_dir

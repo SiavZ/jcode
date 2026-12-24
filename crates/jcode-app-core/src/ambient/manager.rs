@@ -36,15 +36,18 @@ impl AmbientManager {
     pub fn queue_mut(&mut self) -> &mut ScheduledQueue {
         &mut self.queue
     }
+    /// The runner calls this from a Tokio worker on every poll.
     pub fn new() -> Result<Self> {
-        // Ensure storage layout exists
-        let _ = ambient_dir()?;
-        let _ = transcripts_dir()?;
+        crate::util::run_blocking_io(|| {
+            // Ensure storage layout exists
+            let _ = ambient_dir()?;
+            let _ = transcripts_dir()?;
 
-        let state = AmbientState::load()?;
-        let queue = ScheduledQueue::load(queue_path()?);
+            let state = AmbientState::load()?;
+            let queue = ScheduledQueue::load(queue_path()?);
 
-        Ok(Self { state, queue })
+            Ok(Self { state, queue })
+        })
     }
 
     pub fn is_enabled() -> bool {

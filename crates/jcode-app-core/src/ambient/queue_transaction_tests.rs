@@ -182,3 +182,67 @@ fn legacy_todo_review_entries_are_dropped_without_losing_other_schedules() {
     assert_eq!(saved.len(), 2);
     assert!(saved.iter().all(|entry| entry["id"] != "legacy-review"));
 }
+
+/// The runner sat in this `open` for over an hour on a Tokio worker.
+#[cfg(unix)]
+#[test]
+fn stalled_state_open_leaves_the_runtime_responsive() {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    let _guard = crate::storage::lock_test_env();
+    let dir = tempfile::tempdir().unwrap();
+    let _home = HomeGuard(jcode_env::var_os("JCODE_HOME"));
+    crate::env::set_var("JCODE_HOME", dir.path());
+    // Opening a FIFO for reading blocks until a writer arrives.
+    let state = state_path().unwrap();
+    assert!(
+        jcode_env::command("mkfifo")
+            .arg(&state)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let persisted = AmbientState {
+        total_cycles: 7,
+        ..Default::default()
+    };
+    let json = serde_json::to_vec(&persisted).unwrap();
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let wait = Duration::from_secs(5);
+    let (entered_tx, entered) = channel();
+    let load = runtime.spawn(async move {
+        let _ = entered_tx.send(());
+        AmbientManager::new().map(|manager| manager.state().total_cycles)
+    });
+    let load_ran = entered.recv_timeout(wait).is_ok();
+    let (ping_tx, ping) = channel();
+    runtime.spawn(async move {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let _ = ping_tx.send(());
+    });
+    let timer_ran = ping.recv_timeout(wait).is_ok();
+    let load_waited = !load.is_finished();
+
+    // Release the open, then stop the runtime, before anything can fail: a
+    // dropped runtime waits forever for a worker that is still in `open`.
+    let (written_tx, written) = channel();
+    std::thread::spawn(move || written_tx.send(std::fs::write(state, json)));
+    let written = written.recv_timeout(wait);
+    let loaded = runtime.block_on(async { tokio::time::timeout(wait, load).await });
+    runtime.shutdown_timeout(wait);
+
+    assert!(load_ran, "the state read never started");
+    assert!(
+        timer_ran,
+        "a stalled ambient state open held the only worker"
+    );
+    assert!(load_waited, "the state read did not wait for the open");
+    written.unwrap().unwrap();
+    assert_eq!(loaded.unwrap().unwrap().unwrap(), 7);
+}

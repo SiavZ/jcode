@@ -315,3 +315,87 @@ impl Provider for FailingConversationReset {
 
 #[path = "rewind/recovery.rs"]
 mod recovery;
+
+/// Another in-memory copy of the session can hold its write lock in a stalled
+/// save. A turn that starts meanwhile must not hold a Tokio worker.
+#[cfg(unix)]
+#[test]
+fn turn_start_behind_a_stalled_save_leaves_the_runtime_responsive() {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    let _env = crate::storage::lock_test_env();
+    let _home = AssistantRewindHome::new();
+    for streaming in [false, true] {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut agent = Agent::new(
+            Arc::new(checkpoint_input::ContinuationProvider(calls.clone())),
+            Registry::empty(),
+        );
+        agent.append_user_context_message("first", vec![]).unwrap();
+        agent.session.save().unwrap();
+        let mut copy = agent.session.clone();
+        copy.add_message(Role::User, vec![rewind_text("stalled")]);
+        // Opening a FIFO for append blocks until a reader arrives.
+        let journal = crate::session::session_journal_path(agent.session_id()).unwrap();
+        let _ = std::fs::remove_file(&journal);
+        assert!(
+            jcode_env::command("mkfifo")
+                .arg(&journal)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let ownership = crate::storage::jcode_dir()
+            .unwrap()
+            .join("session_write_locks")
+            .join(format!("{}.lock", agent.session_id()));
+        let stalled_save = std::thread::spawn(move || copy.save());
+        let save_stalled = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            std::fs::File::open(&ownership).is_ok_and(|file| file.try_lock().is_err())
+        });
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_stack_size(8 << 20)
+            .enable_all()
+            .build()
+            .unwrap();
+        let wait = Duration::from_secs(5);
+        let turn = runtime.spawn(async move {
+            if streaming {
+                let (tx, _rx) = tokio_mpsc::unbounded_channel();
+                agent.run_turn_streaming_mpsc(tx).await
+            } else {
+                agent.run_turn(false).await.map(|_| ())
+            }
+        });
+        let (ping_tx, ping) = channel();
+        runtime.spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let _ = ping_tx.send(());
+        });
+        let timer_ran = ping.recv_timeout(wait).is_ok();
+        let turn_waited =
+            !turn.is_finished() && calls.load(std::sync::atomic::Ordering::SeqCst) == 0;
+
+        // Release the save before anything can fail. Moving the FIFO away
+        // first gives the turn a normal journal.
+        let released = journal.with_extension("released");
+        std::fs::rename(&journal, &released).unwrap();
+        let (line_tx, line) = channel();
+        std::thread::spawn(move || line_tx.send(std::fs::read_to_string(released)));
+        let line = line.recv_timeout(wait);
+        let turn = runtime.block_on(async { tokio::time::timeout(wait, turn).await });
+        runtime.shutdown_timeout(wait);
+
+        assert!(save_stalled, "the journal open did not stall");
+        assert!(timer_ran, "turn start stopped the timer: {streaming}");
+        assert!(turn_waited, "the turn did not wait for the save");
+        line.unwrap().unwrap();
+        stalled_save.join().unwrap().unwrap();
+        turn.unwrap().unwrap().unwrap();
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+}

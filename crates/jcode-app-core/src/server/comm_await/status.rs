@@ -18,6 +18,7 @@
 // ├── crates/jcode-app-core/src/server/comm_control_tests/await_explicit_stop.rs
 // └── crates/jcode-app-core/src/server/comm_control_tests/await_recovery_spam.rs
 use super::*;
+use crate::server::swarm_mutation_state::{departure, explicit_stop};
 
 pub(in crate::server) async fn awaited_member_statuses(
     req_session_id: &str,
@@ -34,24 +35,27 @@ pub(in crate::server) async fn awaited_member_statuses(
     };
 
     let members = swarm_members.read().await;
+    let live = watch_ids.iter().map(|session_id| {
+        let member = members.get(session_id)?;
+        Some((
+            member.friendly_name.clone(),
+            member.status.clone(),
+            member.latest_completion_report.clone(),
+        ))
+    });
+    let live: Vec<_> = live.collect();
+    drop(members); // The fallbacks read the disk, and a stalled read would block every writer.
     watch_ids
         .iter()
-        .map(|session_id| {
-            let (name, status, completion_report) = members
-                .get(session_id)
-                .map(|member| {
-                    (
-                        member.friendly_name.clone(),
-                        member.status.clone(),
-                        member.latest_completion_report.clone(),
-                    )
-                })
+        .zip(live)
+        .map(|(session_id, live)| {
+            let (name, status, completion_report) = live
                 .or_else(|| {
-                    crate::server::swarm_mutation_state::explicit_stop(swarm_id, session_id)
+                    crate::server::run_blocking_io(|| explicit_stop(swarm_id, session_id))
                         .map(|name| (name, "stopped".to_string(), None))
                 })
                 .or_else(|| {
-                    crate::server::swarm_mutation_state::departure(swarm_id, session_id)
+                    crate::server::run_blocking_io(|| departure(swarm_id, session_id))
                         .map(|(name, status)| (name, status, None))
                 })
                 .or_else(|| {
@@ -78,7 +82,9 @@ pub(in crate::server) async fn awaited_member_statuses(
 /// timeout. Non-terminal persisted states (e.g. active during a daemon
 /// restart) stay unknown, because absence is not evidence of completion.
 fn persisted_terminal_status(session_id: &str) -> Option<String> {
-    let Ok(session) = crate::session::Session::load_startup_stub(session_id) else {
+    let Ok(session) =
+        crate::server::run_blocking_io(|| crate::session::Session::load_startup_stub(session_id))
+    else {
         return None;
     };
     terminal_status_label(&session.status)

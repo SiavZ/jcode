@@ -23,19 +23,26 @@ use super::*;
 
 impl crate::session::Session {
     pub fn create_rewind_checkpoint(&mut self, prompt: &str) -> Result<RewindCheckpoint> {
-        checkpoint_with_anchor(
-            &self.id,
-            self.messages.len(),
-            prompt,
-            self.messages.last().map(|message| message.id.clone()),
-        )
+        crate::util::run_blocking_io(|| {
+            checkpoint_with_anchor(
+                &self.id,
+                self.messages.len(),
+                prompt,
+                self.messages.last().map(|message| message.id.clone()),
+            )
+        })
     }
 
     pub fn rewind_checkpoints(&self) -> std::result::Result<Vec<RewindCheckpoint>, String> {
-        conversation::checkpoints(self).map_err(|error| format!("{error:#}"))
+        crate::util::run_blocking_io(|| conversation::checkpoints(self))
+            .map_err(|error| format!("{error:#}"))
     }
 
     pub fn bind_rewind_checkpoint(&mut self, checkpoint_id: &str, message_id: &str) -> Result<()> {
+        crate::util::run_blocking_io(|| self.bind_checkpoint_blocking(checkpoint_id, message_id))
+    }
+
+    fn bind_checkpoint_blocking(&self, checkpoint_id: &str, message_id: &str) -> Result<()> {
         let _guard = HISTORY_LOCK
             .lock()
             .unwrap_or_else(|error| error.into_inner());
@@ -80,7 +87,9 @@ impl crate::session::Session {
         checkpoint_id: &str,
         mode: jcode_session_types::RewindMode,
     ) -> Result<jcode_session_types::RewindResult> {
-        let target = conversation::resolve_checkpoint(self, checkpoint_id, mode)?;
+        let target = crate::util::run_blocking_io(|| {
+            conversation::resolve_checkpoint(self, checkpoint_id, mode)
+        })?;
         let boundary = target.info().message_index;
         let assistant_target = matches!(
             &target,
@@ -100,7 +109,7 @@ impl crate::session::Session {
                 "Checkpoint belongs to a different conversation branch"
             );
             ensure!(
-                self.migration_lease_block().is_none(),
+                crate::util::run_blocking_io(|| self.migration_lease_block()).is_none(),
                 "Session is owned by another machine"
             );
         }
@@ -108,7 +117,7 @@ impl crate::session::Session {
             return Ok(target.into_result(mode, 0, 0));
         }
         let paths = if mode.restores_files() {
-            restore_paths(&self.id, &target.info().id)?
+            crate::util::run_blocking_io(|| restore_paths(&self.id, &target.info().id))?
         } else {
             Vec::new()
         };
@@ -132,36 +141,39 @@ impl crate::session::Session {
             }
             Ok(())
         };
-        let result = if mode.restores_files() {
-            restore_with_commit(&session_id, &target.info().id, conversation_commit, persist)
-        } else {
-            persist().and_then(|()| {
-                // Keep unreachable metadata for assistant transcript undo. IDs
-                // and reachability hide it on the discarded branch; bounded
-                // file snapshot eviction and conflict checks still apply.
-                if assistant_target {
-                    return Ok(0);
-                }
-                let _guard = HISTORY_LOCK
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner());
-                let dir = directory(&session_id)?;
-                if let Some(mut history) = load_optional(&dir)? {
-                    retain_before(&mut history, boundary);
-                    save(&dir, &history)?;
-                }
-                Ok(0)
-            })
-        };
+        let result = crate::util::run_blocking_io(|| {
+            if mode.restores_files() {
+                restore_with_commit(&session_id, &target.info().id, conversation_commit, persist)
+            } else {
+                persist().and_then(|()| {
+                    // Keep unreachable metadata for assistant transcript undo. IDs
+                    // and reachability hide it on the discarded branch; bounded
+                    // file snapshot eviction and conflict checks still apply.
+                    if assistant_target {
+                        return Ok(0);
+                    }
+                    let _guard = HISTORY_LOCK
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    let dir = directory(&session_id)?;
+                    if let Some(mut history) = load_optional(&dir)? {
+                        retain_before(&mut history, boundary);
+                        save(&dir, &history)?;
+                    }
+                    Ok(0)
+                })
+            }
+        });
         match result {
             Ok(restored_files) => Ok(target.into_result(mode, removed_messages, restored_files)),
             Err(error) => {
                 // Once a durable transcript commit exists, reverting only the
                 // live Session would split memory from disk. Leave the target
                 // state installed and retain the recovery marker on failure.
+                let saved = |at: &_| crate::util::run_blocking_io(|| conversation_saved(at));
                 let committed = mode.restores_conversation()
                     && (self.has_pending_rewind()
-                        || conversation_saved(&ConversationCommit {
+                        || saved(&ConversationCommit {
                             session_id: self.id.clone(),
                             message_index: boundary,
                             boundary_message_id: target.boundary_message_id().map(str::to_owned),

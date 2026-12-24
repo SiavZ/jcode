@@ -116,7 +116,9 @@ impl Agent {
         status: Option<&crate::server::CaptureStatus>,
     ) -> Result<CapturedTurn> {
         self.ensure_provider_conversation_reset().await?;
-        let ownership = crate::session::Session::lock_persistence(&self.session.id)?;
+        let ownership = crate::util::run_blocking_io(|| {
+            crate::session::Session::lock_persistence(&self.session.id)
+        })?;
         self.ensure_session_lease()?;
         self.set_log_context();
         let usage_turn_id = self.model_usage_turn_id();

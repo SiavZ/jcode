@@ -429,8 +429,9 @@ use self::util::{
     startup_headless_recovery_test_delay, swarm_id_for_dir, swarm_id_for_session,
 };
 pub(crate) use self::worker_revive::owned_session_agent;
+pub(crate) use crate::util::run_blocking_io;
 pub use runtime_support::pin_running_binary;
-pub(crate) use runtime_support::{run_blocking_io, thread_cpu_ms};
+pub(crate) use runtime_support::thread_cpu_ms;
 
 mod file_activity;
 use self::file_activity::{

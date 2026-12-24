@@ -108,7 +108,8 @@ pub(super) async fn set_session_agent_model(
         guard.set_agent_model_override(target, model)?;
         Ok(guard.session_for_split().agent_model_overrides.clone())
     } else {
-        let mut session = Session::load_startup_stub(session_id)?;
+        let mut session =
+            crate::server::run_blocking_io(|| Session::load_startup_stub(session_id))?;
         session.set_agent_model_override(target, model)?;
         Ok(session.agent_model_overrides)
     }
@@ -127,7 +128,10 @@ pub(super) async fn set_global_agent_model(
     if let Ok(guard) = agent.try_lock() {
         Ok(guard.session_for_split().agent_model_overrides.clone())
     } else {
-        Ok(Session::load_startup_stub(session_id)?.agent_model_overrides)
+        Ok(
+            crate::server::run_blocking_io(|| Session::load_startup_stub(session_id))?
+                .agent_model_overrides,
+        )
     }
 }
 

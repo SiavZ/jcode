@@ -64,7 +64,9 @@ pub(super) async fn ensure_lightweight_swarm_member(
     // the request's working_dir: CommSpawn's is the WORKER's directory, not
     // the caller's: caching it on the caller would make subsequent spawns
     // without an override inherit the wrong project.
-    let Ok(stub) = crate::session::Session::load_startup_stub(session_id) else {
+    let Ok(stub) =
+        crate::server::run_blocking_io(|| crate::session::Session::load_startup_stub(session_id))
+    else {
         return;
     };
     let working_dir = stub.working_dir.map(PathBuf::from);

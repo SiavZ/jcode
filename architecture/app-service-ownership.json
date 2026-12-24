@@ -1781,16 +1781,15 @@
       "role": "daemon runtime utilities",
       "build_identity": "jcode-app-core",
       "reusable": true,
-      "purpose": "Pin the launch executable, offload blocking work and measure calling-thread CPU time.",
-      "invariants": "Use block_in_place only on a multithreaded runtime and return zero when CPU time is unavailable.",
-      "public_api": ["pin_running_binary", "run_blocking_io", "thread_cpu_ms"],
+      "purpose": "Pin the launch executable and measure calling-thread CPU time.",
+      "invariants": "Return zero when CPU time is unavailable.",
+      "public_api": ["pin_running_binary", "thread_cpu_ms"],
       "tests": [],
       "registrations": ["crates/jcode-app-core/src/server.rs"],
       "outbound": [
         {"target": "crates/jcode-app-core/src/server/util.rs", "kind": "static", "usage": "runtime", "evidence": "running_server_binary"},
         {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_sys::thread_cpu_time"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::runtime"}
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path"}
       ]
     },
     "crates/jcode-app-core/src/server/session_lifecycle.rs": {

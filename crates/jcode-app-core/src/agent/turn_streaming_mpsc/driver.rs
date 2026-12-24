@@ -97,7 +97,9 @@ impl Agent {
             crate::stream_batching::BatchingSender::new(raw_event_tx, self.session.id.clone());
         let _runtime_activity =
             crate::runtime_activity::global().try_enter_session(&self.session.id)?;
-        let ownership = crate::session::Session::lock_persistence(&self.session.id)?;
+        let ownership = crate::util::run_blocking_io(|| {
+            crate::session::Session::lock_persistence(&self.session.id)
+        })?;
         self.ensure_session_lease()?;
         self.set_log_context();
         let usage_turn_id = self.model_usage_turn_id();

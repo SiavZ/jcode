@@ -64,7 +64,7 @@ pub(in crate::server) fn persist_to_prepared(
     session_id: &str,
     worker: &WorkerProfile,
 ) -> anyhow::Result<()> {
-    let mut session = crate::session::Session::load(session_id)?;
+    let mut session = crate::server::run_blocking_io(|| crate::session::Session::load(session_id))?;
     crate::agent_profile::apply_to_worker_session(&mut session, &worker.0, worker.1.clone())?;
     session.save_prepared()
 }
@@ -128,7 +128,9 @@ pub(super) fn inherit_parent_policy(
 ) -> anyhow::Result<()> {
     let parent = match crate::tool::policy::inherited_tool_restriction(session_id) {
         Some(parent) => Some(parent),
-        None => match crate::session::Session::load_startup_stub(session_id) {
+        None => match crate::server::run_blocking_io(|| {
+            crate::session::Session::load_startup_stub(session_id)
+        }) {
             Ok(session) => session.tool_restriction,
             Err(error)
                 if error

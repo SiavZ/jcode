@@ -376,15 +376,17 @@ pub(in crate::server) async fn handle_subscribe(
                 )))
             }
             None => current_working_dir(agent).map(PathBuf::from).or_else(|| {
-                crate::session::Session::load_startup_stub(client_session_id)
-                    .map(Some)
-                    .unwrap_or_else(|error| {
-                        crate::logging::warn(&format!(
-                            "Failed to load MCP session fallback for {client_session_id}: {error}"
-                        ));
-                        None
-                    })
-                    .and_then(|session| session.working_dir.map(PathBuf::from))
+                crate::server::run_blocking_io(|| {
+                    crate::session::Session::load_startup_stub(client_session_id)
+                })
+                .map(Some)
+                .unwrap_or_else(|error| {
+                    crate::logging::warn(&format!(
+                        "Failed to load MCP session fallback for {client_session_id}: {error}"
+                    ));
+                    None
+                })
+                .and_then(|session| session.working_dir.map(PathBuf::from))
             }),
         };
         session_mcp::register(

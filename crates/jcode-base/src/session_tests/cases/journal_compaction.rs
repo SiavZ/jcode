@@ -205,3 +205,140 @@ fn read_compaction_elision_compat_fixture() -> Result<()> {
     );
     Ok(())
 }
+
+/// One save sat in a journal `open` and the whole daemon stopped answering.
+/// Only access to that session may wait, and never on a Tokio worker.
+#[cfg(unix)]
+#[test]
+fn stalled_journal_open_only_delays_its_own_session() -> Result<()> {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    let _env_lock = lock_env();
+    let temp_home = tempfile::Builder::new()
+        .prefix("jcode-session-stalled-save-test-")
+        .tempdir()
+        .map_err(|e| anyhow!(e))?;
+    let _home = EnvVarGuard::set("JCODE_HOME", temp_home.path().as_os_str());
+    let session = |id: &str| {
+        let mut session = Session::create_with_id(id.to_string(), None, None);
+        add_text(&mut session, "first");
+        session
+    };
+
+    let mut stalled = session("session_stalled_test");
+    stalled.save()?;
+    let mut copy = stalled.clone();
+    let mut rewound = stalled.clone();
+    add_text(&mut stalled, "second");
+    let mut unrelated = session("session_unrelated_test");
+    unrelated.save()?;
+    add_text(&mut unrelated, "second");
+
+    // Opening a FIFO for append blocks until a reader arrives.
+    let journal = session_journal_path("session_stalled_test")?;
+    assert!(
+        jcode_env::command("mkfifo")
+            .arg(&journal)
+            .status()?
+            .success()
+    );
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()?;
+    let wait = Duration::from_secs(5);
+    let timer_runs = || {
+        let (ping_tx, ping) = channel();
+        runtime.spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let _ = ping_tx.send(());
+        });
+        ping.recv_timeout(wait).is_ok()
+    };
+
+    let stalled_save = runtime.spawn(async move { stalled.save() });
+    let ran_during_open = timer_runs();
+    // The same session waits, whichever way it is reached.
+    let same_load = runtime.spawn(async {
+        Session::load("session_stalled_test").map(|session| session.messages.len())
+    });
+    let ran_during_load = timer_runs();
+    let same_save = runtime.spawn(async move { copy.save() });
+    let ran_during_save = timer_runs();
+    let same_rewind = runtime.spawn(async move { rewound.persist_conversation_rewind() });
+    let ran_during_rewind = timer_runs();
+    // Another session saves and loads as usual.
+    let (other_tx, other) = channel();
+    runtime.spawn(async move {
+        let result = unrelated
+            .save()
+            .and_then(|()| Session::load("session_unrelated_test"))
+            .map(|session| session.messages.len());
+        let _ = other_tx.send(result);
+    });
+    let other = other.recv_timeout(wait);
+    let same_session_waited = !stalled_save.is_finished()
+        && !same_load.is_finished()
+        && !same_save.is_finished()
+        && !same_rewind.is_finished();
+
+    // Release the open, then stop the runtime, before anything can fail: a
+    // dropped runtime waits forever for a worker that is still in `open`.
+    // Moving the FIFO away first gives the waiting accesses a normal journal.
+    let released = journal.with_extension("released");
+    std::fs::rename(&journal, &released)?;
+    let (line_tx, line) = channel();
+    std::thread::spawn(move || line_tx.send(std::fs::read_to_string(released)));
+    let line = line.recv_timeout(wait);
+    let results = runtime.block_on(async {
+        tokio::time::timeout(wait, async {
+            (
+                stalled_save.await,
+                same_load.await,
+                same_save.await,
+                same_rewind.await,
+            )
+        })
+        .await
+    });
+    runtime.shutdown_timeout(wait);
+
+    assert!(ran_during_open, "a stalled open stopped the timer");
+    assert!(ran_during_load, "a waiting load stopped the timer");
+    assert!(ran_during_save, "a waiting save stopped the timer");
+    assert!(ran_during_rewind, "a waiting rewind stopped the timer");
+    assert!(
+        same_session_waited,
+        "the stalled session was accessed concurrently"
+    );
+    let other = other.expect("a stalled save blocked an unrelated session");
+    assert_eq!(other?, 2);
+    let (stalled_result, load_result, save_result, rewind_result) = results?;
+    stalled_result??;
+    load_result??;
+    save_result??;
+    rewind_result??;
+    // Each save appended its one new message exactly once.
+    let unrelated_line = std::fs::read_to_string(session_journal_path("session_unrelated_test")?)?;
+    for line in [line??, unrelated_line] {
+        assert_eq!(line.lines().count(), 1);
+        let entry: serde_json::Value = serde_json::from_str(&line)?;
+        let appended = entry["append_messages"].as_array().map(Vec::len);
+        assert_eq!(appended, Some(1), "{line}");
+        assert!(line.contains("second"));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn add_text(session: &mut Session, text: &str) {
+    session.add_message(
+        Role::User,
+        vec![ContentBlock::Text {
+            text: text.to_string(),
+            cache_control: None,
+        }],
+    );
+}

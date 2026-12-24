@@ -243,9 +243,11 @@ async fn ensure_client_swarm_member(
                     "Subscribe metadata for busy session {} is using the persisted startup stub",
                     client_session_id
                 ));
-                crate::session::Session::load_startup_stub(client_session_id)
-                    .map(|session| (session.working_dir.map(PathBuf::from), session.short_name))
-                    .unwrap_or((None, None))
+                crate::server::run_blocking_io(|| {
+                    crate::session::Session::load_startup_stub(client_session_id)
+                })
+                .map(|session| (session.working_dir.map(PathBuf::from), session.short_name))
+                .unwrap_or((None, None))
             }
         };
         let derived_swarm_id = if swarm_enabled {

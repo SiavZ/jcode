@@ -85,7 +85,7 @@ impl Session {
         self.compaction = None;
         self.provider_session_id = None;
         self.model_usage_turn_id = None;
-        self.save_rewind()
+        crate::util::run_blocking_io(|| self.save_rewind())
     }
 
     /// Conversation-only inclusive boundary used by legacy numeric rewind.
