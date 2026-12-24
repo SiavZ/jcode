@@ -303,7 +303,11 @@ async fn stream_response_websocket_authenticated(
                         if matches!(event, StreamEvent::MessageEnd { .. }) {
                             saw_response_completed = true;
                         }
-                        if let StreamEvent::Error { message, .. } = &event {
+                        if let StreamEvent::Error {
+                            message,
+                            retry_after_secs,
+                        } = &event
+                        {
                             if let Some(model_name) = request_model.as_deref() {
                                 maybe_record_runtime_model_unavailable_from_stream_error(
                                     &catalog_scope,
@@ -312,10 +316,10 @@ async fn stream_response_websocket_authenticated(
                                 );
                             }
                             if is_retryable_error(&message.to_lowercase()) {
-                                return Err(OpenAIStreamFailure::Other(anyhow::anyhow!(
-                                    "Stream error: {}",
-                                    message
-                                )));
+                                return Err(OpenAIStreamFailure::stream_error(
+                                    message,
+                                    *retry_after_secs,
+                                ));
                             }
                             // A failed response never sends response.completed,
                             // and the server may keep the socket open (usage
@@ -345,7 +349,11 @@ async fn stream_response_websocket_authenticated(
                         if is_stream_activity_event(&event) {
                             made_api_activity = true;
                         }
-                        if let StreamEvent::Error { message, .. } = &event {
+                        if let StreamEvent::Error {
+                            message,
+                            retry_after_secs,
+                        } = &event
+                        {
                             if let Some(model_name) = request_model.as_deref() {
                                 maybe_record_runtime_model_unavailable_from_stream_error(
                                     &catalog_scope,
@@ -354,10 +362,10 @@ async fn stream_response_websocket_authenticated(
                                 );
                             }
                             if is_retryable_error(&message.to_lowercase()) {
-                                return Err(OpenAIStreamFailure::Other(anyhow::anyhow!(
-                                    "Stream error: {}",
-                                    message
-                                )));
+                                return Err(OpenAIStreamFailure::stream_error(
+                                    message,
+                                    *retry_after_secs,
+                                ));
                             }
                             send_best_effort(&tx, Ok(event)).await;
                             return Ok(());

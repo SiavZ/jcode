@@ -46,6 +46,7 @@
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_catalog_merge_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_input_modalities_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_pricing_deadlock_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_stream_options_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/azure_wire.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/catalog_refresh.rs

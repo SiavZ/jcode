@@ -187,11 +187,11 @@
 // ├── ./crates/jcode-tui/src/tui/{memory_profile.rs, mod.rs, mod_helpers_01.rs, render_state.rs}
 // ├── ./crates/jcode-tui/src/tui/{ui_messages_tool_rendering.rs, ui_todo_changes.rs, ui_tools.rs}
 // ├── ./crates/jcode-tui/src/tui/dialog/{task_output.rs} ./crates/jcode-tui/src/tui/ui_diff/{change_counts.rs, tests.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_header/{header_tests.rs} ./crates/jcode-tui/src/tui/ui_messages/{background_progress.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_messages/{background_task.rs, edit_tool_diff_tests.rs, inline_diff_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_messages/{scheduled_run_tests.rs, swarm_notification.rs, todo_assessment_update_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_tool_output_tests.rs, tool_card_tests.rs, tool_failure_row_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_messages/{tool_render_tests.rs, tool_row_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_file_diff/{cache.rs} ./crates/jcode-tui/src/tui/ui_header/{header_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{background_progress.rs, background_task.rs, edit_tool_diff_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{inline_diff_tests.rs, scheduled_run_tests.rs, swarm_notification.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_assessment_update_tests.rs, todo_tool_output_tests.rs, tool_card_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{tool_failure_row_tests.rs, tool_render_tests.rs, tool_row_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tools/{summary.rs, summary_actions.rs, summary_agents.rs, summary_files.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tools/{usage_header.rs} ./src/bin/memory_recall_bench/{query_replay.rs, topic_gate.rs}
 // ├── ./src/bin/tui_bench/{bench_state.rs, session_import.rs, tui_state.rs} ./src/cli/acp/jcode_ext/{background_tasks.rs}

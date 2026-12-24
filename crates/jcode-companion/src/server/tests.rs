@@ -129,6 +129,21 @@ fn power_lease_expires_without_renewal() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn a_line_without_an_end_is_refused_at_the_size_limit() {
+    let (mut client, server) = jcode_transport::Stream::pair().unwrap();
+    let companion = companion();
+    // The client keeps its end open, so only the size check can finish this.
+    let (sent, served) = tokio::join!(
+        client.write_all(&[b'x'; MAX_REQUEST_BYTES + 1]),
+        tokio::time::timeout(Duration::from_secs(5), serve(server, &companion)),
+    );
+    sent.unwrap();
+    let error = served.expect("the size limit ends the connection");
+    assert_eq!(error.unwrap_err().to_string(), "request too large");
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn serves_requests_over_the_socket() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("companion.sock");

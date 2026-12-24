@@ -381,6 +381,15 @@ fn source_key_mapping_keeps_an_already_prefixed_profile_key() {
         source_key_for_provider_label("OpenAI-Compatible:NVIDIA-NIM", None),
         "openai-compatible:nvidia-nim"
     );
+    // A custom profile name keeps its case, as in the spend recorder's key.
+    assert_eq!(
+        source_key_for_provider_label("openai-compatible:MyProxy", None),
+        profile_source_key("MyProxy")
+    );
+    assert_eq!(
+        source_key_for_provider_label("OpenRouter", Some("openai-compatible:MyProxy")),
+        profile_source_key("MyProxy")
+    );
     // An empty profile id is not a profile key; it keeps the old fallback.
     assert_eq!(
         source_key_for_provider_label("openai-compatible:", None),

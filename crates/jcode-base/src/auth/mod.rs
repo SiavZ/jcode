@@ -110,7 +110,7 @@
 // ├── ./src/cli/auth_test/{run.rs} ./src/cli/cloud_move/transport/{credentials.rs}
 // ├── ./src/cli/commands/report_info/{auth_status.rs, tests.rs} ./src/cli/{commands_tests.rs, dispatch.rs, login.rs}
 // ├── ./src/cli/{provider_init.rs, startup.rs} ./src/cli/dispatch/{default_launch.rs, login_command.rs, server_lifecycle.rs}
-// ├── ./src/cli/login/{after_login.rs, scriptable.rs, vendor_flows.rs} ./src/cli/login/scriptable/{start.rs}
+// ├── ./src/cli/login/{scriptable.rs, vendor_flows.rs} ./src/cli/login/scriptable/{start.rs}
 // ├── ./src/cli/provider_init/{api_key_consent.rs, auto_detection.rs, oauth_consent.rs}
 // └── ./src/cli/provider_init/tests/{explicit_credentials.rs, external_auth_consent.rs}
 pub mod account_control;

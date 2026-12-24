@@ -2,9 +2,86 @@
 // Invariants: Permanent client failures stay fatal and transport failures retain actionable guidance.
 // Outbound module/file tree:
 // crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/tests.rs
+// ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
-// └── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/retry_policy.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/retry_policy.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
+
+/// Stream a body that stays without events for longer than the idle budget.
+fn run_with_quiet_start(quiet_frame: &'static [u8]) -> (Result<()>, String) {
+    use std::io::{Read, Write};
+    let _lock = crate::tests::ENV_LOCK.lock();
+    let _idle = crate::tests::EnvVarGuard::set("JCODE_STREAM_IDLE_TIMEOUT_SECS", "1");
+    jcode_base::config::invalidate_config_cache();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let api_base = format!("http://{}/v1", listener.local_addr().expect("addr"));
+    let server = std::thread::spawn(move || -> std::io::Result<()> {
+        let (mut stream, _) = listener.accept()?;
+        let _ = stream.read(&mut [0u8; 65536])?;
+        stream.write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
+        )?;
+        for _ in 0..6 {
+            stream.write_all(quiet_frame)?;
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+        stream.write_all(b"data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+    });
+    let run = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(async {
+            let (tx, mut rx) = mpsc::channel(64);
+            let result = stream_response(
+                Client::new(),
+                api_base,
+                ProviderAuth::None {
+                    label: "test".to_string(),
+                },
+                false,
+                "conv",
+                &mut serde_json::json!({"model": "glm-5.3", "messages": [], "stream": true}),
+                false, // No output-limit correction.
+                false, // Not Azure Responses.
+                tx,
+                Arc::new(Mutex::new(None)),
+                "glm-5.3".to_string(),
+                false, // Exercise chat-completions, not the Responses API.
+                &mut AttemptUsage::default(),
+            )
+            .await;
+            let mut text = String::new();
+            while let Some(event) = rx.recv().await {
+                if let Ok(StreamEvent::TextDelta(delta)) = event {
+                    text.push_str(&delta);
+                }
+            }
+            (result, text)
+        });
+    // The silent case closes the socket while the server is still writing.
+    let _ = server.join().expect("server thread");
+    run
+}
+
+#[test]
+fn keepalive_comments_extend_the_idle_window() {
+    let (result, text) = run_with_quiet_start(b": keepalive\n\n");
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(text, "done");
+}
+
+#[test]
+fn a_silent_stream_still_times_out() {
+    let (result, text) = run_with_quiet_start(b"");
+    let error = format!("{:#}", result.expect_err("silence must end the attempt"));
+    assert!(error.contains("no data received for 1 seconds"), "{error}");
+    assert_eq!(text, "");
+}
 
 #[test]
 fn local_endpoint_hint_mentions_ollama_actions() {

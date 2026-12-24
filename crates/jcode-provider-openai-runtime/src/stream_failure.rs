@@ -2,6 +2,7 @@
 
 use super::{WEBSOCKET_UPGRADE_REQUIRED_ERROR, WsError};
 use jcode_provider_core::recovery::{error_body_stop, turn_stop};
+use jcode_provider_core::retry_after::{RetryAfter, error_with_retry_after};
 
 #[derive(Debug)]
 pub(super) enum OpenAIStreamFailure {
@@ -45,6 +46,16 @@ impl OpenAIStreamFailure {
             Some(stop) => Self::Other(anyhow::Error::msg(stop.marker())),
             None => Self::FallbackToHttps(anyhow::Error::msg(fallback)),
         }
+    }
+
+    /// A retryable error event inside an accepted stream, with the delay the
+    /// server asked for.
+    pub(super) fn stream_error(message: &str, retry_after_secs: Option<u64>) -> Self {
+        Self::Other(error_with_retry_after(
+            format!("Stream error: {message}"),
+            retry_after_secs
+                .map(|secs| RetryAfter::from_duration(std::time::Duration::from_secs(secs))),
+        ))
     }
 
     pub(super) fn permits_continuation_replay(message: &str) -> bool {
@@ -108,6 +119,20 @@ mod tests {
                 OpenAIStreamFailure::FallbackToHttps(_)
             ));
         }
+    }
+
+    #[test]
+    fn stream_error_keeps_the_server_retry_delay() {
+        use jcode_provider_core::retry_after::retry_after_from_error;
+        let error = OpenAIStreamFailure::stream_error("Rate limit reached", Some(4)).into_error();
+        assert_eq!(error.to_string(), "Stream error: Rate limit reached");
+        let delay = retry_after_from_error(&error).expect("server delay");
+        assert!(
+            delay.as_secs_f32() > 3.0 && delay.as_secs() <= 4,
+            "{delay:?}"
+        );
+        let error = OpenAIStreamFailure::stream_error("overloaded", None).into_error();
+        assert!(retry_after_from_error(&error).is_none());
     }
 
     #[test]

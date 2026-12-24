@@ -34,6 +34,20 @@ pub fn profile_source_key(id: &str) -> String {
         .unwrap_or_else(|| format!("openai-compatible:{id}"))
 }
 
+/// Ledger key for an `openai-compatible:<id>` label. Built-in ids are
+/// lowercase. A `[providers.<name>]` name keeps its case, because the spend
+/// recorder and the config lookup use it unchanged.
+fn prefixed_profile_source_key(label: &str) -> Option<String> {
+    const PREFIX: &str = "openai-compatible:";
+    label
+        .get(..PREFIX.len())
+        .filter(|prefix| prefix.eq_ignore_ascii_case(PREFIX))?;
+    let id = label[PREFIX.len()..].trim();
+    let id = crate::provider_catalog::openai_compatible_profile_by_id(id)
+        .map_or(id, |profile| profile.id);
+    (!id.is_empty()).then(|| profile_source_key(id))
+}
+
 /// A plan key is still an HTTP API key, but it is not a metered login.
 /// Z.AI also supports pay-as-you-go, so it needs a route or quota check.
 pub fn subscription_profile(id: &str) -> bool {
@@ -104,9 +118,6 @@ pub fn source_key_for_provider_label(label: &str, runtime_provider: Option<&str>
         return label.to_owned();
     }
     let normalized = label.to_ascii_lowercase();
-    let runtime = runtime_provider
-        .map(|value| value.trim().to_ascii_lowercase())
-        .filter(|value| !value.is_empty());
 
     // A label that is already a ledger source key names its own profile:
     // `openai-compatible:<id>` is the identity the ledger keys on, and the
@@ -115,11 +126,8 @@ pub fn source_key_for_provider_label(label: &str, runtime_provider: Option<&str>
     // transport name for every direct profile). Without this, such a label
     // falls through to the `contains("openai")` branch and is billed to
     // `openai:api-key`.
-    if let Some(profile_id) = normalized.strip_prefix("openai-compatible:") {
-        let profile_id = profile_id.trim();
-        if !profile_id.is_empty() {
-            return profile_source_key(profile_id);
-        }
+    if let Some(key) = prefixed_profile_source_key(label) {
+        return key;
     }
 
     // OpenRouter first: the catalog also carries an `openrouter` compatible
@@ -127,16 +135,14 @@ pub fn source_key_for_provider_label(label: &str, runtime_provider: Option<&str>
     if normalized.contains("openrouter") {
         // The OpenRouter slot multiplexes direct profiles; prefer the runtime
         // provider key when it names one.
-        if let Some(runtime) = runtime.as_deref() {
-            if let Some(id) = runtime.strip_prefix("openai-compatible:")
-                && !id.is_empty()
-            {
-                return profile_source_key(id);
+        if let Some(runtime) = runtime_provider.map(str::trim) {
+            if let Some(key) = prefixed_profile_source_key(runtime) {
+                return key;
             }
-            if native_profile_source_key(runtime).is_none()
-                && crate::provider_catalog::openai_compatible_profile_by_id(runtime).is_some()
+            if let Some(profile) = crate::provider_catalog::openai_compatible_profile_by_id(runtime)
+                && native_profile_source_key(profile.id).is_none()
             {
-                return profile_source_key(runtime);
+                return profile_source_key(profile.id);
             }
         }
         return "openrouter".to_string();

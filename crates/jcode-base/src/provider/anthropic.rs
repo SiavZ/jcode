@@ -37,7 +37,8 @@
 // ├── crates/jcode-base/src/usage/anthropic_reset.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_cache_stats.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_attribution.rs
-// └── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/token_cost.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/token_cost.rs
+// └── src/cli/provider_init/oauth_consent.rs
 
 //! Anthropic provider shared helpers (compatibility shim).
 //!

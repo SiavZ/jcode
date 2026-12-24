@@ -184,10 +184,7 @@ impl OpenAIResponsesStream {
             return Some(event);
         }
 
-        while let Some(pos) = self.buffer.find("\n\n") {
-            let event_str = self.buffer[..pos].to_string();
-            self.buffer = self.buffer[pos + 2..].to_string();
-
+        while let Some(event_str) = jcode_core::util::take_sse_event(&mut self.buffer) {
             let mut data_lines = Vec::new();
             for line in event_str.lines() {
                 if let Some(data) = jcode_core::util::sse_data_line(line) {
@@ -246,6 +243,14 @@ impl Stream for OpenAIResponsesStream {
                 }
                 Poll::Ready(None) => {
                     let this = &mut *self;
+                    this.buffer.push_str(&this.utf8.flush());
+                    // The last event may lack its closing blank line.
+                    let end = this.buffer.trim_end().len();
+                    if end > 0 {
+                        this.buffer.truncate(end);
+                        this.buffer.push_str("\n\n");
+                        continue;
+                    }
                     this.response_text.finish(None, &mut this.pending);
                     return Poll::Ready(this.pending.pop_front().map(Ok));
                 }

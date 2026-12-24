@@ -30,6 +30,7 @@
 use anyhow::Result;
 use bytes::Bytes;
 use futures::{Stream, StreamExt};
+use jcode_core::util::take_sse_event;
 use jcode_message_types::StreamEvent;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -43,25 +44,6 @@ mod usage;
 
 fn truncated_stream_payload_context(data: &str) -> String {
     jcode_core::util::truncate_str(&data.trim().replace('\n', "\\n"), 240).to_string()
-}
-
-/// Pop the next complete SSE event off the front of `buffer`.
-///
-/// Accepts both `\n\n` and `\r\n\r\n` event delimiters. Only handling `\n\n`
-/// meant CRLF streams accumulated many events into one blob (see #565).
-/// Draining in place avoids the O(buffer^2) copy of reassigning the buffer.
-fn take_sse_event(buffer: &mut String) -> Option<String> {
-    let crlf = buffer.find("\r\n\r\n");
-    let lf = buffer.find("\n\n");
-    let (pos, sep_len) = match (crlf, lf) {
-        (Some(c), Some(l)) if c <= l => (c, 4),
-        (Some(c), None) => (c, 4),
-        (_, Some(l)) => (l, 2),
-        (None, None) => return None,
-    };
-    let event = buffer[..pos].to_string();
-    buffer.drain(..pos + sep_len);
-    Some(event)
 }
 
 /// Kimi endpoints (OpenRouter `moonshotai/kimi-k2*`, the Kimi coding
@@ -230,24 +212,22 @@ impl OpenRouterStream {
                     // being discarded here (#609). Try to recover the individual
                     // objects before giving up.
                     if let Some(split) = jcode_core::util::split_concatenated_json(data) {
+                        if split.objects.is_empty() {
+                            // Hold the truncated object back and prepend it to the
+                            // next event's payload rather than dropping it.
+                            self.partial_json = split.trailing_partial;
+                            continue;
+                        }
+                        // Requeue the truncated object last. Held back now, it
+                        // would be glued to the first complete object instead.
                         let mut requeued = String::new();
-                        for object in &split.objects {
+                        for object in split.objects.iter().chain(&split.trailing_partial) {
                             requeued.push_str("data: ");
                             requeued.push_str(object);
                             requeued.push_str("\n\n");
                         }
-                        if let Some(partial) = &split.trailing_partial {
-                            // Hold the truncated object back and prepend it to the
-                            // next event's payload rather than dropping it.
-                            self.partial_json = Some(partial.clone());
-                        }
-                        if !requeued.is_empty() {
-                            self.buffer.insert_str(0, &requeued);
-                            continue;
-                        }
-                        if split.trailing_partial.is_some() {
-                            continue;
-                        }
+                        self.buffer.insert_str(0, &requeued);
+                        continue;
                     }
                     jcode_logging::warn(&format!(
                         "OpenRouter SSE JSON parse failed for model {}: {} payload={} ",
@@ -325,11 +305,10 @@ impl OpenRouterStream {
             if let Some(choices) = parsed.get("choices").and_then(|c| c.as_array()) {
                 for choice in choices {
                     if let Some(delta) = choice.get("delta").or_else(|| choice.get("message")) {
-                        if let Some(reasoning_content) = delta
-                            .get("reasoning_content")
-                            .or_else(|| delta.get("reasoning"))
-                            .and_then(|c| c.as_str())
-                            && !reasoning_content.is_empty()
+                        // Some proxies send both fields and leave one null or empty.
+                        if let Some(reasoning_content) = ["reasoning_content", "reasoning"]
+                            .into_iter()
+                            .find_map(|key| delta[key].as_str().filter(|text| !text.is_empty()))
                         {
                             // Only Kimi endpoints are known to stream reasoning
                             // as cumulative snapshots (each chunk repeats the

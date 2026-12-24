@@ -139,6 +139,7 @@
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_pricing_deadlock_tests.rs, openrouter_sse_stream.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_tests_additional_tests.rs, reasoning.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{wire_cases_1_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/{tests.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{azure_wire.rs, context_limits.rs, effort_selection.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{image_input.rs, model_switching.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{named_capabilities.rs, profile_options.rs}
@@ -193,7 +194,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{compacted_windows.rs, overload_replay.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{recovery_directives.rs, restored_session_state.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{spawn_restoration.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{part_02.rs, spawn_restoration.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/{part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/{part_01.rs}

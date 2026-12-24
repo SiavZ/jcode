@@ -161,6 +161,31 @@ async fn connect_fails_fast_when_server_exits_before_initialize() {
 }
 
 #[tokio::test]
+async fn shutdown_does_not_wait_for_a_server_that_stopped_reading() {
+    let mut config = fake_server_config();
+    config.args[1] =
+        config.args[1].replace("\"tools\":[]}}\\n'", "\"tools\":[]}}\\n'; exec sleep 60");
+    assert!(config.args[1].contains("exec sleep"));
+    let mut client = McpClient::connect("stuck".to_string(), &config)
+        .await
+        .expect("connect");
+    // Larger than a pipe buffer, so the writer blocks and the queue fills up.
+    let message = "x".repeat(1 << 18);
+    while let Ok(sent) = tokio::time::timeout(
+        std::time::Duration::from_millis(200),
+        client.handle.writer_tx.send(message.clone()),
+    )
+    .await
+    {
+        sent.expect("server is still running");
+    }
+
+    tokio::time::timeout(std::time::Duration::from_secs(10), client.shutdown())
+        .await
+        .expect("shutdown must not wait for queue space");
+}
+
+#[tokio::test]
 async fn connect_in_dir_sets_subprocess_cwd() {
     // Issue #557: owned MCP servers must run in the session project dir.
     let dir = tempfile::tempdir().expect("tempdir");

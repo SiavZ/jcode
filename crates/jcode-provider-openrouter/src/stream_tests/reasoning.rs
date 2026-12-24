@@ -94,6 +94,17 @@ fn kimi_reasoning_snapshots_are_still_prefix_stripped() {
 }
 
 #[test]
+fn empty_reasoning_content_does_not_hide_the_alias() {
+    for unused in ["null", "\"\""] {
+        let mut stream = test_stream();
+        stream.buffer = format!(
+            "data: {{\"choices\":[{{\"delta\":{{\"reasoning_content\":{unused},\"reasoning\":\"thinking\"}}}}]}}\n\n"
+        );
+        assert_eq!(drain_reasoning(&mut stream), "thinking", "{unused}");
+    }
+}
+
+#[test]
 fn parse_next_event_accepts_reasoning_delta_alias() {
     let provider_pin = Arc::new(std::sync::Mutex::new(None));
     let mut stream = OpenRouterStream::new(

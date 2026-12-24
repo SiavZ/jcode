@@ -359,11 +359,11 @@ impl McpClient {
             #[cfg(unix)]
             Backend::Peer(writer) => writer.abort(),
             Backend::Stdio(child) => {
+                // Never wait here: a full queue means the server stopped reading.
                 let _ = self
                     .handle
                     .writer_tx
-                    .send("{\"jsonrpc\":\"2.0\",\"method\":\"shutdown\"}\n".to_string())
-                    .await;
+                    .try_send("{\"jsonrpc\":\"2.0\",\"method\":\"shutdown\"}\n".to_string());
 
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
 

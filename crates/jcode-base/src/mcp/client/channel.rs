@@ -8,13 +8,18 @@
 // ├── crates/jcode-base/src/mcp/protocol.rs
 // ├── crates/jcode-base/src/mcp/protocol/config.rs
 // ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── external: regex [runtime]
 // ├── external: serde_json [runtime]
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/mcp/client/channel.rs
+// ├── crates/jcode-base/src/mcp/channel_project_tests.rs
 // └── crates/jcode-base/src/mcp/client.rs
 use super::super::protocol::{CLAUDE_CHANNEL_CAPABILITY, McpServerConfig, ServerCapabilities};
 use serde_json::Value;
+
+/// Messages kept while no session owns the server yet.
+pub(super) const MAX_PENDING_MESSAGES: usize = 256;
 
 /// Where `notifications/claude/channel` messages go. Messages that arrive
 /// before the owning session is known wait in `pending`.
@@ -51,10 +56,21 @@ pub(super) fn publish_channel_message(session_id: &str, notification: String) {
     ));
 }
 
+/// Peer text must not close its own block or open another one, or it could
+/// pose as text from the user.
+fn neutralize_channel_tags(text: &str) -> std::borrow::Cow<'_, str> {
+    static CHANNEL_TAG: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)<(\s*/?\s*channel)").expect("valid channel tag pattern")
+    });
+    CHANNEL_TAG.replace_all(text, "&lt;$1")
+}
+
 /// Render a channel push the way Claude Code shows it to the model, so server
 /// instructions that refer to `<channel source=...>` blocks still apply.
 fn format_channel_message(server: &str, params: Option<&Value>) -> String {
-    let attr = |value: &str| value.replace('&', "&amp;").replace('"', "&quot;");
+    let attr = |value: &str| {
+        neutralize_channel_tags(&value.replace('&', "&amp;").replace('"', "&quot;")).into_owned()
+    };
     let mut tag = format!("<channel source=\"{}\"", attr(server));
     if let Some(meta) = params
         .and_then(|p| p.get("meta"))
@@ -71,6 +87,7 @@ fn format_channel_message(server: &str, params: Option<&Value>) -> String {
         .and_then(|p| p.get("content"))
         .and_then(Value::as_str)
         .unwrap_or_default();
+    let content = neutralize_channel_tags(content);
     format!("{tag}>\n{content}\n</channel>")
 }
 
@@ -109,6 +126,14 @@ pub(super) fn handle_server_notification(
     }
     match route.owner.clone() {
         Some(owner) => publish_channel_message(&owner, notification),
-        None => route.pending.push(notification),
+        None => {
+            if route.pending.len() >= MAX_PENDING_MESSAGES {
+                route.pending.remove(0);
+                crate::logging::warn(&format!(
+                    "MCP [{server}]: dropped the oldest channel message, {MAX_PENDING_MESSAGES} are waiting for a session"
+                ));
+            }
+            route.pending.push(notification);
+        }
     }
 }

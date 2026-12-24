@@ -67,6 +67,7 @@
 // ├── crates/jcode-tui/src/tui/app/turn_memory.rs
 // ├── src/bin/memory_recall_bench/embedding_backends.rs
 // ├── src/bin/memory_recall_bench/query_replay.rs
+// ├── src/bin/memory_recall_bench/retrievers.rs
 // ├── src/bin/memory_recall_bench/topic_gate.rs
 // ├── src/cli/cloud_move/departure.rs
 // ├── src/cli/cloud_move/session_install.rs

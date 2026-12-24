@@ -116,7 +116,11 @@ pub(super) async fn forward_events(
                 if matches!(event, StreamEvent::MessageEnd { .. }) {
                     saw_message_end = true;
                 }
-                if let StreamEvent::Error { message, .. } = &event {
+                if let StreamEvent::Error {
+                    message,
+                    retry_after_secs,
+                } = &event
+                {
                     // An error frame ends the response. Do not wait for EOF
                     // or turn a terminal failure into a second timeout error.
                     if jcode_provider_core::recovery::turn_stop(message).is_some() {
@@ -153,10 +157,10 @@ pub(super) async fn forward_events(
                                 ),
                             ],
                         );
-                        return Err(OpenAIStreamFailure::Other(anyhow::anyhow!(
-                            "Stream error: {}",
-                            message
-                        )));
+                        return Err(OpenAIStreamFailure::stream_error(
+                            message,
+                            *retry_after_secs,
+                        ));
                     }
                     drop(tx.send(Ok(event)).await);
                     return Ok(());

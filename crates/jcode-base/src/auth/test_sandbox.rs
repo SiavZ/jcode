@@ -75,8 +75,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/{auth_claude_cli_tests.rs, turn_recovery_tests.rs, turn_usage_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/turn_recovery_tests/{response_receipts.rs, tool_receipts.rs}
 // ├── ./crates/jcode-tui/src/tui/app/turn_usage_tests/{accepted_prompts.rs} ./crates/jcode-voice/src/{tests.rs}
-// ├── ./src/cli/args/tests/{account_pins.rs} ./src/cli/cloud_group_tests/{activation.rs}
-// └── ./src/cli/commands/report_info/{tests.rs}
+// ├── ./src/cli/args/tests/{account_pins.rs} ./src/cli/auth_test/{live_verification.rs}
+// └── ./src/cli/cloud_group_tests/{activation.rs} ./src/cli/commands/report_info/{tests.rs} ./src/cli/login/{tests.rs}
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 

@@ -62,7 +62,8 @@ pub(super) fn history_provider_name_from_session(
                 let profile_id = other.strip_prefix("openai-compatible:").unwrap_or(other);
                 crate::provider_catalog::openai_compatible_profile_by_id(profile_id)
                     .map(|profile| profile.display_name.to_string())
-                    .unwrap_or_else(|| other.to_string())
+                    // A custom profile name is case-sensitive in the config.
+                    .unwrap_or_else(|| key.to_string())
             }
         }
     };

@@ -73,7 +73,6 @@
 // ├── src/cli/hot_exec/install_update.rs
 // ├── src/cli/hot_exec/restart.rs
 // ├── src/cli/hot_exec/source_update.rs
-// ├── src/cli/login/azure.rs
 // ├── src/cli/startup.rs
 // ├── src/cli/startup/update_check.rs
 // └── src/cli/tui_launch/session_picker.rs

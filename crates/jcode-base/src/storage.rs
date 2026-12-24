@@ -300,6 +300,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/{reload_input_state.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/{clear_view_keys.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_02/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/serverless_local_resume/{rejections.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/{diagram_layout.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{command_catalog.rs, wheel_routing.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/{part_02.rs}
@@ -328,7 +329,7 @@
 // ├── ./src/cli/{hot_exec.rs, provider_init_tests.rs, startup.rs} ./src/cli/cloud_move/{checkout_restore.rs, cli.rs}
 // ├── ./src/cli/cloud_move/{credentials.rs, departure.rs, export.rs, host_markers.rs, location.rs, machine_facts.rs}
 // ├── ./src/cli/cloud_move/{receive.rs, return_session.rs, return_state.rs, session_install.rs}
-// ├── ./src/cli/cloud_move/transport/{preflight.rs} ./src/cli/cloud_replace/{tests.rs}
+// ├── ./src/cli/cloud_move/transport/{preflight.rs} ./src/cli/cloud_replace/{tests.rs} ./src/cli/cloud_session_ops/{tests.rs}
 // ├── ./src/cli/commands/cloud_sessions/{config.rs, sync.rs} ./src/cli/commands/menubar/{sandbox.rs}
 // ├── ./src/cli/commands/{provider_setup.rs, todo_followup.rs} ./src/cli/commands/provider_setup/{tests.rs}
 // ├── ./src/cli/commands/tests/{auth_test_planning.rs, auto_poke_followups.rs, background_completions.rs}
@@ -338,6 +339,7 @@
 // ├── ./src/cli/login/{vendor_flows.rs} ./src/cli/login/google/{transactional_tests.rs}
 // ├── ./src/cli/login/scriptable/{complete_oauth.rs, pending.rs} ./src/cli/login/tests/{claude_code_reuse.rs, muse_login.rs}
 // ├── ./src/cli/login/tests/{pending_login.rs} ./src/cli/provider_init/{api_key_consent.rs}
+// ├── ./src/cli/ssh_transport/tests/{ssh_command.rs} ./src/cli/startup/{update_check.rs}
 // └── ./src/cli/tui_launch/{cloud_resume.rs}
 #![cfg_attr(test, allow(clippy::items_after_test_module))]
 

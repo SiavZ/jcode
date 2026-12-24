@@ -34,7 +34,7 @@ use jcode_base::companion_client::{
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 mod socket;
 use socket::bind;
@@ -337,7 +337,15 @@ pub async fn run(options: CompanionOptions) -> Result<()> {
         let companion = companion.clone();
         async move {
             loop {
-                let (stream, _) = listener.accept().await?;
+                let stream = match listener.accept().await {
+                    Ok((stream, _)) => stream,
+                    // Often temporary, for example too many open files.
+                    Err(error) => {
+                        jcode_base::logging::warn(&format!("companion: accept: {error}"));
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        continue;
+                    }
+                };
                 let companion = companion.clone();
                 tokio::spawn(async move {
                     if let Err(error) = serve(stream, &companion).await {
@@ -356,7 +364,7 @@ pub async fn run(options: CompanionOptions) -> Result<()> {
         _ = maintenance => Ok(()),
     };
     companion.release_power();
-    // A signal or accept error can win the race with the next tick.
+    // A signal can win the race with the next tick.
     #[cfg(unix)]
     if let Ok(_lock) = lock_socket_dir(&options.socket) {
         remove_if_same_socket(&options.socket, binding.identity)?;
@@ -370,7 +378,11 @@ async fn serve(stream: jcode_transport::Stream, companion: &Companion) -> Result
     let mut line = String::new();
     loop {
         line.clear();
-        let read = reader.read_line(&mut line).await?;
+        // Stop one byte past the limit: a line may never end.
+        let read = (&mut reader)
+            .take(MAX_REQUEST_BYTES as u64 + 1)
+            .read_line(&mut line)
+            .await?;
         if read == 0 {
             return Ok(());
         }

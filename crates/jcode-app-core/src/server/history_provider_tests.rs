@@ -97,6 +97,15 @@ fn history_provider_name_maps_a_compatible_profile_key_to_its_label() {
     );
 }
 
+#[test]
+fn history_provider_name_keeps_the_case_of_a_custom_profile() {
+    let session = session_with_provider_key(Some("openai-compatible:MyProxy"));
+    assert_eq!(
+        history_provider_name_from_session(&session).as_deref(),
+        Some("openai-compatible:MyProxy")
+    );
+}
+
 /// The same profile is also persisted bare (`deepseek`, the session
 /// vocabulary). Both shapes must report the profile's display name instead
 /// of the raw key (#1286).

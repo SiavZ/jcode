@@ -111,6 +111,28 @@ fn responses_empty_chunks_do_not_reset_transport_idle() {
     assert!(stream.transport_idle_for() >= std::time::Duration::from_secs(300));
 }
 
+/// Every event of a body that arrives in one chunk and then ends.
+fn events_of(body: &'static str) -> Vec<StreamEvent> {
+    use futures::StreamExt;
+    let input = futures::stream::iter([Ok(Bytes::from(body))]);
+    futures::executor::block_on_stream(OpenAIResponsesStream::new(input).map(Result::unwrap))
+        .collect()
+}
+
+#[test]
+fn crlf_delimited_events_are_parsed() {
+    let events = events_of(concat!(
+        "event: response.output_text.delta\r\n",
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\r\n\r\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\r\n\r\n",
+    ));
+    assert!(matches!(&events[0], StreamEvent::TextDelta(text) if text == "hi"));
+    assert!(matches!(
+        events.last(),
+        Some(StreamEvent::MessageEnd { .. })
+    ));
+}
+
 #[path = "stream_tests/usage.rs"]
 mod usage;
 
@@ -209,6 +231,21 @@ fn parse_openai_response_event_ignores_malformed_json_chunks() {
     assert!(streaming_tool_calls.is_empty());
     assert!(completed_tool_items.is_empty());
     assert!(pending.is_empty());
+}
+
+#[test]
+fn last_event_without_a_blank_line_is_parsed_at_eof() {
+    for body in [
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}",
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\r\n",
+        "data: [DONE]\r\n",
+    ] {
+        assert!(
+            matches!(events_of(body).last(), Some(StreamEvent::MessageEnd { .. })),
+            "{body}"
+        );
+    }
+    assert!(events_of("data: {\"type\":\"response.comp").is_empty());
 }
 
 #[test]

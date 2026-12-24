@@ -35,6 +35,22 @@ fn malformed_frames_fail_pending_requests_and_preserve_protocol_reason() {
     }
 }
 
+#[test]
+fn events_opened_after_a_disconnect_end_at_once() {
+    let client = fake_harness(|_, writer| {
+        writer.write_all(b"not JSON\n").unwrap();
+        writer.flush().unwrap();
+    });
+    let before = client.events(None);
+    client.ping().expect_err("the malformed frame disconnects");
+    assert!(before.next().is_none());
+
+    let after = client.events(None);
+    let (ended, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || ended.send(after.next().is_none()));
+    assert_eq!(wait.recv_timeout(Duration::from_secs(5)), Ok(true));
+}
+
 /// When the harness goes away, in-flight requests fail instead of blocking on
 /// a reply that can never arrive.
 #[test]

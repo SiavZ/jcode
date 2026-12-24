@@ -214,6 +214,42 @@ fn load_save_roundtrip_via_temp_home() {
     jcode_env::remove_var("JCODE_HOME");
 }
 
+#[test]
+fn sync_server_does_not_count_a_failed_save_as_written() {
+    let _guard = crate::storage::lock_test_env();
+    let tmp = tempfile::tempdir().unwrap();
+    jcode_env::set_var("JCODE_HOME", tmp.path());
+    let config = cfg("node", &["failed-save.js"]);
+    let tools = vec![tool("alpha")];
+
+    // A directory in place of the cache file makes the final rename fail.
+    let blocker = tmp.path().join(CACHE_FILE);
+    std::fs::create_dir(&blocker).unwrap();
+    assert!(!McpSchemaCache::sync_server("failed-srv", &config, &tools));
+    std::fs::remove_dir(&blocker).unwrap();
+    assert!(McpSchemaCache::sync_server("failed-srv", &config, &tools));
+    jcode_env::remove_var("JCODE_HOME");
+}
+
+#[test]
+fn sync_server_writes_a_change_in_annotations_only() {
+    let _guard = crate::storage::lock_test_env();
+    let tmp = tempfile::tempdir().unwrap();
+    jcode_env::set_var("JCODE_HOME", tmp.path());
+    let config = cfg("node", &["annotations.js"]);
+    let mut tools = vec![tool("alpha")];
+    assert!(McpSchemaCache::sync_server("hint-srv", &config, &tools));
+    tools[0].annotations = Some(json!({"readOnlyHint": true}));
+    assert!(McpSchemaCache::sync_server("hint-srv", &config, &tools));
+    assert!(!McpSchemaCache::sync_server("hint-srv", &config, &tools));
+    let cache = McpSchemaCache::load();
+    assert_eq!(
+        cache.tools_for("hint-srv", &config).unwrap()[0].annotations,
+        tools[0].annotations
+    );
+    jcode_env::remove_var("JCODE_HOME");
+}
+
 /// Every session reports each shared server's connection. Only the first
 /// report of a catalog should touch the file; identical repeats must be free,
 /// and an external rewrite of the file must not be masked by the memo.
