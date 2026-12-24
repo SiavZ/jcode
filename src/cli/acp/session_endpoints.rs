@@ -319,7 +319,7 @@ impl AcpRuntime {
         let session = self.sessions.lock().await.get(&session_id).cloned();
         if let Some(session) = &session
             && !session.prompt_running.load(Ordering::SeqCst)
-            && let Some(turn) = session.open_turn()
+            && let Some(turn) = session.daemon_open_turn()
         {
             // No prompt drives this turn, so `cancel_requested` stays clear:
             // it would refuse the next prompt's requests.

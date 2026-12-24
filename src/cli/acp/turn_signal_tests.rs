@@ -173,9 +173,13 @@ async fn a_client_that_did_not_opt_in_sees_nothing_new() {
         read.unwrap();
     }
     assert!(!line.contains("_jcode/turn"), "{line}");
-    cancel(&runtime).await;
-    no_daemon_request(&mut daemon).await;
     assert!(session.open_turn().is_none());
+    // Its Stop still ends the turn it was never told about.
+    cancel(&runtime).await;
+    let Request::Cancel { turn: named, .. } = daemon_request(&mut daemon).await else {
+        panic!("expected a cancel");
+    };
+    assert_eq!(named, Some(turn(4)));
 }
 
 /// T3 drops a report whose `retryAfterSecs` is null and reads a 1 to 20 digit id.
