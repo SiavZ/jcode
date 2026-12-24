@@ -1298,7 +1298,8 @@
         {"target": "crates/jcode-tui/src/tui/status_rows.rs", "kind": "static", "usage": "test", "evidence": "BackgroundTaskRowStatus"},
         {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "runtime, time"},
         {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, time"},
-        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json!, Value, from_value"}
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json!, Value, from_value"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "crate::config::CompactionMode"}
       ]
     },
     "crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/pending_model_switch.rs": {

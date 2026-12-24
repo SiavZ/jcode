@@ -265,7 +265,7 @@
       "build_identity": "jcode-app-core",
       "reusable": false,
       "purpose": "Check remote timeouts and reload handling for long-running shell work.",
-      "invariants": "A timeout hands off one outer task and a terminating signal prevents subsequent side effects.",
+      "invariants": "A timeout keeps the remote call until its result and a terminating signal prevents subsequent side effects.",
       "public_api": [],
       "tests": ["crates/jcode-app-core/src/agent/handoff_deadline_cleanup_tests.rs"],
       "registrations": ["turn_streaming_mpsc_handoff_tests.rs mod deadline_cleanup"],

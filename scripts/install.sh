@@ -1,4 +1,28 @@
 #!/usr/bin/env bash
+# Purpose: Install a published Jcode release on Linux, macOS, FreeBSD, Termux or Git Bash, or build its tag from source.
+# Invariants: Downloads need a matching SHA-256, source builds pass the auth gate, and only the new binary publishes builds.
+# Outbound module/file tree:
+# scripts/install.sh
+# ├── Cargo.toml
+# ├── external: awk [runtime]
+# ├── external: cargo [build]
+# ├── external: curl [runtime]
+# ├── external: cygpath [runtime]
+# ├── external: git [build]
+# ├── external: jcode [runtime]
+# ├── external: openssl [runtime]
+# ├── external: patchelf [runtime]
+# ├── external: powershell.exe [runtime]
+# ├── external: python3 [runtime]
+# ├── external: sha256sum [runtime]
+# ├── external: shasum [runtime]
+# ├── external: tar [runtime]
+# ├── external: xattr [runtime]
+# └── scripts/check_auth_regressions.sh
+# Inbound consuming file tree:
+# scripts/install.sh
+# ├── scripts/setup_friction_eval.sh
+# └── scripts/test_install_conversion.sh
 set -euo pipefail
 
 REPO="1jehuang/jcode"

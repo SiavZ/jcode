@@ -1,8 +1,8 @@
 {
-  "total": 2853,
+  "total": 2852,
   "totals_by_pattern": {
     "dot_ok": 1325,
-    "let_underscore": 818,
+    "let_underscore": 817,
     "unwrap_or_default": 710
   },
   "tracked_files": {
@@ -3789,7 +3789,7 @@
     "crates/jcode-tui/src/tui/ui_file_diff/cache.rs": {
       "dot_ok": 2,
       "let_underscore": 0,
-      "unwrap_or_default": 1
+      "unwrap_or_default": 2
     },
     "crates/jcode-tui/src/tui/ui_frame_metrics.rs": {
       "dot_ok": 2,
@@ -4041,11 +4041,6 @@
       "let_underscore": 0,
       "unwrap_or_default": 1
     },
-    "src/bin/memory_recall_bench/metrics.rs": {
-      "dot_ok": 0,
-      "let_underscore": 0,
-      "unwrap_or_default": 1
-    },
     "src/bin/memory_recall_bench/metrics_run.rs": {
       "dot_ok": 6,
       "let_underscore": 0,
@@ -4068,7 +4063,7 @@
     },
     "src/bin/tui_bench/bench_state.rs": {
       "dot_ok": 0,
-      "let_underscore": 2,
+      "let_underscore": 3,
       "unwrap_or_default": 1
     },
     "src/bin/tui_bench/session_import.rs": {
@@ -4309,11 +4304,6 @@
     "src/cli/provider_init/auto_detection.rs": {
       "dot_ok": 2,
       "let_underscore": 0,
-      "unwrap_or_default": 0
-    },
-    "src/cli/provider_init/login_bootstrap.rs": {
-      "dot_ok": 0,
-      "let_underscore": 2,
       "unwrap_or_default": 0
     },
     "src/cli/selfdev.rs": {

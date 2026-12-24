@@ -780,8 +780,13 @@
       "tests": ["crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/tests.rs"],
       "registrations": ["crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs mod tests"],
       "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "invalidate_config_cache"},
         {"target": "crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs", "kind": "static", "usage": "test", "evidence": "super::* stream scope"},
-        {"target": "crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/retry_policy.rs", "kind": "static", "usage": "test", "evidence": "local_endpoint_troubleshooting_hint, response_hint, PROVIDER_OUTAGE_HINT, http_status_hint, parsed_http_status"}
+        {"target": "crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/retry_policy.rs", "kind": "static", "usage": "test", "evidence": "local_endpoint_troubleshooting_hint, response_hint, PROVIDER_OUTAGE_HINT, http_status_hint, parsed_http_status"},
+        {"target": "crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs", "kind": "static", "usage": "test", "evidence": "ENV_LOCK, EnvVarGuard"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "io::Read, io::Write, net::TcpListener, thread::spawn, time::Duration"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "runtime::Builder"}
       ]
     },
     "crates/jcode-provider-openrouter-runtime/src/openrouter_stream_options_tests.rs": {

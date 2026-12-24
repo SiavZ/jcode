@@ -15,6 +15,8 @@
 # ├── .github/workflows/ci.yml
 # ├── crates/jcode-build-support/src/lib.rs
 # ├── scripts/check_guardrails.sh
+# ├── scripts/install.ps1
+# ├── scripts/install.sh
 # ├── scripts/install_ghe.sh
 # ├── scripts/install_release.sh
 # ├── scripts/test_check_auth_regressions.sh

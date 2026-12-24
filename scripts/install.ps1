@@ -1,3 +1,25 @@
+# Purpose: Install a published or local Jcode build on Windows and add its launcher directory to the user PATH.
+# Invariants: Downloads need a matching SHA-256, source builds are opt-in and gated, and only the new binary publishes builds.
+# Outbound module/file tree:
+# scripts/install.ps1
+# ├── Cargo.toml
+# ├── external: WScript.Shell [runtime]
+# ├── external: cargo [build]
+# ├── external: git [build]
+# ├── external: jcode [runtime]
+# ├── external: powershell [runtime]
+# ├── external: rustc [build]
+# ├── external: tar [runtime]
+# ├── external: user32.dll [runtime]
+# ├── external: vswhere.exe [build]
+# ├── external: winget [runtime]
+# └── scripts/check_auth_regressions.sh
+# Inbound consuming file tree:
+# scripts/install.ps1
+# ├── .github/scripts/verify_windows_install.ps1
+# ├── .github/scripts/windows_first_command.ps1
+# └── scripts/setup_friction_eval.sh
+
 <#
 .SYNOPSIS
     Install jcode on Windows.

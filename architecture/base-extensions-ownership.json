@@ -288,7 +288,8 @@
         {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "test", "evidence": "crate::bus::Bus::global"},
         {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs::create_dir"},
         {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "serde_json::json!"},
-        {"target": "external: uuid", "kind": "static", "usage": "test", "evidence": "uuid::Uuid::new_v4"}
+        {"target": "external: uuid", "kind": "static", "usage": "test", "evidence": "uuid::Uuid::new_v4"},
+        {"target": "crates/jcode-base/src/mcp/client/channel.rs", "kind": "static", "usage": "test", "evidence": "MAX_PENDING_MESSAGES"}
       ]
     },
     "crates/jcode-base/src/mcp/client_pagination_tests.rs": {

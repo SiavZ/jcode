@@ -20,6 +20,46 @@
       "alternatives": "Splitting inside merge commit 86852162cc would mix a refactor into conflict resolution and make later upstream merges of this file conflict. Changing variant shapes in a wire-schema file during conflict resolution risks silent SDK drift; the SDK source checks read this file's text.",
       "reason": "The file grew from 494 to 515 lines because the merge brought in upstream's changes (upstream copy: 801 lines). A time-bounded exception keeps the merge reviewable until the file is split.",
       "rereview_trigger": "Any source byte change, the split, or 2027-01-11, whichever comes first. Also any new ApiEvent variant or field."
+    },
+    "scripts/install.ps1": {
+      "owner": "phase00-scripts-powershell",
+      "reviewer": "Claude Opus 5.6 drafted from source. Claude Fable 5.2 integrated. No human review.",
+      "reviewed": "2026-12-24",
+      "expires": "2027-01-14",
+      "disposition": "bounded-exception",
+      "max_lines": 1280,
+      "sha256": "1020ea2168c2aaac545af381888265a0ad1a026d5d28403cc6096ab7cf9278d7",
+      "responsibilities": "Resolves the release tag, with a fallback to the newest release that has this platform's asset. Picks the x86_64 or ARM64 artifact, downloads it or takes a local artifact, verifies downloads by SHA-256 and checks the version the binary reports. Can build from source with -BuildFromSource. Publishes through the new binary's publish-build command, reloads a running server, updates the user and process PATH, optionally sets up Alacritty and the launch hotkey, and saves setup hints.",
+      "caller_effect_paths": "Users run it with `irm https://jcode.sh/install.ps1 | iex` or as a script block. .github/scripts/windows_first_command.ps1 and verify_windows_install.ps1 run it, scripts/test_windows_launcher_install.ps1, test_windows_offline_install.ps1 and test_windows_setup_evaluation.ps1 dot-source it, and scripts/setup_friction_eval.sh reads its text. It writes the builds store, the launcher, the user PATH, setup_hints.json and, when asked, a Startup shortcut.",
+      "state_authority": "It owns no store state. The new binary's publish-build command owns the builds store, channels and launcher under the store lock. The script itself writes the user PATH, setup_hints.json, the hotkey files and a temporary directory that it removes.",
+      "interfaces": "Script parameters InstallDir, Version, ArtifactExePath, ArtifactTgzPath, BuildFromSource, ConfigureAlacritty, ConfigureHotkey, SkipAlacrittySetup and SkipHotkeySetup. Environment variables include JCODE_HOME, JCODE_RELEASE_METADATA_BASE, JCODE_SKIP_SERVER_RELOAD, JCODE_INSTALL_SKIP_BINARY_VALIDATION and JCODE_INSTALL_PS1_IMPORT_ONLY. The Windows tests call its functions by name.",
+      "destinations": "None. The script must stay one file because `irm | iex` fetches only that file. New logic belongs in the jcode binary, as publish-build already does.",
+      "checks": "The three scripts/test_windows_*.ps1 files that load it, .github/scripts/verify_windows_install.ps1 and windows_first_command.ps1 run it on Windows. They were not run for this decision because PowerShell is not available on the reviewing Mac. The change is a leading comment and one blank line.",
+      "migration": "None planned. To shrink the file, move steps such as hotkey setup or PATH updates into jcode subcommands that the installer calls after publication.",
+      "rollback": "Remove the leading header comment and the blank line after it. No executable line changed.",
+      "alternatives": "Downloading helper scripts at run time would add network failures and more unverified code before the checksum step. Generating the file from parts would add a build step, and the published file would still be over 500 lines.",
+      "reason": "The file is fetched and piped to a shell as one file (`irm https://jcode.sh/install.ps1 | iex`), so it cannot be split. No sibling file exists on the user's machine when it runs.",
+      "rereview_trigger": "Any source byte change or 2027-01-14, whichever comes first. Also any change to how the installer is served or invoked."
+    },
+    "scripts/install.sh": {
+      "owner": "phase00-scripts-shell",
+      "reviewer": "Claude Opus 5.6 drafted from source. Claude Fable 5.2 integrated. No human review.",
+      "reviewed": "2026-12-24",
+      "expires": "2027-01-14",
+      "disposition": "bounded-exception",
+      "max_lines": 887,
+      "sha256": "755bba09a2d107e680c3ce33677636bcef3dc9b307af9e71a297f89382a25abb",
+      "responsibilities": "Parses the channel and version options, detects the platform (Linux, macOS, FreeBSD, Termux, Git Bash on Windows), resolves a stable or prerelease tag, downloads the asset from mirrors or GitHub and verifies its SHA-256. Falls back to a gated source build when no asset exists. Publishes through the new binary's publish-build command, saves an explicitly chosen update channel, runs launcher and hotkey setup, reloads a running server, prunes old builds, updates PATH startup files or the Windows user PATH, and reports the install funnel when a conversion id is set.",
+      "caller_effect_paths": "Users pipe it to bash from the network. .github/workflows/release.yml smoke-tests it, scripts/test_install_conversion.sh, scripts/setup_friction_eval.sh and tests/test_installer_cleanup.py run it with stubs. It writes the builds store, the launcher, config.toml, shell startup files, the Windows user PATH and install_conversion_id.",
+      "state_authority": "It owns no store state. The new binary's publish-build command owns the builds store, channels and launcher under the store lock. The script itself writes the update_channel setting, PATH entries, install_conversion_id and a temporary directory that it removes on exit.",
+      "interfaces": "Options --prerelease, --preview, --stable, --channel, --version and --help. Environment variables include JCODE_CHANNEL, JCODE_VERSION, JCODE_HOME, JCODE_INSTALL_DIR, JCODE_RELEASE_METADATA_BASE, JCODE_SKIP_SERVER_RELOAD, JCODE_KEEP_BUILDS, JCODE_NO_TELEMETRY and DO_NOT_TRACK.",
+      "destinations": "None. The script must stay one file because `curl | bash` fetches only that file. New logic belongs in the jcode binary, as publish-build already does.",
+      "checks": "tests/test_installer_cleanup.py, scripts/test_install_conversion.sh and scripts/setup_friction_eval.sh run it with stubbed downloads. The release workflow installs the published release with it.",
+      "migration": "None planned. To shrink the file, move steps such as PATH setup or the update channel write into jcode subcommands that the installer calls after publication.",
+      "rollback": "Remove the leading header comment. No executable line changed.",
+      "alternatives": "Sourcing scripts/lib/configure_path.sh works only from a checkout, so the installer keeps an inline copy. Downloading helper scripts at run time would add network failures and more unverified code before the checksum step. Generating the file from parts would add a build step, and the published file would still be over 500 lines.",
+      "reason": "The file is fetched and piped to a shell as one file (`curl ... | bash`), so it cannot be split. No sibling file exists on the user's machine when it runs.",
+      "rereview_trigger": "Any source byte change or 2027-01-14, whichever comes first. Also any change to how the installer is served or invoked."
     }
   }
 }

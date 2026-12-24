@@ -2991,7 +2991,7 @@
       "role": "recall cancellation tests",
       "build_identity": "jcode-tui",
       "reusable": false,
-      "purpose": "Exercise Ctrl+Up with a closed writer and with a local-only queue.",
+      "purpose": "Exercise Ctrl+Up and a shell command with a closed writer, and Ctrl+Up with a local-only queue.",
       "invariants": "Preserve recalled drafts on cancellation failure and skip cancellation for purely local work.",
       "public_api": [],
       "tests": ["crates/jcode-tui/src/tui/app/remote_tests/recall_cancellation.rs"],
