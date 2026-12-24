@@ -2556,6 +2556,13 @@
           "relation": "module-declaration"
         },
         {
+          "target": "crates/jcode-app-core/src/server/live_turn/prompts.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod prompts",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/server/live_turn/wake.rs",
           "kind": "declaration",
           "usage": "runtime",
@@ -8563,6 +8570,13 @@
           "kind": "static",
           "usage": "test",
           "evidence": "ModelRoute, StdMutex, Provider"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/turn_failover/tests/claude_code/replayed_work.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod replayed_work",
+          "relation": "module-declaration"
         },
         {
           "target": "crates/jcode-app-core/src/server/turn_failover_helpers_01.rs",

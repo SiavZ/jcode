@@ -187,6 +187,7 @@
         {"target": "crates/jcode-harness-api-server/src/timing.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod timing", "relation": "module-declaration"},
         {"target": "crates/jcode-harness-api-server/src/translate.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod translate", "relation": "module-declaration"},
         {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "API_VERSION_MAJOR and frame imports for Unix stream tests"},
+        {"target": "crates/jcode-harness-api-server/src/test_paths.rs", "kind": "declaration", "usage": "test", "evidence": "mod test_paths", "relation": "module-declaration"},
         {"target": "crates/jcode-harness-api/src/sockets.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub use api_socket_path and legacy_socket_path", "relation": "module-declaration"},
         {"target": "crates/jcode-sys/src/unix_fs.rs", "kind": "conditional", "usage": "runtime", "evidence": "flock on the Unix bridge lock"},
         {"target": "crates/jcode-transport/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Listener::bind and Stream::into_split"},

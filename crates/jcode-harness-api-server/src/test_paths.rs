@@ -1,4 +1,5 @@
-//! Temp paths that two tests of one process can never share.
+// Purpose: Name temp paths for tests.
+// Invariants: Two tests of one process never share a path and a Unix socket still fits in it.
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 

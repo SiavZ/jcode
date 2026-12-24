@@ -307,7 +307,7 @@ pub(super) async fn recover(server: &Server) {
                     reload_recovery::ReloadRecoveryRole::Headless,
                     crate::tool::selfdev::ReloadRecoveryDirective {
                         continuation_message: reminder.clone(),
-                        ..stored_directive.unwrap_or_default()
+                        ..Default::default()
                     },
                     "sent retry cut by a daemon stop",
                 ) {

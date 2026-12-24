@@ -13,6 +13,7 @@
 // ├── crates/jcode-harness-api-server/src/runtime_command_compat_tests.rs
 // ├── crates/jcode-harness-api-server/src/session_presence_tests.rs
 // ├── crates/jcode-harness-api-server/src/stdio_tests.rs
+// ├── crates/jcode-harness-api-server/src/test_paths.rs
 // ├── crates/jcode-harness-api-server/src/timing.rs
 // ├── crates/jcode-harness-api-server/src/translate.rs
 // ├── crates/jcode-harness-api/src/lib.rs
