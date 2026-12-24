@@ -182,6 +182,8 @@ fn fixture_json() -> serde_json::Value {
 
 #[tokio::test]
 async fn concurrent_agents_spend_one_grant_only_after_verified_clear() {
+    // A reset clears the usage cache of the current home.
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let (base, seen, server) = mock(false, false).await;
     let dir = tempfile::tempdir().unwrap();
     let client = reset_client().unwrap();
@@ -221,6 +223,8 @@ async fn concurrent_agents_spend_one_grant_only_after_verified_clear() {
 
 #[tokio::test]
 async fn uncertain_claim_is_suppressed_on_retry_and_restart() {
+    // A reset clears the usage cache of the current home.
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let (base, seen, server) = mock(true, false).await;
     let dir = tempfile::tempdir().unwrap();
     let client = reset_client().unwrap();
@@ -260,6 +264,8 @@ async fn uncertain_claim_is_suppressed_on_retry_and_restart() {
 
 #[tokio::test]
 async fn fable_weekly_refund_recovers_without_zeroing_whole_weekly_window() {
+    // A reset clears the usage cache of the current home.
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let (base, seen, server) = mock(false, true).await;
     let dir = tempfile::tempdir().unwrap();
     assert!(

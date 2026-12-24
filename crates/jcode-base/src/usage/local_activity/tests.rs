@@ -19,7 +19,10 @@ use super::*;
 struct RestoreCache(Option<ProviderUsageCache>);
 
 impl RestoreCache {
+    /// Call it once the test's home is set. Seeing the login of that home now
+    /// keeps a login an earlier test left from clearing the cache mid-test.
     fn take() -> Self {
+        accessors::current_anthropic_usage_key();
         Self(PROVIDER_USAGE_CACHE.lock().unwrap().take())
     }
 }
