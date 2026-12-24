@@ -320,9 +320,9 @@ impl ChildHandle {
         crate::self_turn::split_wakes(texts, &mut lock(&self.launch.wake_tokens))
     }
 
-    /// Give back wakes whose turn never reached the child; it is retried.
-    pub fn restore_wakes(&self, wakes: Wakes) {
-        lock(&self.launch.wake_tokens).restore(wakes);
+    /// The wakes sent for this session's follow-ups.
+    pub fn wake_tokens(&self) -> std::sync::MutexGuard<'_, WakeTokens> {
+        lock(&self.launch.wake_tokens)
     }
 
     /// This child is being replaced. Output it holds, or still sends, for a

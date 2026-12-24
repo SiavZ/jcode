@@ -35,7 +35,9 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
@@ -62,6 +64,7 @@ impl Provider for ClaudeCodeProvider {
         // never resurrect the discarded branch, even after this child exits.
         state.hint_spent = true;
         if let Some(child) = child {
+            jcode_base::logging::info("Claude Code: conversation reset, stopping the CLI");
             self.retire_child(&child).await;
         }
         let mut results = self.result_rx.lock().await;
@@ -327,10 +330,20 @@ impl Provider for ClaudeCodeProvider {
     }
 
     fn is_stale_wake(&self, text: &str) -> bool {
-        self.wake_tokens
+        // The next turn replaces a child of another account, or a dead one.
+        // What a turn left unfinished there is then lost, not spent.
+        let child = self
+            .control_child
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .is_stale(text)
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade);
+        let kept = child.is_some_and(|child| {
+            child.is_alive()
+                && settings::same_account(&child.launch.instance, &self.active_instance())
+        });
+        let tokens = self.wake_tokens.lock().unwrap_or_else(|p| p.into_inner());
+        tokens.is_stale(text) && (kept || !tokens.is_unfinished(text))
     }
 
     async fn complete_simple(&self, prompt_text: &str, system: &str) -> Result<String> {

@@ -159,8 +159,10 @@ pub fn transcript(history: &[Message]) -> Option<String> {
             })
             // Reminders are per-turn context, except an invoked skill's body
             // (jcode's `Skill invoked: /name` note), which stays in force.
+            // An earlier wake is jcode's own marker, nothing the user said.
             .filter(|t| {
                 !t.is_empty()
+                    && !jcode_message_types::is_provider_wake(t)
                     && (!t.starts_with("<system-reminder>")
                         || t.starts_with("<system-reminder>\nSkill invoked: /"))
             })
@@ -337,7 +339,8 @@ mod tests {
 
     #[test]
     fn transcript_is_prepended_and_bounded() {
-        let history = vec![user("hi"), assistant("hello"), tool_result()];
+        let wake = crate::self_turn::wake_message("0deadbeef");
+        let history = vec![user("hi"), assistant("hello"), tool_result(), user(&wake)];
         let t = transcript(&history).unwrap();
         assert_eq!(t, "User: hi\n\nAssistant: hello");
         let input = turn_input(&[user("next")]);

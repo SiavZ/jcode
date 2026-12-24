@@ -28,6 +28,25 @@ fn message(role: Role, content: Vec<ContentBlock>) -> Message {
     }
 }
 
+/// A finished tool round: the call, then its result.
+fn native_round(native: &mut NativeHistory, id: &str) {
+    for event in [
+        StreamEvent::ToolUseStart {
+            id: id.into(),
+            name: "Read".into(),
+        },
+        StreamEvent::ToolInputDelta("{}".into()),
+        StreamEvent::ToolUseEnd,
+        StreamEvent::ToolResult {
+            tool_use_id: id.into(),
+            content: "output".into(),
+            is_error: false,
+        },
+    ] {
+        native.observe(&event);
+    }
+}
+
 #[test]
 fn native_text_is_independent_of_stream_chunking() {
     let mut native = native_text("native ");
@@ -60,7 +79,7 @@ fn intervening_turns_start_after_the_exact_native_response() {
             Message::assistant_text("DIFFERENT_PROVIDER_RESPONSE"),
             Message::user("return"),
         ]),
-        Err(())
+        Err(Some(2))
     );
 }
 
@@ -72,12 +91,12 @@ fn prefix_edits_and_truncation_are_divergence() {
         Message::user("first"),
     ];
     let seen = SeenHistory::new(&request, native_text("native reply"));
-    assert_eq!(seen.missing_start(&request[..2]), Err(()));
+    assert_eq!(seen.missing_start(&request[..2]), Err(None));
     let mut edited = request.to_vec();
     edited[0] = Message::user("edited");
     edited.push(Message::assistant_text("native reply"));
     edited.push(Message::user("next"));
-    assert_eq!(seen.missing_start(&edited), Err(()));
+    assert_eq!(seen.missing_start(&edited), Err(None));
 }
 
 #[test]
@@ -97,7 +116,7 @@ fn changing_image_content_is_prefix_divergence() {
             Message::assistant_text("native reply"),
             Message::user("next"),
         ]),
-        Err(())
+        Err(None)
     );
 }
 
@@ -195,18 +214,14 @@ fn native_tool_results_are_recognized_and_changed_results_diverge() {
     if let ContentBlock::ToolResult { content, .. } = &mut messages[2].content[0] {
         *content = "different provider output".into();
     }
-    assert_eq!(seen.missing_start(&messages), Err(()));
+    assert_eq!(seen.missing_start(&messages), Err(Some(3)));
 }
 
 #[test]
 fn native_checkpoint_memory_is_capped_and_overflow_forces_reseeding() {
     let mut native = NativeHistory::default();
     for index in 0..=MAX_NATIVE_TOOLS {
-        native.observe(&StreamEvent::ToolResult {
-            tool_use_id: format!("tool-{index}"),
-            content: "output".into(),
-            is_error: false,
-        });
+        native_round(&mut native, &format!("tool-{index}"));
     }
     assert_eq!(native.results.len(), MAX_NATIVE_TOOLS);
     assert!(native.overflow);
@@ -228,4 +243,118 @@ fn native_checkpoint_memory_is_capped_and_overflow_forces_reseeding() {
     assert_eq!(native.text.bytes, 2 * 1024 * 1024);
     assert!(native.tools.is_empty() && native.results.is_empty());
     assert!(std::mem::size_of_val(&native) < 512);
+}
+
+#[test]
+fn an_errored_turn_is_recognized_by_what_jcode_saved_of_it_and_no_other_cut() {
+    let turn = |errored: bool| {
+        let mut native = native_text("saved ");
+        native_round(&mut native, "tool-1");
+        native.observe(&StreamEvent::TextDelta("dropped".into()));
+        if errored {
+            native.observe(&StreamEvent::Error {
+                message: "limit".into(),
+                retry_after_secs: None,
+            });
+        }
+        SeenHistory::new(&[Message::user("first")], native)
+    };
+    let jcode = |text: &str| {
+        [
+            Message::user("first"),
+            Message::assistant_text(text),
+            Message::tool_result("tool-1", "output", false),
+            Message::user("next"),
+        ]
+    };
+    // jcode saved the round whose result arrived and dropped the rest.
+    assert_eq!(turn(true).missing_start(&jcode("saved ")), Ok(3));
+    assert_eq!(turn(true).missing_start(&jcode("saved dropped")), Ok(3));
+    // A finished turn dropped nothing, and no other shorter text is accepted.
+    assert_eq!(turn(false).missing_start(&jcode("saved ")), Err(Some(3)));
+    assert_eq!(turn(true).missing_start(&jcode("sav")), Err(Some(3)));
+    assert_eq!(turn(true).missing_start(&jcode("other ")), Err(Some(3)));
+    assert_eq!(turn(true).missing_start(&jcode("")), Err(Some(3)));
+}
+
+/// What jcode saved of an errored turn is all of it. A saved round taken back
+/// (a rewind into the turn) is a change, and so is any history once the CLI
+/// went on after the error: jcode had stopped listening by then.
+#[test]
+fn an_errored_turn_missing_a_saved_round_or_continued_after_the_error_is_a_change() {
+    let text = |text: &str| StreamEvent::TextDelta(text.into());
+    let error = || StreamEvent::Error {
+        message: "limit".into(),
+        retry_after_secs: None,
+    };
+    let result = |id: &str| StreamEvent::ToolResult {
+        tool_use_id: id.into(),
+        content: "output".into(),
+        is_error: false,
+    };
+    let seen = |events: &[StreamEvent]| {
+        let mut native = NativeHistory::default();
+        for event in events {
+            match event {
+                StreamEvent::ToolResult { tool_use_id, .. } => {
+                    native_round(&mut native, tool_use_id)
+                }
+                event => native.observe(event),
+            }
+        }
+        SeenHistory::new(&[Message::user("first")], native)
+    };
+    let jcode = |saved: &[Message]| {
+        let mut messages = vec![Message::user("first")];
+        messages.extend_from_slice(saved);
+        messages.push(Message::user("next"));
+        messages
+    };
+    let round = |id: &str| Message::tool_result(id, "output", false);
+    let reply = Message::assistant_text("saved ");
+
+    let two = seen(&[
+        text("saved "),
+        result("tool-1"),
+        result("tool-2"),
+        text("dropped"),
+        error(),
+    ]);
+    let both = [reply.clone(), round("tool-1"), round("tool-2")];
+    assert_eq!(two.missing_start(&jcode(&both)), Ok(4));
+    let stamped = Message::tool_result("tool-2", "[tool timing: duration=1s] output", false);
+    let both = [reply.clone(), round("tool-1"), stamped];
+    assert_eq!(two.missing_start(&jcode(&both)), Ok(4));
+    // The second round taken back, also with the first one there twice.
+    let one = [reply.clone(), round("tool-1")];
+    assert_eq!(two.missing_start(&jcode(&one)), Err(Some(3)));
+    let twice = [reply, round("tool-1"), round("tool-1")];
+    assert_eq!(two.missing_start(&jcode(&twice)), Err(Some(4)));
+
+    // A turn that began with a tool call, its only saved round taken back.
+    let tool_first = seen(&[result("tool-1"), text("dropped"), error()]);
+    assert_eq!(tool_first.missing_start(&jcode(&[round("tool-1")])), Ok(2));
+    assert_eq!(tool_first.missing_start(&jcode(&[])), Err(Some(1)));
+
+    // The full text does not vouch for rounds taken back, whatever ended the turn.
+    let textless = seen(&[result("tool-1"), result("tool-2"), error()]);
+    assert_eq!(textless.missing_start(&jcode(&[])), Err(Some(1)));
+    assert_eq!(textless.missing_start(&jcode(&both[1..])), Ok(3));
+    let finished = seen(&[text("saved "), result("tool-1"), result("tool-2")]);
+    assert_eq!(finished.missing_start(&jcode(&both)), Ok(4));
+    assert_eq!(finished.missing_start(&jcode(&both[..2])), Err(Some(3)));
+
+    // jcode saves no result of a call it was not shown in the same turn.
+    let mut late = native_text("saved ");
+    late.observe(&result("tool-of-an-earlier-turn"));
+    let late = SeenHistory::new(&[Message::user("first")], late);
+    let only_text = [Message::assistant_text("saved ")];
+    assert_eq!(late.missing_start(&jcode(&only_text)), Ok(2));
+
+    // The CLI retried after the error, whether or not that ended in one too.
+    let retried = [text("first try"), error(), text(" replacement"), error()];
+    assert_eq!(seen(&retried[..1]).missing_start(&jcode(&[])), Err(Some(1)));
+    assert_eq!(seen(&retried[..2]).missing_start(&jcode(&[])), Ok(1));
+    assert_eq!(seen(&retried[..3]).missing_start(&jcode(&[])), Err(Some(1)));
+    assert_eq!(seen(&retried).missing_start(&jcode(&[])), Err(Some(1)));
 }

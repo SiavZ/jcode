@@ -30,7 +30,9 @@ first word of each user prompt:
                  tool, then a follow-up turn of the CLI's own (the real CLI)
   queuedlimit -> the CLI's own follow-up, queued ahead of ours, is rejected for a limit
   lateresult  -> a subagent's jcode MCP call is still open when the turn ends
-  selfdone    -> end the turn, then a self-started turn with no tool request
+  limitmid    -> our turn is rejected mid-round (a 2nd word: after a finished round), then the CLI's own
+  selfdone    -> end the turn (a number: after that many tool rounds; selfstop: when interrupted;
+                 no text, selfwork: at a limit, selfopen: a call open), then a self-started turn
   acked       -> a plain answer, acknowledged with command_lifecycle (the real CLI)
   preack      -> a self-started turn's limit rejection lands before ours is acknowledged
   racefollow  -> a self-started turn's result (no uuids) lands inside our prompt's turn
@@ -128,8 +130,7 @@ def handle_host_control(msg):
         send({"type": "control_response", "response": {"subtype": "error", "request_id": rid, "error": "unsupported"}})
 
 
-mcp_tools = []
-append_system_prompt = ""
+mcp_tools, append_system_prompt, last_prompt = [], "", None
 
 
 def assistant_text(text, msg_id=None):
@@ -169,8 +170,20 @@ def turn(msg):
     # the first word after it.
     if "</previous_conversation>" in text:
         text = text.split("</previous_conversation>", 1)[1]
-    words = text.strip().split()
+    # A test scripts the answer to a prompt it cannot word in `play-<first word>`.
+    play = os.path.join(state_dir, "play-" + (text.split() or ["text"])[0])
+    words = (open(play).read() if os.path.exists(play) else text).split()
     cmd = words[0] if words else "text"
+    def lifecycle(state):
+        send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
+    limit = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour"}}
+    def read(tid, done="1\thello"):
+        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
+              "message": {"id": "msg_" + tid, "role": "assistant", "content": [
+                  {"type": "tool_use", "id": tid, "name": "Read", "input": {"file_path": "/tmp/x.txt"}}]}})
+        if done:
+            send({"type": "user", "parent_tool_use_id": None, "session_id": session_id,
+                  "message": {"role": "user", "content": [{"tool_use_id": tid, "type": "tool_result", "content": done}]}})
     global last_prompt
     last_prompt = msg["message"]["content"]
     send({"type": "system", "subtype": "init", "session_id": session_id, "model": model,
@@ -193,12 +206,7 @@ def turn(msg):
                                  "seven_day": {"utilization": 0.5, "resetsAt": 1791900000}}}})
         result(user_uuid)
     elif cmd == "tool":
-        tid = "toolu_read1"
-        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
-              "message": {"id": "msg_tool1", "role": "assistant", "content": [
-                  {"type": "tool_use", "id": tid, "name": "Read", "input": {"file_path": "/tmp/x.txt"}}]}})
-        send({"type": "user", "parent_tool_use_id": None, "session_id": session_id,
-              "message": {"role": "user", "content": [{"tool_use_id": tid, "type": "tool_result", "content": "1\thello"}]}})
+        read("toolu_read1")
         assistant_text("The file says hello")
         result(user_uuid)
     elif cmd == "perm":
@@ -249,14 +257,13 @@ def turn(msg):
         assistant_text(f"mcp:{out}")
         result(user_uuid)
     elif cmd == "ratelimit":
-        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-              "rateLimitType": "five_hour", "utilization": 1.0}})
+        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour", "utilization": 1.0}})
         park_until_interrupt(user_uuid)
     elif cmd == "limit":
-        # Shapes recorded from the real CLI at a usage limit (2026-12-02).
-        info = {"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour",
-                "overageStatus": "rejected", "isUsingOverage": False}
-        send({"type": "rate_limit_event", "rate_limit_info": info})
+        # Real CLI shapes at a usage limit (2026-12-02). `limit N` resets at N; `limit 0` sends no event.
+        info = {"status": "rejected", "resetsAt": int(words[-1]) if words[-1].isdigit() else 4102444800,
+                "rateLimitType": "five_hour", "overageStatus": "rejected", "isUsingOverage": False}
+        if info["resetsAt"]: send({"type": "rate_limit_event", "rate_limit_info": info})
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
               "error": "rate_limit", "api_error_status": 429,
               "message": {"id": "msg_limit", "role": "assistant", "model": "<synthetic>",
@@ -321,8 +328,6 @@ def turn(msg):
     elif cmd == "queued":
         # Like the real CLI when a background task just finished: its own
         # follow-up turn (no user_message_uuids) runs before ours starts.
-        def lifecycle(state):
-            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
         lifecycle("queued")
         assistant_text("follow-up")
         decision = wait_response(control_request({"subtype": "can_use_tool", "tool_name": "Bash",
@@ -377,11 +382,8 @@ def turn(msg):
         assistant_text(" subagent said " + out)
         result(None)
     elif cmd == "queuedlimit":
-        def lifecycle(state):
-            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
         lifecycle("queued")
-        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-              "rateLimitType": "five_hour"}})
+        send(limit)
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id, "error": "authentication_failed",
               "message": {"id": "msg_fauth", "role": "assistant", "content": [{"type": "text", "text": "Invalid API key"}]}})
         result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
@@ -398,12 +400,9 @@ def turn(msg):
         assistant_text("ended")
         result(user_uuid)
     elif cmd in ("acked", "preack"):
-        def lifecycle(state):
-            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
         if cmd == "preack":
             send({"type": "system", "subtype": "init", "session_id": session_id, "tools": []})
-            send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-                  "rateLimitType": "five_hour"}})
+            send(limit)
             result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
         lifecycle("started")
         assistant_text("answer")
@@ -412,8 +411,6 @@ def turn(msg):
     elif cmd == "queuedcancel":
         # Our prompt is cancelled while queued behind the CLI's own turn: that
         # turn's unnamed result comes first, our cancellation after it.
-        def lifecycle(state):
-            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
         lifecycle("queued")
         assistant_text("follow-up")
         while not interrupted[0]:
@@ -427,36 +424,42 @@ def turn(msg):
         lifecycle("cancelled")
     elif cmd == "queuedexit":
         # The CLI shows its own follow-up while ours is queued, then dies.
-        send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": "queued"})
+        lifecycle("queued")
         assistant_text("follow-up")
         time.sleep(0.2)
         os._exit(3)
-    elif cmd == "selflimit":
+    elif cmd in ("selflimit", "limitmid"):
         # The CLI's own follow-up hits the usage limit, in the real CLI's order.
-        assistant_text("started")
-        result(user_uuid)
+        assistant_text("started" if cmd == "selflimit" else "Order check")
+        if cmd == "selflimit":
+            result(user_uuid)
+        else:
+            # 2026-12-23: our own turn is rejected first, a tool call of its round still open.
+            if words[1:]:  # after a round that finished
+                read("toolu_done")
+                assistant_text("Second look")
+            read("toolu_open", None)
+            send(limit)
+            park_until_interrupt(user_uuid)
         time.sleep(0.3)
-        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-              "rateLimitType": "five_hour"}})
+        if words[1:] != ["0"]: send(limit)  # `selflimit 0`: the rejection repeats with no new event.
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
               "error": "rate_limit", "api_error_status": 429,
               "message": {"id": "msg_slimit", "role": "assistant", "model": "<synthetic>",
                           "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}})
         result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
-    elif cmd == "selfexit":
-        # The CLI starts its own turn, which wakes the session, then dies.
-        assistant_text("started")
-        result(user_uuid)
+    elif cmd in ("selfexit", "selfdone", "selfstop", "selfwork", "selfopen"):
+        # The CLI starts its own turn, which wakes the session, then ends it or dies.
+        for i in range(sum(int(word) for word in words[1:2] if word.isdigit())):
+            read("toolu_many%d" % i)
+        send(limit) if cmd == "selfwork" else read("toolu_open", None) if cmd == "selfopen" else assistant_text("started")
+        park_until_interrupt(user_uuid) if cmd in ("selfstop", "selfopen") else result(user_uuid)
         time.sleep(0.3)
-        assistant_text("continued")
+        lifecycle("started") if "quiet" in words else assistant_text("continued")
+        if cmd != "selfexit": return result(None)
+        if "twice" in words: result(None), lifecycle("started") if "quiet" in words else assistant_text("second")
         time.sleep(0.3)
         os._exit(0)
-    elif cmd == "selfdone":
-        assistant_text("started")
-        result(user_uuid)
-        time.sleep(0.3)
-        assistant_text("continued")
-        result(None)
     elif cmd == "racefollow":
         assistant_text("follow")
         result(None)
@@ -487,8 +490,6 @@ def turn(msg):
         assistant_text("unknown command " + cmd)
         result(user_uuid)
 
-
-last_prompt = None
 
 while True:
     msg = read_line()

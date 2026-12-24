@@ -45,6 +45,7 @@ impl Translator {
                         out.rate_limit_rejected = true;
                         self.rate_limited = true;
                     }
+                    self.note_limits(&limits);
                     out.rate_limits = Some(limits);
                 }
             }
@@ -211,7 +212,14 @@ impl Translator {
             return None;
         }
         if self.rate_limited && api_status.is_none_or(|s| s == 429) {
-            // Already surfaced via rate_limit_event, or the assistant error flag.
+            // Only the assistant error flag: Claude Code repeats a rejection
+            // without a new `rate_limit_event`. Never guess a reset time.
+            let now = (self.now)();
+            if let Some(limits) = &self.known_limits
+                && limits.still_rejects(&self.model, now)
+            {
+                return Some(rate_limit_error(limits, now, &self.account));
+            }
             return Some(StreamEvent::Error {
                 message: format!(
                     "{} usage limit reached. Send the message again once the limit resets.",

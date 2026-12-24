@@ -119,9 +119,8 @@ async fn cancelling_before_the_turn_sends_never_delivers_the_prompt() {
     provider.shutdown().await;
 }
 
-#[tokio::test]
-async fn model_switch_uses_set_model_and_instance_switch_restarts() {
-    let fake = Fake::new();
+/// A provider with a second account, `personal`, and that account's home.
+fn with_personal_account(fake: &Fake) -> (ClaudeCodeProvider, PathBuf) {
     let other_home = fake.root.join("personal");
     let provider = ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
         instances: vec![
@@ -137,6 +136,41 @@ async fn model_switch_uses_set_model_and_instance_switch_restarts() {
         ],
         ..fake.settings()
     });
+    (provider, other_home)
+}
+
+/// The account changes while the old account's child holds a follow-up. The
+/// other account never resumes that session; it gets jcode's history.
+#[tokio::test]
+async fn wake_after_an_account_switch_continues_on_the_other_account() {
+    let fake = Fake::new();
+    let (provider, other_home) = with_personal_account(&fake);
+    let wake = wake_after(&provider, "session-fake-account", "selfdone").await;
+    provider
+        .set_account_pin(
+            AccountProviderKind::ClaudeCode,
+            Some(AccountPin::new("personal", None)),
+        )
+        .unwrap();
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    follow_up::continued_in_a_new_session(&fake, &provider, &messages).await;
+    let launches = fake.launches();
+    assert_eq!(launches.len(), 2);
+    assert_eq!(
+        launches[1]["config_dir"],
+        json!(other_home.display().to_string())
+    );
+    provider.shutdown().await;
+}
+
+#[tokio::test]
+async fn model_switch_uses_set_model_and_instance_switch_restarts() {
+    let fake = Fake::new();
+    let (provider, other_home) = with_personal_account(&fake);
     let mut history = vec![Message::user("text")];
     let first = run_turn(&provider, &history, None).await;
     history.push(Message::assistant_text(&text(&first)));
@@ -248,21 +282,7 @@ async fn instance_switch_ignores_the_agents_stale_resume_id() {
     // resume_session_id. After switching accounts that id belongs to the old
     // instance and must not be resumed under the new one.
     let fake = Fake::new();
-    let other_home = fake.root.join("personal");
-    let provider = ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
-        instances: vec![
-            ClaudeCodeInstance {
-                id: "default".into(),
-                ..ClaudeCodeInstance::default()
-            },
-            ClaudeCodeInstance {
-                id: "personal".into(),
-                home: Some(other_home.display().to_string()),
-                ..ClaudeCodeInstance::default()
-            },
-        ],
-        ..fake.settings()
-    });
+    let (provider, _) = with_personal_account(&fake);
     let first = run_turn(&provider, &[Message::user("session")], None).await;
     let old_session = text(&first).trim_start_matches("session:new:").to_string();
     provider

@@ -26,20 +26,45 @@
 //! Session turn orchestration, including retained-child history reconciliation.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Result;
 use jcode_message_types::{Message, StreamEvent, ToolDefinition};
 use tokio::sync::mpsc;
 
 use super::{ClaudeCodeProvider, ClaudeCodeRateLimits};
-use crate::history::SeenHistory;
+use crate::history::{SeenHistory, after_earlier_prompts, newest_input_ran};
 use crate::prompt;
+use crate::settings::SessionStart;
 use crate::turn::{self, TurnEnd, TurnRequest};
 
 const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
 
 /// Sent to a resumed session whose own follow-up was lost with its old child.
 const CONTINUE_LOST_FOLLOW_UP: &str = "A background task you started has finished; its notification is above. Continue from where you left off.";
+
+/// Shown when a new session's turn leaves the lost follow-up alone.
+const FOLLOW_UP_NOT_CONTINUED: &str = "Claude Code started a new session before its own follow-up could be shown here. The follow-up was not continued.";
+
+/// Shown when a new session is asked to go on in place of the lost follow-up.
+const NEW_SESSION_FOLLOW_UP: &str = "Claude Code restarted in a new session before its own follow-up could be shown here. It was asked to check the current state and continue.";
+
+/// Sent to a new session that replaced the one holding a follow-up. jcode
+/// knows neither the event nor how far the old session got, so it claims neither.
+const CONTINUE_IN_NEW_SESSION: &str = "This is an automatic message from jcode, not a new request from the user. \
+The earlier Claude Code session of this conversation was replaced by this new one while it was about to continue on its own after a background event. \
+jcode does not know what that event was or whether any task succeeded. \
+Background tasks of the earlier session may have stopped with it or may still be running, and its last steps may be missing from the conversation above or only partly applied. \
+First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
+Then continue the unfinished work, or say briefly that nothing is left to do.";
+
+/// Sent when the last request ran in part elsewhere and is run again: jcode
+/// saved its tool rounds, but a transcript carries only text.
+const CONTINUE_SAVED_WORK: &str = "This is an automatic message from jcode, not a new request from the user. \
+The last request above was already being worked on before this session took over. \
+Tool calls made for it are not shown above. \
+First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
+Then continue the unfinished work, or say briefly that nothing is left to do.";
 
 impl ClaudeCodeProvider {
     pub(super) async fn run_turn(
@@ -62,35 +87,68 @@ impl ClaudeCodeProvider {
         };
         let account = usage_label.clone();
 
-        let missing_start = {
+        // A checkpoint vouches that jcode's history extends what the CLI
+        // session saw. Without that, a lost follow-up may be of a branch the
+        // user discarded (clear, undo, rewind) and nothing continues it. Nor
+        // does anything go on by itself after a turn the user cancelled.
+        let (mut continuous, mut cancelled) = (false, false);
+        // What a child was sent is never new input again, also when its reply
+        // differs from jcode's (text dropped on a stop or an error). With no
+        // new input at all, only the last request's own input may be resent.
+        let (missing_start, resend_start) = {
             let mut state = self.state.lock().await;
-            match state
-                .history
-                .as_ref()
-                .map(|history| history.missing_start(&messages))
-            {
-                Some(Ok(start)) => start,
-                Some(Err(())) => {
+            let seen = state.history.as_ref().map(|history| {
+                (
+                    history.missing_start(&messages),
+                    history.cancelled,
+                    history.input_start.min(messages.len()),
+                )
+            });
+            match seen {
+                Some((Ok(start), after_cancel, resend)) => {
+                    (continuous, cancelled) = (true, after_cancel);
+                    (start, resend)
+                }
+                Some((Err(reached), _, resend)) => {
                     // Resuming this CLI transcript would retain an edited or
                     // compacted-away branch. A fresh session gets current history.
+                    jcode_base::logging::info(
+                        "Claude Code: jcode's history differs from the CLI session, starting a new one",
+                    );
                     if let Some(child) = state.child.take() {
                         self.retire_child(&child).await;
                     }
                     state.resume_id = None;
                     state.seeded = false;
                     state.hint_spent = true;
-                    state.history = None;
-                    0
+                    match reached {
+                        // Kept: this turn may end with nothing sent.
+                        Some(start) => (start, resend),
+                        None => {
+                            // The user left that branch, and its follow-ups.
+                            let tokens = self.wake_tokens.lock();
+                            tokens.unwrap_or_else(|p| p.into_inner()).take_unfinished();
+                            state.history = None;
+                            (0, 0)
+                        }
+                    }
                 }
-                None => 0,
+                // The first turn since a daemon restart (jcode names the
+                // session it left): what ran before is not known here.
+                None if resume_hint.is_some() && !state.hint_spent => {
+                    (after_earlier_prompts(&messages), 0)
+                }
+                None => (0, 0),
             }
         };
+        let already_ran = newest_input_ran(&messages);
 
-        // Set once a lost follow-up is resumed by prompt, so a retry resends it.
-        let mut continue_lost = false;
+        // The prompt that stands in for a lost follow-up; a retry resends it.
+        let mut continue_lost: Option<&str> = None;
         // One automatic restart when the child died before producing output.
         for attempt in 0..2 {
             let mut state = self.state.lock().await;
+            let previous = state.child.clone();
             let child = match self
                 .ensure_child(
                     &mut state,
@@ -136,56 +194,120 @@ impl ClaudeCodeProvider {
             }
 
             // Split only the unseen suffix. Consecutive user messages from a
-            // previous request must not be resent as new input. Fresh children
-            // instead seed from the entire (bounded) conversation transcript.
-            let start = if state.seeded { missing_start } else { 0 };
+            // previous request must not be resent as new input. A fresh child
+            // gets the turns its predecessor saw as (bounded) transcript only:
+            // joined to the new input, a prompt before it would run a second
+            // time. A retry with no new input resends the last request, unless
+            // jcode saved work on it: then nothing is input.
+            let start = if already_ran {
+                messages.len()
+            } else if state.seeded || missing_start < messages.len() {
+                missing_start
+            } else {
+                resend_start
+            };
             let mut input = prompt::turn_input(&messages[start..]);
             let transcript = if state.seeded && state.history.is_none() {
                 // A persisted resume hint has no local checkpoint yet. Preserve
-                // the native resume contract for that first request.
-                None
+                // the native resume contract for that first request, but name
+                // an unanswered prompt that is not sent again.
+                let asked = prompt::turn_input(&messages).history_len;
+                prompt::transcript(&messages[asked.min(start)..start])
             } else {
-                prompt::transcript(&messages[start..start + input.history_len])
+                let seed_from = if state.seeded { missing_start } else { 0 };
+                prompt::transcript(&messages[seed_from..start + input.history_len])
             };
+            if already_ran && (!state.seeded || transcript.is_some()) {
+                input.texts = vec![CONTINUE_SAVED_WORK.into()];
+            }
             let turn_uuid = uuid::Uuid::new_v4().to_string();
             // A wake for a turn Claude Code started itself adopts that turn;
             // Claude Code already has the background event in its transcript.
             // Beside a real prompt, the prompt's turn shows the held output.
-            let wakes = child.split_wakes(&mut input.texts);
+            let mut wakes = child.split_wakes(&mut input.texts);
+            // With nothing new, this turn is the last request's again.
+            let mut again = false;
+            if start == messages.len() {
+                let mut texts = prompt::turn_input(&messages[resend_start..]).texts;
+                let seen = child.split_wakes(&mut texts);
+                again = seen.only;
+                wakes.lost.extend(seen.lost);
+            }
+            // What a turn left unfinished goes on in its own session, where
+            // a replaced child must be asked to. A new session lacks it: it
+            // is lost there.
+            let replaced = previous.is_none_or(|old| !Arc::ptr_eq(&old, &child));
+            if !state.seeded || replaced && (wakes.only || again) {
+                wakes.lost.extend(child.wake_tokens().take_unfinished());
+            }
+            wakes.only |= again && !wakes.lost.is_empty();
+            if attempt == 0 && (!continuous || cancelled) {
+                // Lost wakes that come later are of that branch, or of the
+                // work the user stopped, too. This turn's checkpoint will not
+                // say so any more.
+                child.wake_tokens().take_lost();
+            }
+            let resumed = matches!(child.launch.spec.session, SessionStart::Resume(_));
             let mut adopt = wakes.only && input.images.is_empty();
             // The child holding the follow-up was replaced before it was
             // shown. The resumed session has the notification but answers
-            // nothing by itself, so ask it to continue.
-            if continue_lost
-                || adopt && wakes.live.is_empty() && !wakes.lost.is_empty() && state.seeded
+            // nothing by itself, so ask it to continue. A new session, even
+            // one that ran a prompt since, has only jcode's history, so it
+            // is told to check before it acts.
+            if continue_lost.is_none()
+                && adopt
+                && wakes.live.is_empty()
+                && !wakes.lost.is_empty()
+                && !cancelled
+                && (resumed || continuous)
             {
-                continue_lost = true;
-                adopt = false;
-                input.texts = vec![CONTINUE_LOST_FOLLOW_UP.into()];
-            }
-            if !continue_lost && !wakes.lost.is_empty() && (!adopt || !wakes.live.is_empty()) {
-                // A prompt or a live wake still runs; the resumed session has
-                // the lost follow-up.
-                if out
-                    .send(Ok(StreamEvent::StatusDetail {
-                        detail: LOST_FOLLOW_UP.into(),
-                    }))
-                    .await
-                    .is_err()
-                {
-                    return;
+                // One continuation answers every follow-up lost so far.
+                wakes.lost.extend(child.wake_tokens().take_lost());
+                continue_lost = Some(if resumed {
+                    CONTINUE_LOST_FOLLOW_UP
+                } else {
+                    CONTINUE_IN_NEW_SESSION
+                });
+                if !resumed {
+                    // A closed stream is seen before anything is sent.
+                    let _ = out
+                        .send(Ok(StreamEvent::StatusDetail {
+                            detail: NEW_SESSION_FOLLOW_UP.into(),
+                        }))
+                        .await;
                 }
             }
-            if adopt && wakes.live.is_empty() && !wakes.lost.is_empty() {
-                // A new session lacks the follow-up; its old transcript keeps
-                // it. Say so rather than end as if there was nothing.
-                let _ = out
-                    .send(Ok(StreamEvent::Error {
-                        message: LOST_FOLLOW_UP.into(),
-                        retry_after_secs: None,
+            if let Some(text) = continue_lost {
+                adopt = false;
+                input.texts = vec![text.into()];
+            } else if !wakes.lost.is_empty() {
+                // A prompt or a live wake still runs. Alone, the follow-up
+                // may be of a branch the user left (edited, rewound,
+                // cancelled, or too long to check), so nothing continues it
+                // and no inference runs. Say so rather than end as if there
+                // was nothing; the wake is spent.
+                let shown = out
+                    .send(Ok(StreamEvent::StatusDetail {
+                        detail: if resumed {
+                            LOST_FOLLOW_UP
+                        } else {
+                            FOLLOW_UP_NOT_CONTINUED
+                        }
+                        .into(),
                     }))
                     .await;
-                return;
+                if adopt && wakes.live.is_empty() {
+                    let _ = out
+                        .send(Ok(StreamEvent::MessageEnd {
+                            stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
+                        }))
+                        .await;
+                    return;
+                }
+                if shown.is_err() {
+                    return;
+                }
+                wakes.lost.clear();
             }
             // Unseen turns with no text (images, tool calls) count too. With
             // no checkpoint (a resume hint), the native session has them.
@@ -202,7 +324,7 @@ impl ClaudeCodeProvider {
                 // checkpoint past it, so end quietly: the next prompt carries
                 // that history and shows anything still held. The wake stays
                 // unseen, so a later wake joined to it must still match.
-                child.restore_wakes(wakes);
+                child.wake_tokens().restore(wakes);
                 let _ = out
                     .send(Ok(StreamEvent::MessageEnd {
                         stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
@@ -240,6 +362,8 @@ impl ClaudeCodeProvider {
                 }
                 *rate_limits.lock().unwrap_or_else(|p| p.into_inner()) = Some(limits);
             };
+            // This turn shows their follow-up, whose own end finishes them.
+            child.wake_tokens().leave_unfinished(wakes.live.clone());
             let outcome = turn::drive_turn(TurnRequest {
                 child: &child,
                 user_line,
@@ -250,6 +374,7 @@ impl ClaudeCodeProvider {
                 own_permission_mode,
                 login_hint: login_hint.clone(),
                 account: account.clone(),
+                known_limits: self.rate_limit_snapshot(),
                 out: &out,
                 results: &mut results,
                 on_rate_limits: &on_rate_limits,
@@ -259,17 +384,34 @@ impl ClaudeCodeProvider {
             // Nothing reached the child, so the seen-history checkpoint must
             // stay put: the next request resends the full history.
             if outcome.end == TurnEnd::CancelledBeforeSend {
-                if adopt {
-                    child.restore_wakes(wakes);
+                // The continuation was not sent either; its wakes ask again.
+                if adopt || continue_lost.is_some() {
+                    child.wake_tokens().restore(wakes);
                 }
                 return;
+            }
+
+            // A Stop ends what earlier turns left unfinished, and so does the
+            // child going on. A continuation that failed is still unfinished.
+            let ended = outcome.end == TurnEnd::Finished && !outcome.native_history.errored();
+            if outcome.end == TurnEnd::Cancelled || ended && !adopt {
+                child.wake_tokens().take_unfinished();
+            } else if !ended {
+                child.wake_tokens().leave_unfinished(wakes.lost);
             }
 
             // A prompt still queued when the child died never reached its
             // transcript; the next request carries it again.
             if !(outcome.prompt_unseen && matches!(outcome.end, TurnEnd::Exited(_))) {
                 state.seeded = true;
-                state.history = Some(SeenHistory::new(&messages, outcome.native_history));
+                let mut history = SeenHistory::new(&messages, outcome.native_history);
+                history.cancelled = outcome.end == TurnEnd::Cancelled;
+                history.input_start = if start < messages.len() {
+                    start
+                } else {
+                    resend_start
+                };
+                state.history = Some(history);
             }
             if let Some(session_id) = outcome.session_id {
                 state.resume_id = Some(session_id);
@@ -286,17 +428,6 @@ impl ClaudeCodeProvider {
                 | TurnEnd::Cancelled
                 | TurnEnd::CancelledBeforeSend
                 | TurnEnd::RateLimited => return,
-                TurnEnd::Exited(_) if adopt && !outcome.produced_output => {
-                    // The turn to adopt died with the child; a retry would send
-                    // the wake to a new one as a prompt. Once adopted output
-                    // was shown, the exit below reports the failure instead.
-                    let _ = out
-                        .send(Ok(StreamEvent::MessageEnd {
-                            stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
-                        }))
-                        .await;
-                    return;
-                }
                 TurnEnd::Exited(tail) => {
                     if attempt == 0 && !outcome.produced_output {
                         jcode_base::logging::warn(&format!(

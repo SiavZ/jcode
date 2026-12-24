@@ -342,24 +342,22 @@ async fn replaced_native_response_is_not_mistaken_for_a_seen_assistant_turn() {
     provider.shutdown().await;
 }
 
-#[tokio::test]
-async fn native_tool_result_continuation_sends_only_continue() {
-    let fake = Fake::new();
-    let provider = fake.provider();
-    let first = run_turn(&provider, &[Message::user("tool")], None).await;
-    assert!(errors(&first).is_empty(), "{first:?}");
+/// A turn's rounds as jcode saves them: `text` and the tool calls whose
+/// results arrived, then those results.
+pub(super) fn saved_round(events: &[StreamEvent], text: &str) -> [Message; 2] {
     let mut blocks = vec![ContentBlock::Text {
-        text: text(&first),
+        text: text.into(),
         cache_control: None,
     }];
+    let mut tools = Vec::new();
     let mut tool = None;
     let mut result_blocks = Vec::new();
-    for event in &first {
+    for event in events {
         match event {
             StreamEvent::ToolUseStart { id, name } => tool = Some((id.clone(), name.clone())),
             StreamEvent::ToolInputDelta(input) => {
                 let (id, name) = tool.take().unwrap();
-                blocks.push(ContentBlock::ToolUse {
+                tools.push(ContentBlock::ToolUse {
                     id,
                     name,
                     input: serde_json::from_str(input).unwrap(),
@@ -384,21 +382,107 @@ async fn native_tool_result_continuation_sends_only_continue() {
         !result_blocks.is_empty(),
         "control must include an actual native tool result"
     );
-    let history = [
-        Message::user("tool"),
-        Message {
-            role: Role::Assistant,
-            content: blocks.into(),
-            timestamp: None,
-            tool_duration_ms: None,
-        },
-        Message {
-            role: Role::User,
-            content: result_blocks.into(),
-            timestamp: None,
-            tool_duration_ms: None,
-        },
+    // A call still open when the turn ended was never saved.
+    tools.retain(|call| {
+        let ContentBlock::ToolUse { id, .. } = call else {
+            return false;
+        };
+        result_blocks.iter().any(
+            |result| matches!(result, ContentBlock::ToolResult { tool_use_id, .. } if tool_use_id == id),
+        )
+    });
+    blocks.extend(tools);
+    [(Role::Assistant, blocks), (Role::User, result_blocks)].map(|(role, content)| Message {
+        role,
+        content: content.into(),
+        timestamp: None,
+        tool_duration_ms: None,
+    })
+}
+
+/// 2026-12-23: a usage limit ended the turn after text and a tool call of its
+/// unfinished round were shown. jcode saves none of that round, only a round
+/// before it whose result arrived, then the CLI went on by itself. That gap
+/// is no edit, so the child and the follow-up it holds are kept; restarting
+/// it lost the follow-up and its background tasks.
+#[tokio::test]
+async fn output_dropped_at_a_usage_limit_keeps_the_child_and_its_follow_up() {
+    for prompt in ["limitmid", "limitmid round"] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let session = format!("session-fake-{}", prompt.replace(' ', "-"));
+        let (wake, shown) = wake_and_turn(&provider, &session, &[Message::user(prompt)]).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let mut messages = vec![Message::user(prompt)];
+        if prompt != "limitmid" {
+            messages.extend(saved_round(&shown, "Order check"));
+        }
+        messages.push(Message::user(&wake));
+        let events = run_turn(&provider, &messages, None).await;
+        let errors = errors(&events);
+        assert!(
+            errors
+                .iter()
+                .all(|(message, _)| !message.contains("restarted")),
+            "{prompt}: {events:?}"
+        );
+        // The held follow-up, itself a limit rejection, is what the turn shows.
+        assert!(
+            errors.iter().any(|(_, retry)| retry.is_some()),
+            "{prompt}: {events:?}"
+        );
+        assert_eq!(fake.launches().len(), 1, "{prompt}: the child is kept");
+        assert_eq!(
+            user_inputs(&fake).len(),
+            1,
+            "{prompt}: nothing is sent again"
+        );
+        provider.shutdown().await;
+    }
+}
+
+/// The real CLI words a usage limit as assistant text. jcode keeps nothing of
+/// an adopted follow-up that ends that way, so its history stops where that
+/// turn began. The limit keeps its reset time, and the next prompt runs on
+/// the same child with nothing sent again.
+#[tokio::test]
+async fn limited_follow_up_keeps_the_child_for_the_next_prompt() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-selflimit-next", "selflimit").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut messages = vec![
+        Message::user("selflimit"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
     ];
+    let limited = run_turn(&provider, &messages, None).await;
+    assert!(
+        errors(&limited).iter().any(|(_, retry)| retry.is_some()),
+        "{limited:?}"
+    );
+    assert!(
+        provider.is_stale_wake(&wake),
+        "a retry of the wake is dropped"
+    );
+    messages.push(Message::user("text"));
+    let next = run_turn(&provider, &messages, None).await;
+    assert!(errors(&next).is_empty(), "{next:?}");
+    let inputs = user_inputs(&fake);
+    assert_eq!(inputs.len(), 2, "{inputs:?}");
+    assert_eq!(input_text(&inputs[1]), "text", "nothing is sent again");
+    assert_eq!(fake.launches().len(), 1, "the child is kept");
+    provider.shutdown().await;
+}
+
+#[tokio::test]
+async fn native_tool_result_continuation_sends_only_continue() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let first = run_turn(&provider, &[Message::user("tool")], None).await;
+    assert!(errors(&first).is_empty(), "{first:?}");
+    let mut history = vec![Message::user("tool")];
+    history.extend(saved_round(&first, &text(&first)));
     let continued = run_turn(&provider, &history, None).await;
     assert!(errors(&continued).is_empty(), "{continued:?}");
     let inputs = user_inputs(&fake);

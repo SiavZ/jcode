@@ -15,7 +15,9 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
 // ├── external: futures [test]
@@ -45,8 +47,12 @@ mod account_refresh;
 #[path = "cases/file_routing.rs"]
 mod file_routing;
 mod history_continuity;
+#[path = "cases/replay.rs"]
+mod replay;
 #[path = "cases/rewind.rs"]
 mod rewind;
+#[path = "cases/unfinished.rs"]
+mod unfinished;
 #[path = "cases/usage_lifecycle.rs"]
 mod usage_lifecycle;
 
@@ -247,8 +253,8 @@ async fn wake_from_an_exited_child_continues_the_resumed_session() {
     follow_up::wake_from_an_exited_child(false).await;
 }
 
-/// When the session cannot be resumed the new one lacks the follow-up, so the
-/// loss is reported.
+/// When the session cannot be resumed the new one lacks the follow-up: it is
+/// seeded from jcode's history and asked to check the state and continue.
 #[tokio::test]
 async fn wake_from_an_exited_child_is_not_sent_to_a_new_session() {
     follow_up::wake_from_an_exited_child(true).await;

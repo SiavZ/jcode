@@ -47,6 +47,20 @@ impl ClaudeCodeRateLimits {
         self.status == "rejected" && !self.is_using_overage
     }
 
+    /// Whether this rejection still binds a turn on `model` at `now`: its
+    /// reset lies ahead and its window covers the model. A window of unknown
+    /// reach never does, so a reused reset is one the CLI gave for this case.
+    pub fn still_rejects(&self, model: &str, now: i64) -> bool {
+        self.is_rejected()
+            && self.resets_at.is_some_and(|at| at > now)
+            && match self.rate_limit_type.as_deref() {
+                Some("five_hour" | "seven_day") => true,
+                Some("seven_day_opus") => runs_family(model, "opus"),
+                Some("seven_day_sonnet") => runs_family(model, "sonnet"),
+                _ => false,
+            }
+    }
+
     pub fn from_event(info: &Value, now: i64) -> Self {
         let window = |key: &str| {
             info.get("unifiedWindows")
@@ -140,6 +154,13 @@ impl ClaudeCodeRateLimits {
     }
 }
 
+/// Whether `model` (`claude-opus-5-6`, `opus[1m]`) names `family` as a whole word.
+fn runs_family(model: &str, family: &str) -> bool {
+    model
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|part| part == family)
+}
+
 /// Seconds until `resets_at`, at least 1.
 fn secs_until(resets_at: Option<i64>, now: i64) -> Option<u64> {
     resets_at.map(|at| (at - now).max(1) as u64)
@@ -174,15 +195,20 @@ fn format_duration(secs: u64) -> String {
 pub fn rate_limit_error(limits: &ClaudeCodeRateLimits, now: i64, account: &str) -> StreamEvent {
     let retry = secs_until(limits.resets_at, now);
     let label = window_label(limits.rate_limit_type.as_deref());
-    let mut message = match retry {
-        Some(secs) => format!(
-            "{account} {label} limit reached; resets in {}.",
-            format_duration(secs)
-        ),
-        None => format!("{account} {label} limit reached."),
-    };
     let resets_in = limits.resets_at.map(|at| at - now);
-    if jcode_provider_core::usage_limit::is_far_usage_limit_reset(resets_in) {
+    let far = jcode_provider_core::usage_limit::is_far_usage_limit_reset(resets_in);
+    // "out of usage" is the one wording the daemon resumes after without also
+    // switching accounts, which "usage limit" and the marker both cause.
+    let mut message = if far {
+        format!("{account} {label} limit reached")
+    } else {
+        format!("{account} is out of usage ({label} window)")
+    };
+    if let Some(secs) = retry {
+        message.push_str(&format!("; resets in {}", format_duration(secs)));
+    }
+    message.push('.');
+    if far {
         message.push(' ');
         message.push_str(&jcode_provider_core::account_usage_limit_marker(
             limits.resets_at,

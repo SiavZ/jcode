@@ -26,7 +26,7 @@
 
 mod protocol;
 use protocol::{
-    LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, handle_control, names_turn,
+    HEARTBEAT_AFTER, LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, handle_control, names_turn,
     refuse_pending_tools, result_is_ours,
 };
 
@@ -44,10 +44,6 @@ use crate::control;
 use crate::history::NativeHistory;
 use crate::process::{self, ChildEvent, ChildHandle, INTERRUPT_GRACE};
 use crate::translate::{ClaudeCodeRateLimits, Translator};
-
-/// Emit a status heartbeat after this much silence so long tool runs do not
-/// look stalled.
-const HEARTBEAT_AFTER: Duration = Duration::from_secs(30);
 
 /// How a turn ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +91,8 @@ pub struct TurnRequest<'a> {
     pub login_hint: String,
     /// Account name in usage-limit errors, e.g. `Claude Code (claude-hiq)`.
     pub account: String,
+    /// Limits this child last reported: a repeated rejection names no reset.
+    pub known_limits: Option<ClaudeCodeRateLimits>,
     pub out: &'a mpsc::Sender<Result<StreamEvent>>,
     pub results: &'a mut mpsc::Receiver<NativeToolResult>,
     pub on_rate_limits: &'a (dyn Fn(ClaudeCodeRateLimits) + Send + Sync),
@@ -113,6 +111,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         own_permission_mode,
         login_hint,
         account,
+        known_limits,
         out,
         results,
         on_rate_limits,
@@ -130,12 +129,15 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     // An adopting turn ends at the self-started turn's `result`, whatever uuid it names.
     let mut translator =
         Translator::new(login_hint.clone(), (!adopt_only).then(|| turn_uuid.clone()))
-            .for_account(account.clone());
+            .for_account(account.clone())
+            .with_known_limits(known_limits, child.model());
     // Shows Claude Code's own turns while we prompt; its error state (auth,
     // limits) must not leak into our turn's.
     let mut foreign_translator = Translator::new(login_hint, None).for_account(account);
     // Text of such a turn was shown last, so ours starts a new paragraph.
     let mut after_foreign_text = false;
+    // The held follow-up reached its own end, unfailed.
+    let mut follow_up_done = false;
     let mut queued = false;
     // Claude Code acknowledges each prompt (`command_lifecycle`) before its
     // output; once it has shown it does, lines before ours is acknowledged
@@ -145,30 +147,23 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut reported_session: Option<String> = None;
     let mut native_history = NativeHistory::default();
 
-    // The consumer may have cancelled while we waited for the turn lock or for
-    // the CLI to start. Never send a cancelled prompt into the native session.
     // Nothing left to adopt (a prompt already showed it): end quietly, so the
-    // wake counts as seen and is never sent to Claude Code.
-    if adopt_only && !self_started {
-        let _ = out
-            .send(Ok(StreamEvent::MessageEnd {
-                stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
-            }))
-            .await;
-        process::detach_turn(child, &mut line_rx).await;
-        return TurnOutcome {
-            end: TurnEnd::Finished,
-            produced_output: false,
-            prompt_unseen: false,
-            child_usable: true,
-            session_id: None,
-            native_history,
+    // wake counts as seen. A prompt cancelled while it waited is never sent.
+    let nothing_to_adopt = adopt_only && !self_started;
+    if nothing_to_adopt || out.is_closed() {
+        let end = if nothing_to_adopt {
+            let _ = out
+                .send(Ok(StreamEvent::MessageEnd {
+                    stop_reason: Some(jcode_message_types::NO_REPLY_STOP_REASON.into()),
+                }))
+                .await;
+            TurnEnd::Finished
+        } else {
+            TurnEnd::CancelledBeforeSend
         };
-    }
-    if out.is_closed() {
         process::detach_turn(child, &mut line_rx).await;
         return TurnOutcome {
-            end: TurnEnd::CancelledBeforeSend,
+            end,
             produced_output: false,
             prompt_unseen: false,
             child_usable: true,
@@ -212,6 +207,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     None => break TurnEnd::Exited(child.stderr_tail()),
                 };
                 last_activity = Instant::now();
+                if self_started_line && line["type"] != "rate_limit_event" {
+                    follow_up_done = line["type"] == "result" && line["subtype"] == "success" && line["is_error"] != true;
+                }
                 // After a background task finishes, Claude Code runs its own
                 // follow-up turn; our message stays "queued" until that ends.
                 if line["type"] == "command_lifecycle" && line["command_uuid"] == turn_uuid.as_str() {
@@ -244,6 +242,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     translator.handle(&line)
                 };
                 if let Some(limits) = outcome.rate_limits {
+                    // Claude Code's own turn reports for the same child.
+                    translator.note_limits(&limits);
                     on_rate_limits(limits);
                 }
                 let mut events = Vec::new();
@@ -296,6 +296,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         }
     };
 
+    if follow_up_done {
+        child.wake_tokens().take_unfinished();
+    }
     let mut child_usable = !matches!(end, TurnEnd::Exited(_));
     // A prompt still waiting behind Claude Code's own turn owns only a result
     // that names it; the unnamed one belongs to that turn.

@@ -25,7 +25,9 @@ use std::io::Write;
 use jcode_message_types::{ContentBlock, Message, Role, StreamEvent};
 use serde::Serialize;
 
-const MAX_NATIVE_TOOLS: usize = 256;
+/// Digests kept of one turn, about 150 KB at the cap. Long tool turns are
+/// common; a turn past the cap cannot be checked and forces a new session.
+const MAX_NATIVE_TOOLS: usize = 4096;
 const MAX_TOOL_INPUT_BYTES: usize = 64 * 1024;
 
 #[cfg(test)]
@@ -95,6 +97,50 @@ fn is_reminder(message: &Message) -> bool {
         ))
 }
 
+/// A message that asks for something: user text or an image, not a tool result.
+fn is_input(message: &Message) -> bool {
+    message.role == Role::User
+        && !is_reminder(message)
+        && !message
+            .content
+            .iter()
+            .any(|b| matches!(b, ContentBlock::ToolResult { .. }))
+        && message
+            .content
+            .iter()
+            .any(|b| matches!(b, ContentBlock::Text { .. } | ContentBlock::Image { .. }))
+}
+
+/// Whether jcode saved work on the newest input (a tool round, a reply), so
+/// that sending the input again would do that work twice.
+pub(crate) fn newest_input_ran(messages: &[Message]) -> bool {
+    messages
+        .iter()
+        .rposition(is_input)
+        .is_some_and(|at| messages[at + 1..].iter().any(|m| !is_reminder(m)))
+}
+
+/// Where the newest input begins, after any text prompt before it: with no
+/// checkpoint, a prompt left unanswered is taken as stopped or failed. Images
+/// right before it stay input: the transcript that names the others is text.
+pub(crate) fn after_earlier_prompts(messages: &[Message]) -> usize {
+    let is_wake = |message: &Message| {
+        message.content.iter().all(|block| {
+            matches!(block, ContentBlock::Text { text, .. }
+                if jcode_message_types::is_provider_wake(text))
+        })
+    };
+    let has_image = |message: &Message| {
+        let mut blocks = message.content.iter();
+        blocks.any(|block| matches!(block, ContentBlock::Image { .. }))
+    };
+    let newest = messages.iter().rposition(is_input).unwrap_or(0);
+    messages[..newest]
+        .iter()
+        .rposition(|message| is_input(message) && !is_wake(message) && !has_image(message))
+        .map_or(0, |at| at + 1)
+}
+
 fn prefix(messages: &[Message]) -> Fingerprint {
     let mut out = Fingerprint::default();
     for message in messages.iter().filter(|message| !is_reminder(message)) {
@@ -119,14 +165,35 @@ fn prefix(messages: &[Message]) -> Fingerprint {
 #[derive(Default)]
 pub(crate) struct NativeHistory {
     text: Fingerprint,
+    /// `text` at the newest tool result. jcode saves a round when its result
+    /// arrives, so this is all it keeps of a turn that ends in an error.
+    saved_text: Fingerprint,
+    /// `Some(true)`: an error ended the turn, so jcode dropped the output
+    /// after `saved_text`. `Some(false)`: output followed the error (the CLI
+    /// went on); jcode stopped listening before a boundary known here.
+    cut_short: Option<bool>,
+    /// The newest output or error was an error.
+    errored: bool,
     tools: HashSet<u64>,
     results: HashSet<u64>,
     pending_tool: Option<(String, String, String)>,
+    /// Calls with no result yet. jcode saves only the first result of a call
+    /// it was shown in the same turn, so no other result is expected of it.
+    open_calls: HashSet<String>,
     overflow: bool,
 }
 
 impl NativeHistory {
     pub(crate) fn observe(&mut self, event: &StreamEvent) {
+        if matches!(
+            event,
+            StreamEvent::TextDelta(_)
+                | StreamEvent::ToolUseStart { .. }
+                | StreamEvent::ToolResult { .. }
+        ) {
+            self.cut_short = self.cut_short.map(|_| false);
+            self.errored = false;
+        }
         match event {
             StreamEvent::TextDelta(text) => {
                 let _ = self.text.write_all(text.as_bytes());
@@ -152,6 +219,7 @@ impl NativeHistory {
                 if let Some((id, name, input)) = self.pending_tool.take() {
                     match serde_json::from_str::<serde_json::Value>(&input) {
                         Ok(input) if self.tools.len() < MAX_NATIVE_TOOLS => {
+                            self.open_calls.insert(id.clone());
                             self.tools.insert(fingerprint(&(id, name, input)).digest());
                         }
                         _ => self.overflow = true,
@@ -163,15 +231,24 @@ impl NativeHistory {
                 content,
                 is_error,
             } => {
-                if self.results.len() < MAX_NATIVE_TOOLS {
+                // Calls are capped, so their results are too.
+                if self.open_calls.remove(tool_use_id) {
                     self.results
                         .insert(fingerprint(&(tool_use_id, content, is_error)).digest());
-                } else {
-                    self.overflow = true;
+                    self.saved_text = self.text.clone();
                 }
+            }
+            StreamEvent::Error { .. } => {
+                self.cut_short.get_or_insert(true);
+                self.errored = true;
             }
             _ => {}
         }
+    }
+
+    /// Whether an error ended the turn.
+    pub(crate) fn errored(&self) -> bool {
+        self.errored
     }
 
     fn recognizes(&self, messages: &[Message]) -> bool {
@@ -179,6 +256,7 @@ impl NativeHistory {
             return false;
         }
         let mut text = Fingerprint::default();
+        let mut saved = HashSet::new();
         for message in messages.iter().filter(|message| !is_reminder(message)) {
             for block in &message.content {
                 match block {
@@ -200,20 +278,23 @@ impl NativeHistory {
                         content,
                         is_error,
                     } => {
-                        let seen = |content: &str| {
-                            self.results.contains(
-                                &fingerprint(&(tool_use_id, content, is_error.unwrap_or(false)))
-                                    .digest(),
-                            )
-                        };
                         // jcode's message_timestamps prepends "[...] " to results.
                         let unstamped = content
                             .strip_prefix('[')
                             .and_then(|rest| rest.split_once("] "))
                             .map(|(_, rest)| rest);
-                        if !seen(content) && !unstamped.is_some_and(seen) {
-                            return false;
-                        }
+                        let seen = [Some(content.as_str()), unstamped]
+                            .into_iter()
+                            .flatten()
+                            .map(|content| {
+                                fingerprint(&(tool_use_id, content, is_error.unwrap_or(false)))
+                                    .digest()
+                            })
+                            .find(|digest| self.results.contains(digest));
+                        match seen {
+                            Some(digest) => saved.insert(digest),
+                            None => return false,
+                        };
                     }
                     ContentBlock::Reasoning { .. }
                     | ContentBlock::ReasoningTrace { .. }
@@ -222,7 +303,13 @@ impl NativeHistory {
                 }
             }
         }
-        self.text.matches(&text)
+        // A round jcode saved and no longer has was taken back (a rewind),
+        // also when the text is the same. Of shorter texts only that one
+        // boundary of an errored turn is no change: the CLI holds more than
+        // jcode, nothing was edited.
+        saved.len() == self.results.len()
+            && (self.text.matches(&text)
+                || self.cut_short == Some(true) && self.saved_text.matches(&text))
     }
 }
 
@@ -230,6 +317,10 @@ pub(crate) struct SeenHistory {
     len: usize,
     prefix: Fingerprint,
     native: NativeHistory,
+    /// The user cancelled the turn this checkpoint is of.
+    pub(crate) cancelled: bool,
+    /// Where that turn's own input began; a plain resend starts there.
+    pub(crate) input_start: usize,
 }
 
 impl SeenHistory {
@@ -241,12 +332,16 @@ impl SeenHistory {
                 .count(),
             prefix: prefix(messages),
             native,
+            cancelled: false,
+            input_start: 0,
         }
     }
 
     /// First turn the child has not seen. A changed/truncated prefix or changed
     /// native response cannot safely be appended to the retained CLI session.
-    pub(crate) fn missing_start(&self, messages: &[Message]) -> Result<usize, ()> {
+    /// `Err(Some(start))`: only the response differs, so everything before
+    /// `start` still reached a child. `Err(None)`: the request itself changed.
+    pub(crate) fn missing_start(&self, messages: &[Message]) -> Result<usize, Option<usize>> {
         let prefix_end = if self.len == 0 {
             0
         } else {
@@ -256,28 +351,18 @@ impl SeenHistory {
                 .filter(|(_, message)| !is_reminder(message))
                 .nth(self.len - 1)
                 .map(|(index, _)| index + 1)
-                .ok_or(())?
+                .ok_or(None)?
         };
         if !self.prefix.matches(&prefix(&messages[..prefix_end])) {
-            return Err(());
+            return Err(None);
         }
         let end = messages[prefix_end..]
             .iter()
-            .position(|message| {
-                message.role == Role::User
-                    && !is_reminder(message)
-                    && !message
-                        .content
-                        .iter()
-                        .any(|b| matches!(b, ContentBlock::ToolResult { .. }))
-                    && message.content.iter().any(|b| {
-                        matches!(b, ContentBlock::Text { .. } | ContentBlock::Image { .. })
-                    })
-            })
+            .position(is_input)
             .map_or(messages.len(), |offset| prefix_end + offset);
         self.native
             .recognizes(&messages[prefix_end..end])
             .then_some(end)
-            .ok_or(())
+            .ok_or(Some(end))
     }
 }

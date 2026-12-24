@@ -211,6 +211,10 @@ pub struct WakeTokens {
     live: Vec<String>,
     /// The child holding their output was replaced before showing it.
     lost: Vec<String>,
+    /// A turn took these up and their follow-up has not ended well. The
+    /// session that ran it can go on; any other must be asked to, or the user
+    /// told.
+    unfinished: Vec<String>,
 }
 
 impl WakeTokens {
@@ -220,14 +224,33 @@ impl WakeTokens {
     }
 
     /// A turn took the held output, so wakes sent for it have nothing left.
+    /// They are unfinished until their follow-up's own `result` says otherwise.
     pub fn spend_all(&mut self) {
-        self.live.clear();
+        keep(&mut self.unfinished, std::mem::take(&mut self.live));
     }
 
     /// The child holding the output of the live wakes is gone.
     pub fn lose_all(&mut self) {
-        let live = std::mem::take(&mut self.live);
-        keep(&mut self.lost, live);
+        keep(&mut self.lost, std::mem::take(&mut self.live));
+    }
+
+    /// A turn took these up; their follow-up has not ended well (yet).
+    pub fn leave_unfinished(&mut self, wakes: Vec<String>) {
+        keep(&mut self.unfinished, wakes);
+    }
+
+    /// Take what is unfinished: it is finished, stopped, or its session gone.
+    pub fn take_unfinished(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.unfinished)
+    }
+
+    /// Take every wake not finished: one continuation answers them all, or
+    /// they are of a branch jcode's history left (e.g. by a rewind) and
+    /// dropped. Not given back, they are unknown.
+    pub fn take_lost(&mut self) -> Vec<String> {
+        let mut lost = std::mem::take(&mut self.lost);
+        lost.append(&mut self.unfinished);
+        lost
     }
 
     /// Give back wakes whose turn never reached the child.
@@ -243,6 +266,13 @@ impl WakeTokens {
                 .split("\n\n")
                 .filter_map(provider_wake_token)
                 .all(|token| !self.live.iter().chain(&self.lost).any(|t| t == token))
+    }
+
+    /// Whether `text` has a wake a turn left unfinished.
+    pub fn is_unfinished(&self, text: &str) -> bool {
+        text.split("\n\n")
+            .filter_map(provider_wake_token)
+            .any(|token| self.unfinished.iter().any(|t| t == token))
     }
 }
 
