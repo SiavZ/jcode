@@ -37,6 +37,38 @@ fn expanded_diff_rows_fit_narrow_widths_and_expand_tabs() {
 }
 
 #[test]
+fn collapsed_diff_keeps_tab_indentation_and_fits_narrow_rows() {
+    let new_string: String = (0..14).map(|i| format!("\tv{i}\n")).collect();
+    let msg = DisplayMessage {
+        role: "tool".into(),
+        content: "Edited Makefile".into(),
+        tool_calls: Vec::new(),
+        duration_secs: None,
+        title: None,
+        tool_data: Some(crate::message::ToolCall {
+            id: "collapsed_tabs".into(),
+            name: "edit".into(),
+            input: serde_json::json!({
+                "file_path": "Makefile",
+                "old_string": "",
+                "new_string": new_string,
+            }),
+            intent: None,
+            thought_signature: None,
+        }),
+    };
+    let lines = render_tool_message(&msg, 20, crate::config::DiffDisplayMode::Inline);
+    let rows: Vec<_> = lines
+        .iter()
+        .filter(|line| extract_line_text(line).contains('│'))
+        .collect();
+    assert_eq!(rows.len(), 13, "{lines:?}");
+    assert!(rows.iter().all(|row| row.width() < 20), "{rows:?}");
+    assert!(extract_line_text(rows[0]).ends_with("    v0"), "{rows:?}");
+    assert!(extract_line_text(rows[6]).ends_with('…'), "{rows:?}");
+}
+
+#[test]
 fn inline_diff_header_compacts_directories_before_filename() {
     let path = "/home/user/project/crates/very_long_directory/src/important_file.rs";
     let line = inline_diff_header("╭─", Some((23, 4)), Some(path), 48);
@@ -113,4 +145,25 @@ fn render_tool_message_compacts_every_multi_file_diff_header() {
             }
         }
     }
+}
+
+#[test]
+fn centered_diff_cut_at_the_block_width_is_expandable() {
+    let saved = crate::tui::markdown::center_code_blocks();
+    let tool = crate::message::ToolCall {
+        id: "centered_diff".into(),
+        name: "edit".into(),
+        input: serde_json::json!({
+            "file_path": "demo.txt",
+            "old_string": "",
+            "new_string": "x".repeat(110),
+        }),
+        intent: None,
+        thought_signature: None,
+    };
+    crate::tui::markdown::set_center_code_blocks(true);
+    assert!(edit_tool_inline_diff_is_expandable(&tool, "", 140));
+    crate::tui::markdown::set_center_code_blocks(false);
+    assert!(!edit_tool_inline_diff_is_expandable(&tool, "", 140));
+    crate::tui::markdown::set_center_code_blocks(saved);
 }

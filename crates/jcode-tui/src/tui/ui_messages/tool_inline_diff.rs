@@ -82,10 +82,13 @@ pub(super) fn push_inline_diff(
         if truncated && !shown_truncation && i >= half_point {
             let skipped = total_changes - MAX_DIFF_LINES;
             lines.push(
-                Line::from(Span::styled(
-                    format!("{}│ ... {} more changes ...", pad_str, skipped),
-                    Style::default().fg(dim_color()),
-                ))
+                super::super::truncate_line_with_ellipsis_to_width(
+                    &Line::from(Span::styled(
+                        format!("{}│ ... {} more changes ...", pad_str, skipped),
+                        Style::default().fg(dim_color()),
+                    )),
+                    row_width,
+                )
                 .alignment(ratatui::layout::Alignment::Left),
             );
             shown_truncation = true;

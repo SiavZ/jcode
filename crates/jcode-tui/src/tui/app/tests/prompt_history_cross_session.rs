@@ -278,6 +278,26 @@ fn test_history_search_esc_cancels_without_touching_input() {
 }
 
 #[test]
+fn test_history_search_keeps_the_selected_match_visible_on_short_terminals() {
+    let _render_lock = scroll_render_test_lock();
+    let mut app = create_test_app();
+    app.persisted_prompt_history = Some((0..12).map(|n| format!("prompt {n:02}")).collect());
+    app.handle_key(KeyCode::Char('r'), KeyModifiers::CONTROL)
+        .unwrap();
+    for c in "prompt".chars() {
+        app.handle_key(KeyCode::Char(c), KeyModifiers::empty())
+            .unwrap();
+    }
+    for _ in 0..7 {
+        app.handle_key(KeyCode::Up, KeyModifiers::empty()).unwrap();
+    }
+    let selected = app.input.clone();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 8)).unwrap();
+    let text = render_and_snap(&app, &mut terminal);
+    assert!(text.contains(&format!("▸ {selected}")), "{text}");
+}
+
+#[test]
 fn test_history_search_up_down_moves_selection() {
     let mut app = create_test_app();
     app.persisted_prompt_history = Some(vec![

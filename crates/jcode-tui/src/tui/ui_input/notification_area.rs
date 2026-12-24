@@ -84,7 +84,10 @@ fn notification_lines(app: &dyn TuiState, width: u16) -> Vec<Line<'static>> {
         lines.push(caption_line(row, width));
     }
     if !spans.is_empty() {
-        lines.push(Line::from(spans));
+        lines.push(jcode_tui_render::truncate_line_with_ellipsis_to_width(
+            &Line::from(spans),
+            usize::from(width),
+        ));
     }
     lines
         .into_iter()

@@ -331,3 +331,19 @@ fn todo_count_accepts_saved_completion_aliases() {
     ]}"#;
     assert_eq!(todo_payload_counts(payload), Some((2, 3)));
 }
+
+#[test]
+fn todo_card_draws_saved_completion_aliases_as_completed() {
+    let msg = DisplayMessage::todos(
+        r#"[{"id":"a","content":"old","status":"finished","priority":"high"},
+            {"id":"b","content":"next","status":"pending","priority":"high"}]"#,
+    );
+    let plain = render_todos_message(&msg, 80, crate::config::DiffDisplayMode::Off)
+        .iter()
+        .map(extract_line_text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(plain.contains("Todos 1/2"), "{plain}");
+    assert!(plain.contains("✓ old"), "{plain}");
+    assert!(plain.contains("●○"), "{plain}");
+}

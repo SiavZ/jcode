@@ -53,6 +53,32 @@ fn auto_poke_reminders_stay_out_of_visible_prompt_queue() {
 }
 
 #[test]
+fn image_only_interrupt_keeps_its_row_and_number() {
+    let app = TestState {
+        status: ProcessingStatus::Sending,
+        pending_soft_interrupts: vec![String::new(), "next".into()],
+        ..Default::default()
+    };
+    assert_eq!(input_ui::pending_prompt_count(&app), 2);
+    assert_eq!(input_ui::pending_queue_preview(&app).len(), 2);
+
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 2)).unwrap();
+    terminal
+        .draw(|frame| input_ui::draw_queued(frame, &app, frame.area(), 7))
+        .unwrap();
+    let rows: Vec<String> = terminal
+        .backend()
+        .buffer()
+        .content
+        .chunks(40)
+        .map(|cells| cells.iter().map(|cell| cell.symbol()).collect::<String>())
+        .collect();
+    assert!(rows[0].trim_start().starts_with('7'), "{rows:?}");
+    assert!(rows[1].trim_start().starts_with('8'), "{rows:?}");
+    assert!(rows[1].contains("next"), "{rows:?}");
+}
+
+#[test]
 fn queued_preview_renders_directly_above_the_input_row() {
     let app = TestState {
         input: "draft".into(),
@@ -79,4 +105,14 @@ fn queued_preview_renders_directly_above_the_input_row() {
         assert!(!rows[row].contains("+1"));
     }
     assert!(rows[idx].trim_start().starts_with('3'), "{}", rows[idx]);
+}
+
+#[test]
+fn queue_mode_icon_reserves_its_terminal_cells_not_its_bytes() {
+    let app = TestState {
+        queue_mode: true,
+        ..Default::default()
+    };
+    // "1> " takes 3 cells, the two-cell icon and its gap take 3.
+    assert_eq!(input_ui::composer_line_width(&app, 40, 1), Some(34));
 }

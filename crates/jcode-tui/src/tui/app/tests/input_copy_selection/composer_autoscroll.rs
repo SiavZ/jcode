@@ -211,3 +211,45 @@ fn test_input_composer_drag_leaves_edge_reverses_and_cancels() {
     assert!(!app.progress_copy_selection_edge_autoscroll());
     assert_eq!(app.cursor_pos, caret);
 }
+
+#[test]
+fn test_input_composer_click_after_lost_release_uses_the_drawn_rows() {
+    let _render_lock = scroll_render_test_lock();
+    let mut app = create_test_app();
+    app.input = (0..60)
+        .map(|n| format!("line {n}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    app.cursor_pos = app.input.len();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    render_and_snap(&app, &mut terminal);
+    let points = input_pane_screen_points(80, 24);
+    let event = |kind, col, row| MouseEvent {
+        kind,
+        column: col,
+        row,
+        modifiers: KeyModifiers::empty(),
+    };
+    let (first, last) = (points.first().unwrap(), points.last().unwrap());
+    app.handle_copy_selection_mouse_with(
+        event(MouseEventKind::Down(MouseButton::Left), last.0, last.1),
+        |_| true,
+    );
+    app.handle_copy_selection_mouse_with(
+        event(MouseEventKind::Drag(MouseButton::Left), first.0, first.1),
+        |_| true,
+    );
+    render_and_snap(&app, &mut terminal);
+    for _ in 0..3 {
+        assert!(app.progress_copy_selection_edge_autoscroll());
+        render_and_snap(&app, &mut terminal);
+    }
+
+    // The button was released outside the terminal, so no Up event arrived.
+    let (col, row, point) = input_pane_screen_points(80, 24)[0];
+    app.handle_mouse_event(event(MouseEventKind::Down(MouseButton::Left), col, row));
+    assert_eq!(
+        app.cursor_pos,
+        crate::tui::ui::input_byte_offset_for_copy_point(&app.input, point).unwrap()
+    );
+}

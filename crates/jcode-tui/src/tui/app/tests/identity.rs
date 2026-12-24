@@ -46,6 +46,14 @@ fn every_help_overlay_command_is_in_native_catalog() {
 }
 
 #[test]
+fn help_overlay_lists_catch_up_commands_once() {
+    let source = include_str!("../../ui_overlays/help/commands.rs");
+    for command in ["\"/catchup", "\"/back"] {
+        assert_eq!(source.matches(command).count(), 1, "{command}");
+    }
+}
+
+#[test]
 fn info_command_identifies_the_active_session() {
     let mut app = create_test_app();
     for remote in [false, true] {

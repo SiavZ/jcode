@@ -344,10 +344,22 @@ pub(super) fn render_compact_agent_notification(
         if index == 0
             && let Some(badge) = badge
         {
-            spans.push(Span::styled(
-                format!("  {badge}"),
-                Style::default().fg(text_color).dim(),
-            ));
+            let badge = Span::styled(format!("  {badge}"), Style::default().fg(text_color).dim());
+            if notification.file_activity {
+                // Wrap here with room for the badge. The later transcript wrap would split
+                // "▾ hide" at its space, and the click target needs it whole.
+                let wrap_width = body_width.saturating_sub(badge.width()).max(1);
+                let mut rows = markdown::wrap_line(Line::from(spans), wrap_width);
+                for row in rows.iter_mut().skip(1) {
+                    row.spans.insert(0, Span::raw("   "));
+                }
+                if let Some(row) = rows.last_mut() {
+                    row.spans.push(badge);
+                }
+                lines.extend(rows);
+                continue;
+            }
+            spans.push(badge);
         }
         lines.push(Line::from(spans));
     }

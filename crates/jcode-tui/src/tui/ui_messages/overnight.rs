@@ -64,7 +64,7 @@ pub(crate) fn render_overnight_message(
     } else {
         (width.saturating_sub(2) as usize).min(100)
     }
-    .max(28);
+    .max(10);
     let inner_width = max_box_width.saturating_sub(4).max(1);
     let short_run_id = compact_run_id(&card.run_id);
     let title = format!("{} overnight · {} · {}", icon, card.phase, short_run_id);

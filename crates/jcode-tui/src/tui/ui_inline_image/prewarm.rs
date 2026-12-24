@@ -82,8 +82,10 @@ fn prepare_prewarm_request(req: PrewarmRequest) -> PrewarmOutcome {
     }
 }
 
-fn finish_prewarm_request(req: PrewarmRequest) {
-    let outcome = prepare_prewarm_request(req);
+fn finish_prewarm_request(req: PrewarmRequest, prepare: fn(PrewarmRequest) -> PrewarmOutcome) {
+    // A decoder panic must not kill the only worker: every queued image would stay in flight.
+    let outcome = jcode_tui_style::catch_recoverable_panic(|| prepare(req))
+        .unwrap_or(PrewarmOutcome::MaterializeFailed);
     match outcome {
         PrewarmOutcome::Prepared => {
             if let Ok(mut failures) = PREWARM_MATERIALIZE_FAILURES.lock() {
@@ -107,7 +109,7 @@ fn finish_prewarm_request(req: PrewarmRequest) {
 
 fn prewarm_worker(rx: mpsc::Receiver<PrewarmRequest>) {
     for req in rx {
-        finish_prewarm_request(req);
+        finish_prewarm_request(req, prepare_prewarm_request);
         // A producer never blocks the UI on a full channel. Drain the newest
         // coalesced overflow request before waiting on the channel again.
         while let Some(overflow) = PREWARM_OVERFLOW
@@ -115,7 +117,7 @@ fn prewarm_worker(rx: mpsc::Receiver<PrewarmRequest>) {
             .ok()
             .and_then(|mut pending| pending.take())
         {
-            finish_prewarm_request(overflow);
+            finish_prewarm_request(overflow, prepare_prewarm_request);
         }
         if PREWARM_RETRY_NEEDED.swap(false, Ordering::AcqRel) {
             // At least one older coalesced request was displaced. Space has now
@@ -238,5 +240,28 @@ pub(crate) fn prefetch(id: u64, target_cols: u16, target_rows: u16) {
         mermaid::InlineFitReadiness::NeedsPrewarm => {
             schedule_prewarm(id, target_cols, target_rows);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panicking_prewarm_releases_the_image_and_counts_a_failure() {
+        let req = PrewarmRequest {
+            id: 0x5052_4557_4152_4d02,
+            target_cols: 10,
+            target_rows: 4,
+        };
+        PREWARM_INFLIGHT.lock().unwrap().insert(req.id);
+
+        finish_prewarm_request(req, |_| panic!("decoder panic"));
+
+        assert!(!PREWARM_INFLIGHT.lock().unwrap().contains(&req.id));
+        assert_eq!(
+            PREWARM_MATERIALIZE_FAILURES.lock().unwrap().remove(&req.id),
+            Some(1)
+        );
     }
 }

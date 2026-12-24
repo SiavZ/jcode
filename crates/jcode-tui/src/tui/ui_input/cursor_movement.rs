@@ -10,10 +10,13 @@
 // ├── external: ratatui [runtime]
 // └── external: unicode_width [runtime]
 use super::super::TuiState;
-use super::composer_metrics::{input_hint_line_height, input_prompt_len, send_mode_reserved_width};
-use super::input_wrapping::{
-    char_offset_for_clicked_column, cursor_col_for_segment, wrap_input_segments,
+use super::composer_metrics::{
+    input_hint_line_height, input_prompt_len, input_scroll_offset, send_mode_reserved_width,
 };
+use super::input_wrapping::{
+    char_offset_for_clicked_column, cursor_col_for_segment, input_with_ghost, wrap_input_segments,
+};
+use super::voice_preview::voice_ghost;
 use crate::tui::layout_utils;
 use ratatui::prelude::*;
 
@@ -36,29 +39,28 @@ pub(crate) fn input_cursor_pos_from_screen(
         return Some(app.cursor_pos().min(input_text.len()));
     }
 
-    let wrapped_lines = wrap_input_segments(input_text, line_width);
+    // Map the text as drawn: dictated ghost text widens and wraps the rows.
+    let preview = app.voice_composer_preview();
+    let ghost = voice_ghost(preview.as_ref()).map(|(text, _)| text);
+    let wrapped_lines = wrap_input_segments(&input_with_ghost(input_text, ghost), line_width);
     let hint_lines = input_hint_line_height(app) as usize;
     let visible_height = area.height as usize;
     let total_input_lines = wrapped_lines.len().max(1);
 
-    let scroll_offset = if total_input_lines + hint_lines <= visible_height {
-        0
-    } else {
-        let available_for_input = visible_height.saturating_sub(hint_lines);
-        let cursor_char_pos =
-            crate::tui::core::byte_offset_to_char_index(input_text, app.cursor_pos());
-        let cursor_line = wrapped_lines
-            .iter()
-            .position(|segment| {
-                cursor_char_pos >= segment.start_char && cursor_char_pos <= segment.end_char
-            })
-            .unwrap_or_else(|| wrapped_lines.len().saturating_sub(1));
-        if cursor_line < available_for_input {
-            0
-        } else {
-            cursor_line.saturating_sub(available_for_input.saturating_sub(1))
-        }
-    };
+    let cursor_char_pos = crate::tui::core::byte_offset_to_char_index(input_text, app.cursor_pos());
+    let cursor_line = wrapped_lines
+        .iter()
+        .position(|segment| {
+            cursor_char_pos >= segment.start_char && cursor_char_pos <= segment.end_char
+        })
+        .unwrap_or_else(|| wrapped_lines.len().saturating_sub(1));
+    let scroll_offset = input_scroll_offset(
+        app,
+        total_input_lines,
+        cursor_line,
+        hint_lines,
+        visible_height,
+    );
 
     let screen_line = row.saturating_sub(area.y) as usize;
     if screen_line < hint_lines {

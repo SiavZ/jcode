@@ -260,6 +260,20 @@ pub(super) fn wrap_input_text_with_images<'a>(
     )
 }
 
+/// The input followed by the live voice transcript, exactly as it is drawn.
+pub(super) fn input_with_ghost<'a>(
+    input: &'a str,
+    ghost: Option<&str>,
+) -> std::borrow::Cow<'a, str> {
+    match ghost.filter(|text| !text.is_empty()) {
+        Some(text) if input.is_empty() || input.ends_with(char::is_whitespace) => {
+            format!("{input}{text}").into()
+        }
+        Some(text) => format!("{input} {text}").into(),
+        None => input.into(),
+    }
+}
+
 /// Like [`wrap_input_text_with_images`], with an optional live voice
 /// transcript appended as ghost text. The ghost wraps with the input but is
 /// never editable, so the cursor stays at its real position.
@@ -276,19 +290,9 @@ pub(super) fn wrap_input_text_with_ghost<'a>(
     ghost: Option<(&str, Style)>,
 ) -> (Vec<Line<'a>>, usize, usize) {
     let ghost_start = input.chars().count();
-    let combined;
-    let (input, ghost_style) = match ghost.filter(|(text, _)| !text.is_empty()) {
-        Some((text, style)) => {
-            let sep = if input.is_empty() || input.ends_with(char::is_whitespace) {
-                ""
-            } else {
-                " "
-            };
-            combined = format!("{input}{sep}{text}");
-            (combined.as_str(), Some(style))
-        }
-        None => (input, None),
-    };
+    let ghost_style = ghost.map(|(_, style)| style);
+    let combined = input_with_ghost(input, ghost.map(|(text, _)| text));
+    let input = &*combined;
     let attachment_ranges: Vec<_> = crate::tui::attachment::MARKER
         .captures_iter(input)
         .filter_map(|captures| {

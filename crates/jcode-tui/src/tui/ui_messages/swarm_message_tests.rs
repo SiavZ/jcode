@@ -40,6 +40,33 @@ fn render_swarm_message_centered_mode_caps_wrap_width_for_long_notifications() {
 }
 
 #[test]
+fn expanded_file_activity_keeps_the_hide_badge_whole_at_every_width() {
+    let saved = crate::tui::markdown::center_code_blocks();
+    crate::tui::markdown::set_center_code_blocks(false);
+    let collapsed = jcode_tui_messages::encode_collapsible_swarm_content(
+        "src/tui/ui_messages.rs was edited by fox while this session was reading the same file",
+        "Read it again before the next edit.",
+    );
+    let expanded =
+        jcode_tui_messages::toggle_collapsible_swarm_content(&collapsed).expect("toggle");
+    let msg = DisplayMessage::swarm("File activity · fox", expanded);
+
+    for width in 30..80 {
+        let lines = render_swarm_message(&msg, width, crate::config::DiffDisplayMode::Off);
+        let badges = lines
+            .iter()
+            .filter(|line| extract_line_text(line).ends_with(SWARM_DIFF_COLLAPSE_BADGE))
+            .count();
+        assert_eq!(badges, 1, "{width}: {lines:?}");
+        assert!(
+            lines.iter().all(|line| line.width() <= width as usize),
+            "{width}: {lines:?}"
+        );
+    }
+    crate::tui::markdown::set_center_code_blocks(saved);
+}
+
+#[test]
 fn render_swarm_message_collapsed_shows_tldr_and_expand_badge_only() {
     let saved = crate::tui::markdown::center_code_blocks();
     crate::tui::markdown::set_center_code_blocks(false);
@@ -132,5 +159,23 @@ fn render_swarm_message_preserves_inline_image_placeholder_lines() {
     let lines = render_swarm_message(&msg, 100, crate::config::DiffDisplayMode::Off);
     assert!(!lines.is_empty());
 
+    crate::tui::markdown::set_center_code_blocks(saved);
+}
+
+#[test]
+fn long_swarm_headers_stay_on_one_row() {
+    let saved = crate::tui::markdown::center_code_blocks();
+    crate::tui::markdown::set_center_code_blocks(false);
+    for title in [
+        "Plan graph · a swarm name that is much longer than the row",
+        "Legacy title that is much longer than the row",
+    ] {
+        let msg = DisplayMessage::swarm(title, "body");
+        let lines = render_swarm_message(&msg, 24, crate::config::DiffDisplayMode::Off);
+        let rows: Vec<_> = lines.iter().map(extract_line_text).collect();
+        assert!(rows[0].ends_with('…'), "{rows:?}");
+        assert!(lines[0].width() <= 24, "{rows:?}");
+        assert!(rows[1].contains("body"), "{rows:?}");
+    }
     crate::tui::markdown::set_center_code_blocks(saved);
 }

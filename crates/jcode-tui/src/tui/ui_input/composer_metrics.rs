@@ -35,7 +35,11 @@ pub(in super::super) fn input_hint_line_height(app: &dyn TuiState) -> u16 {
 
 pub(super) fn send_mode_reserved_width(app: &dyn TuiState) -> usize {
     let (icon, _) = send_mode_indicator(app);
-    if icon.is_empty() { 0 } else { icon.len() + 1 }
+    if icon.is_empty() {
+        0
+    } else {
+        unicode_width::UnicodeWidthStr::width(icon) + 1
+    }
 }
 
 pub(super) fn input_prompt(app: &dyn TuiState) -> (&'static str, Color) {
@@ -106,4 +110,24 @@ pub(crate) fn composer_line_width(
     let reserved = send_mode_reserved_width(app);
     let width = (area_width as usize).saturating_sub(prompt_len + reserved);
     (width > 0).then_some(width)
+}
+
+/// First wrapped input row on screen. Drawing and click mapping both use it,
+/// so a click always lands on the row the user sees.
+pub(super) fn input_scroll_offset(
+    app: &dyn TuiState,
+    total_lines: usize,
+    cursor_line: usize,
+    hint_lines: usize,
+    visible_height: usize,
+) -> usize {
+    let available = visible_height.saturating_sub(hint_lines);
+    if let Some(scroll) = app.input_drag_scroll_offset() {
+        // Selection scrolling is independent of the editing caret.
+        scroll.min(total_lines.saturating_sub(available.max(1)))
+    } else if total_lines + hint_lines <= visible_height || cursor_line < available {
+        0
+    } else {
+        cursor_line.saturating_sub(available.saturating_sub(1))
+    }
 }

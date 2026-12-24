@@ -42,9 +42,8 @@ pub(in super::super) fn pending_queue_preview(app: &dyn TuiState) -> Vec<String>
     };
     if app.is_processing() {
         for msg in app.pending_soft_interrupts() {
-            if !msg.is_empty() {
-                push_preview("↻", msg);
-            }
+            // Empty text is an image-only prompt, and `pending_prompt_count` counts it.
+            push_preview("↻", msg);
         }
         if let Some(msg) = app.interleave_message()
             && !msg.is_empty()
@@ -92,9 +91,7 @@ pub(in super::super) fn draw_queued_aligned(
     let mut items: Vec<(QueuedMsgType, &str)> = Vec::new();
     if app.is_processing() {
         for msg in app.pending_soft_interrupts() {
-            if !msg.is_empty() {
-                items.push((QueuedMsgType::Pending, msg.as_str()));
-            }
+            items.push((QueuedMsgType::Pending, msg.as_str()));
         }
         if let Some(msg) = app.interleave_message()
             && !msg.is_empty()

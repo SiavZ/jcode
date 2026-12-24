@@ -19,14 +19,17 @@ fn render_compact_plan_graph(title: &str, content: &str, width: u16) -> Option<V
     let version = title.strip_prefix("Plan graph · ")?.trim();
     let centered = markdown::center_code_blocks();
     let body_width = width.saturating_sub(3).max(1) as usize;
-    let mut lines = vec![Line::from(vec![
-        Span::styled("🐝 ", Style::default().fg(rgb(255, 200, 100))),
-        Span::styled("Plan", Style::default().fg(rgb(186, 139, 255)).bold()),
-        Span::styled(
-            format!(" · {version}"),
-            Style::default().fg(rgb(150, 150, 160)),
-        ),
-    ])];
+    let mut lines = vec![super::truncate_line_with_ellipsis_to_width(
+        &Line::from(vec![
+            Span::styled("🐝 ", Style::default().fg(rgb(255, 200, 100))),
+            Span::styled("Plan", Style::default().fg(rgb(186, 139, 255)).bold()),
+            Span::styled(
+                format!(" · {version}"),
+                Style::default().fg(rgb(150, 150, 160)),
+            ),
+        ]),
+        width.max(1) as usize,
+    )];
     let mut fill_rows = 0usize;
     for mut line in markdown::render_markdown_with_width(content.trim(), Some(body_width)) {
         if let Some((_, rows, _)) = mermaid::parse_inline_image_placeholder(&line) {
@@ -130,10 +133,10 @@ pub(crate) fn render_swarm_message(
     .max(1);
 
     let mut lines = Vec::new();
-    lines.push(Line::from(Span::styled(
-        format!("{} {}", icon, title),
-        header_style,
-    )));
+    lines.push(super::truncate_line_with_ellipsis_to_width(
+        &Line::from(Span::styled(format!("{} {}", icon, title), header_style)),
+        block_wrap_width,
+    ));
 
     // Collapsed/expanded tldr line with its toggle badge. The badge is a
     // click target (see `swarm_expand_target_from_screen`) and must stay the

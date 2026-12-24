@@ -11,7 +11,8 @@ use super::account_entries::{
     account_picker_shows_provider_badge,
 };
 use super::labels::{
-    display_width, picker_entry_display_name, route_method_display, route_provider_display,
+    display_width, picker_entry_display_name, route_detail_display_text, route_method_display,
+    route_provider_display,
 };
 
 pub(super) fn picker_header_count_str(filtered_count: usize, total: usize) -> String {
@@ -19,6 +20,27 @@ pub(super) fn picker_header_count_str(filtered_count: usize, total: usize) -> St
         format!(" ({})", total)
     } else {
         format!(" ({}/{})", filtered_count, total)
+    }
+}
+
+/// Cells kept for the route detail and the two-cell gap before it. Zero when no
+/// entry has a detail or `spare` leaves too little room to read one.
+fn picker_detail_reserve(picker: &crate::tui::InlineInteractiveState, spare: usize) -> usize {
+    const WIDTH_SCAN_LIMIT: usize = 200;
+    const MIN_USEFUL_WIDTH: usize = 10;
+    let wanted = picker
+        .filtered
+        .iter()
+        .take(WIDTH_SCAN_LIMIT)
+        .filter_map(|&fi| picker.entries[fi].active_option())
+        .filter_map(|route| route_detail_display_text(&route.detail, !route.available))
+        .map(|detail| display_width(&detail) + 2)
+        .max()
+        .unwrap_or(0);
+    if spare < wanted.min(MIN_USEFUL_WIDTH) {
+        0
+    } else {
+        wanted.min(spare)
     }
 }
 
@@ -113,7 +135,8 @@ pub(super) fn picker_render_width(
         .min(model_cap)
         .min(model_budget.max(min_model_width.min(model_budget)));
 
-    marker_width + provider_width + via_width + model_width
+    let content_width = marker_width + provider_width + via_width + model_width;
+    content_width + picker_detail_reserve(picker, max_width.saturating_sub(content_width))
 }
 
 /// Column widths of the bordered picker table, fitted to the box interior.
@@ -185,14 +208,15 @@ pub(super) fn fit_picker_columns(
     }
     let account_state_width = (max_account_state_len + 1).clamp(7, 10);
     let account_title_width = width.saturating_sub(marker_width + account_state_width);
-    let model_width = width.saturating_sub(marker_width + provider_width + via_width);
-
-    let row_base_width = if is_account_picker {
-        marker_width + account_title_width + account_state_width
+    let fixed_width = marker_width + provider_width + via_width;
+    // Account rows stay compact and show no detail.
+    let detail_reserve = if is_account_picker {
+        0
     } else {
-        marker_width + provider_width + via_width + model_width
+        picker_detail_reserve(picker, width.saturating_sub(fixed_width + max_model_len))
     };
-    let detail_width = width.saturating_sub(row_base_width).saturating_sub(2);
+    let model_width = width.saturating_sub(fixed_width + detail_reserve);
+    let detail_width = detail_reserve.saturating_sub(2);
 
     PickerColumns {
         marker_width,

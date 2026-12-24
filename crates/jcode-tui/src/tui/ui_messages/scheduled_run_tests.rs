@@ -102,6 +102,25 @@ fn render_system_message_uses_scheduled_task_card() {
 }
 
 #[test]
+fn scheduled_card_wraps_the_task_between_words() {
+    let task =
+        "Check the staging deployment carefully before notifying everybody about maintenance";
+    let msg = DisplayMessage::system(format!(
+        "[Scheduled task]\nA scheduled task for this session is now due.\n\nTask: {task}"
+    ));
+    let rows: Vec<_> = render_system_message(&msg, 30, crate::config::DiffDisplayMode::Off)
+        .iter()
+        .map(extract_line_text)
+        .collect();
+    for word in task.split(' ') {
+        assert!(
+            rows.iter().any(|row| row.contains(word)),
+            "{word}: {rows:?}"
+        );
+    }
+}
+
+#[test]
 fn render_tool_message_uses_scheduled_card() {
     let _guard = system_glyph_env_lock();
     let msg = DisplayMessage {
@@ -134,4 +153,39 @@ fn render_tool_message_uses_scheduled_card() {
     assert!(plain.contains("session session_test"));
     assert!(plain.contains("sched_abc123"));
     assert!(!plain.contains("✓ schedule"));
+}
+
+#[test]
+fn scheduled_cards_fit_narrow_terminals() {
+    let _guard = system_glyph_env_lock();
+    let due = DisplayMessage::system(
+        "[Scheduled task]\nA scheduled task for this session is now due.\n\nTask: Follow up on the scheduler test",
+    );
+    let mut created =
+        DisplayMessage::system("Scheduled task 'Follow up' for in 1m (id: sched_abc123)");
+    created.role = "tool".to_string();
+    created.title = Some("scheduled: Follow up".to_string());
+    created.tool_data = Some(crate::message::ToolCall {
+        id: "call_schedule_narrow".to_string(),
+        name: "schedule".to_string(),
+        input: serde_json::json!({ "task": "Follow up" }),
+        intent: None,
+        thought_signature: None,
+    });
+
+    for width in 10..40 {
+        for lines in [
+            render_system_message(&due, width, crate::config::DiffDisplayMode::Off),
+            render_tool_message(&created, width, crate::config::DiffDisplayMode::Off),
+        ] {
+            assert!(
+                extract_line_text(&lines[0]).contains('╭'),
+                "{width}: {lines:?}"
+            );
+            assert!(
+                lines.iter().all(|line| line.width() <= width as usize),
+                "{width}: {lines:?}"
+            );
+        }
+    }
 }

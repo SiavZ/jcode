@@ -21,7 +21,9 @@
 use super::super::selection_highlight::highlight_line_selection;
 use super::super::visual_debug::{self, FrameCaptureBuilder};
 use super::super::{TuiState, accent_color, dim_color};
-use super::composer_metrics::{input_prompt, input_prompt_len, send_mode_reserved_width};
+use super::composer_metrics::{
+    input_prompt, input_prompt_len, input_scroll_offset, send_mode_reserved_width,
+};
 use super::composer_mode::{
     command_suggestions_active, composer_mode, shell_mode_color, shell_mode_hint,
 };
@@ -186,20 +188,13 @@ pub(in super::super) fn draw_input(
     let total_input_lines = all_lines.len();
     let visible_height = area.height as usize;
 
-    let scroll_offset = if let Some(scroll) = app.input_drag_scroll_offset() {
-        // Selection scrolling is independent of the editing caret.
-        let available = visible_height.saturating_sub(suggestions_offset).max(1);
-        scroll.min(total_input_lines.saturating_sub(available))
-    } else if total_input_lines + suggestions_offset <= visible_height {
-        0
-    } else {
-        let available_for_input = visible_height.saturating_sub(suggestions_offset);
-        if cursor_line < available_for_input {
-            0
-        } else {
-            cursor_line.saturating_sub(available_for_input.saturating_sub(1))
-        }
-    };
+    let scroll_offset = input_scroll_offset(
+        app,
+        total_input_lines,
+        cursor_line,
+        suggestions_offset,
+        visible_height,
+    );
 
     for line in all_lines.into_iter().skip(scroll_offset) {
         lines.push(line);

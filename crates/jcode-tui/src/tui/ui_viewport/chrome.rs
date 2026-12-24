@@ -52,10 +52,11 @@ pub(super) fn draw_lines_above_indicator(frame: &mut Frame, view: &VisibleTransc
     } = *view;
     if !show_native_scrollbar && scroll > 0 {
         let indicator = format!("↑{}", scroll);
+        let indicator_width = UnicodeWidthStr::width(indicator.as_str()) as u16;
         let indicator_area = Rect {
-            x: render_area.x + render_area.width.saturating_sub(indicator.len() as u16 + 2),
+            x: render_area.x + render_area.width.saturating_sub(indicator_width + 2),
             y: render_area.y,
-            width: indicator.len() as u16,
+            width: indicator_width,
             height: 1,
         };
         frame.render_widget(
@@ -202,10 +203,11 @@ pub(super) fn draw_jump_to_bottom(
         }
     } else if !show_native_scrollbar && app.auto_scroll_paused() && scroll < max_scroll {
         let indicator = format!("↓{}", max_scroll - scroll);
+        let indicator_width = UnicodeWidthStr::width(indicator.as_str()) as u16;
         let indicator_area = Rect {
-            x: render_area.x + render_area.width.saturating_sub(indicator.len() as u16 + 2),
+            x: render_area.x + render_area.width.saturating_sub(indicator_width + 2),
             y: render_area.y + render_area.height.saturating_sub(1),
-            width: indicator.len() as u16,
+            width: indicator_width,
             height: 1,
         };
         frame.render_widget(
@@ -285,6 +287,9 @@ static JUMP_TO_BOTTOM_AREA: std::sync::Mutex<Option<Rect>> = std::sync::Mutex::n
 /// Publish the on-screen rect of the "Jump to bottom" pill for the mouse
 /// handler. `None` whenever the pill isn't drawn this frame.
 pub(crate) fn set_jump_to_bottom_area(area: Option<Rect>) {
+    if super::secondary_render_active() {
+        return;
+    }
     if let Ok(mut current) = JUMP_TO_BOTTOM_AREA.lock() {
         *current = area;
     }

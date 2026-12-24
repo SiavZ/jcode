@@ -87,6 +87,23 @@ fn resized_cells_capture_keeps_live_pill_clickable() {
     assert_cell_capture_keeps_live_pill_clickable("cells:80x24");
 }
 
+#[test]
+fn secondary_render_keeps_the_live_pill_area() {
+    // The config test below swaps JCODE_HOME, which reloads the keybindings.
+    let _env_lock = crate::storage::lock_test_env();
+    let _render_lock = scroll_render_test_lock();
+    let (app, _terminal, _screen) = jump_to_bottom_scrolled_up_app();
+    let live = crate::tui::ui::viewport::jump_to_bottom_area();
+    assert!(live.is_some());
+
+    let mut preview =
+        ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).expect("terminal");
+    let (screen, _) = crate::tui::ui::with_secondary_render(|| render_and_snap(&app, &mut preview));
+
+    assert!(screen.contains("Jump to bottom"), "{screen}");
+    assert_eq!(crate::tui::ui::viewport::jump_to_bottom_area(), live);
+}
+
 /// Render a long transcript, scroll well away from the bottom, and return the
 /// app, terminal, and the rendered screen text.
 fn jump_to_bottom_scrolled_up_app() -> (
@@ -152,6 +169,37 @@ fn jump_to_bottom_pill_is_hidden_at_tiny_heights() {
     app.scroll_up(20);
     let screen = render_and_snap(&app, &mut terminal);
     assert!(!screen.contains("Jump to bottom"), "{screen}");
+}
+
+#[test]
+fn scroll_counters_end_two_cells_from_the_right_edge() {
+    // The config test below swaps JCODE_HOME, which reloads the keybindings.
+    let _env_lock = crate::storage::lock_test_env();
+    let _render_lock = scroll_render_test_lock();
+    let (mut app, mut terminal) = create_scroll_test_app(40, 9, 0, 60);
+    app.chat_native_scrollbar = false;
+    // Without a user prompt, no sticky preview covers the top counter.
+    app.display_messages.remove(0);
+    app.bump_display_messages_version();
+    render_and_snap(&app, &mut terminal);
+    app.scroll_up(20);
+    let screen = render_and_snap(&app, &mut terminal);
+
+    let area = crate::tui::ui::last_layout_snapshot()
+        .unwrap()
+        .messages_area;
+    let scroll = crate::tui::ui::last_resolved_chat_scroll();
+    let below = crate::tui::ui::last_max_scroll() - scroll;
+    let right = area.right() - 2;
+    for (row, counter) in [
+        (area.y, format!("↑{scroll}")),
+        (area.bottom() - 1, format!("↓{below}")),
+    ] {
+        let left = right - unicode_width::UnicodeWidthStr::width(counter.as_str()) as u16;
+        let buffer = terminal.backend().buffer();
+        let shown: String = (left..right).map(|x| buffer[(x, row)].symbol()).collect();
+        assert_eq!(shown, counter, "{screen}");
+    }
 }
 
 #[test]

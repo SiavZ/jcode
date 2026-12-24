@@ -199,6 +199,29 @@ fn render_system_message_renders_markdown_formatting() {
 }
 
 #[test]
+fn system_report_keeps_rows_that_start_with_an_issue_or_version_number() {
+    let msg = DisplayMessage::system("**Done**\n#123 fixed\n3.5 released\n1. first\n2. second")
+        .with_title("Context");
+
+    let lines = render_system_message(&msg, 80, crate::config::DiffDisplayMode::Off);
+    let rows: Vec<_> = lines
+        .iter()
+        .map(|line| extract_line_text(line).trim().to_string())
+        .filter(|row| !row.is_empty())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "Done",
+            "#123 fixed",
+            "3.5 released",
+            "1. first",
+            "2. second"
+        ]
+    );
+}
+
+#[test]
 fn explicit_system_report_preserves_indentation_and_newlines() {
     let msg = DisplayMessage::system("Header line\n  indented detail\n\nNext block")
         .with_title("Context");

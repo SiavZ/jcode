@@ -57,9 +57,10 @@ fn push_card_section(
         content.push(Line::from(""));
     }
     content.push(Line::from(Span::styled(label.to_string(), label_style)));
-    for chunk in split_by_display_width(value, inner_width) {
-        content.push(Line::from(Span::styled(chunk, body_style)));
-    }
+    content.extend(markdown::wrap_line(
+        Line::from(Span::styled(value.to_string(), body_style)),
+        inner_width,
+    ));
 }
 
 fn parse_scheduled_session_message(content: &str) -> Option<ParsedScheduledSessionMessage> {
@@ -122,7 +123,7 @@ pub(super) fn render_scheduled_session_message(
     } else {
         (width.saturating_sub(2) as usize).min(88)
     }
-    .max(20);
+    .max(10);
     let inner_width = max_box_width.saturating_sub(4).max(1);
 
     let border_style = Style::default().fg(rgb(120, 180, 255));
@@ -269,7 +270,7 @@ pub(super) fn render_scheduled_tool_message(
     } else {
         (width.saturating_sub(2) as usize).min(88)
     }
-    .max(20);
+    .max(10);
     let inner_width = max_box_width.saturating_sub(4).max(1);
 
     let border_style = Style::default().fg(rgb(140, 180, 255));

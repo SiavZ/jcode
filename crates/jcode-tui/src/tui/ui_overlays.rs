@@ -28,6 +28,7 @@ use ratatui::{
     prelude::*,
     widgets::{Block, Borders, Paragraph},
 };
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::selection_highlight::highlight_line_selection;
 
@@ -243,6 +244,15 @@ pub(super) fn draw_commit_log_overlay(
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
+/// Largest scroll the last model status frame allowed. `usize::MAX` until one is drawn.
+static MODEL_STATUS_MAX_SCROLL: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// Scroll handlers start from this, so an offset past the end (End stores
+/// `usize::MAX`) cannot swallow the next scroll up.
+pub(crate) fn clamp_model_status_scroll(scroll: usize) -> usize {
+    scroll.min(MODEL_STATUS_MAX_SCROLL.load(Ordering::Relaxed))
+}
+
 pub(super) fn draw_model_status_overlay(
     frame: &mut Frame,
     area: Rect,
@@ -285,6 +295,11 @@ pub(super) fn draw_model_status_overlay(
         "  ↑/↓ scroll, PgUp/PgDn page, c copy report, q/Esc close",
         dim_style,
     )));
+
+    let visible_height = area.height.saturating_sub(2) as usize;
+    let max_scroll = lines.len().saturating_sub(visible_height);
+    MODEL_STATUS_MAX_SCROLL.store(max_scroll, Ordering::Relaxed);
+    let scroll = scroll.min(max_scroll);
 
     let paragraph = Paragraph::new(lines)
         .block(

@@ -17,11 +17,14 @@ pub(super) fn edit_tool_inline_diff_lines(
     content: &str,
 ) -> Option<Vec<ParsedDiffLine>> {
     let from_content = collect_diff_lines(content);
-    let change_lines = if !from_content.is_empty() {
+    let mut change_lines = if !from_content.is_empty() {
         from_content
     } else {
         generate_diff_lines_from_tool_input(tc)
     };
+    for line in &mut change_lines {
+        line.content = expand_tabs(&line.content);
+    }
     (!change_lines.is_empty()).then_some(change_lines)
 }
 
@@ -41,13 +44,36 @@ pub(in crate::tui::ui) fn edit_tool_inline_diff_is_expandable(
         return true;
     }
 
+    // Rows are cut at the centered block, not at the terminal edge.
+    let block_width = if markdown::center_code_blocks() {
+        super::centered_content_block_width(width, 96)
+    } else {
+        width as usize
+    };
     change_lines.iter().any(|line| {
         let border_prefix_width = unicode_width::UnicodeWidthStr::width("│ ")
             + unicode_width::UnicodeWidthStr::width(line.prefix.as_str());
-        let max_content_width = (width as usize).saturating_sub(border_prefix_width + 1);
+        let max_content_width = block_width.saturating_sub(border_prefix_width + 1);
         max_content_width > 1
             && unicode_width::UnicodeWidthStr::width(line.content.as_str()) > max_content_width
     })
+}
+
+/// The terminal buffer drops tabs. Expand them in source columns, independent of the gutter.
+fn expand_tabs(text: &str) -> String {
+    let mut column = 0usize;
+    let mut source = String::new();
+    for ch in text.chars() {
+        if ch == '\t' {
+            let spaces = 4 - column % 4;
+            source.push_str(&" ".repeat(spaces));
+            column += spaces;
+        } else {
+            source.push(ch);
+            column += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+        }
+    }
+    source
 }
 
 /// Fit diff chrome to one row, preserving the filename before path prefixes.
@@ -125,20 +151,7 @@ pub(super) fn expanded_diff_row(
     let mut rows = Vec::new();
     let mut spans = gutter;
     let mut used = 0;
-    // Expand tabs in source-column coordinates, independent of the gutter.
-    let mut column = 0usize;
-    let mut source = String::new();
-    for ch in line.content.chars() {
-        if ch == '\t' {
-            let spaces = 4 - column % 4;
-            source.push_str(&" ".repeat(spaces));
-            column += spaces;
-        } else {
-            source.push(ch);
-            column += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-        }
-    }
-    for span in markdown::highlight_line(&source, file_ext) {
+    for span in markdown::highlight_line(&expand_tabs(&line.content), file_ext) {
         let span = tint_span_with_diff_color(span, color);
         let mut text = String::new();
         for ch in span.content.chars() {

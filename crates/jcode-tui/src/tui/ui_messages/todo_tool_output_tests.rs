@@ -188,3 +188,19 @@ fn render_empty_todo_tool_result_collapses_to_compact_line() {
     assert!(!plain.contains("No tasks yet"), "{plain}");
     assert!(plain.contains("no tasks"), "{plain}");
 }
+
+#[test]
+fn malformed_todo_plan_does_not_hide_the_goals_after_it() {
+    let content = r#"[{"id":"a","content":"Keep me","status":"pending","priority":"high"}]
+
+Plan:
+{oops}
+
+Goals:
+[{"group":"release"}]"#;
+
+    let parsed = parse_todo_tool_output(content).expect("todo payload");
+    assert_eq!(parsed.todos.len(), 1);
+    assert_eq!(parsed.goals.len(), 1);
+    assert_eq!(parsed.goals[0].group.as_deref(), Some("release"));
+}

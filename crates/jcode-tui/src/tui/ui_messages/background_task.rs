@@ -248,7 +248,7 @@ pub(crate) fn render_background_task_message(
     } else {
         (width.saturating_sub(2) as usize).min(96)
     }
-    .max(16);
+    .max(10);
     let inner_width = max_box_width.saturating_sub(4).max(1);
 
     let mut box_content: Vec<Line<'static>> = vec![Line::from(vec![

@@ -12,6 +12,7 @@
 // ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
 // ├── crates/jcode-tui/src/tui/session_facts.rs
 // └── external: ratatui [runtime]
+use super::voice_preview::truncate_cells;
 use crate::tui::color_support::rgb;
 use crate::tui::session_facts;
 use ratatui::prelude::*;
@@ -38,11 +39,7 @@ pub(super) fn overscroll_git_branch(
     if branch.is_empty() {
         return None;
     }
-    let mut label: String = branch.chars().take(24).collect();
-    if branch.chars().count() > 24 {
-        label.push('…');
-    }
-    Some(label)
+    Some(truncate_cells(branch, 25))
 }
 
 /// Git status counts using the git widget palette. Level 0 is the full

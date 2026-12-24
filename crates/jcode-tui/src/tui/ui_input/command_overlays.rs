@@ -19,6 +19,18 @@ use crate::tui::color_support::rgb;
 use ratatui::prelude::*;
 use ratatui::widgets::Paragraph;
 
+/// Draw overlay rows, cutting each one with an ellipsis at the right edge.
+fn render_overlay_rows(frame: &mut Frame, lines: &[Line<'static>], rect: Rect) {
+    let rows: Vec<Line<'static>> = lines
+        .iter()
+        .map(|line| {
+            jcode_tui_render::truncate_line_with_ellipsis_to_width(line, usize::from(rect.width))
+        })
+        .collect();
+    frame.render_widget(ratatui::widgets::Clear, rect);
+    frame.render_widget(Paragraph::new(rows), rect);
+}
+
 /// Draw the Ctrl+R reverse prompt-history search overlay. Reuses the
 /// command-palette positioning: floats below (or above) the input without
 /// reserving layout height. Shows the query line plus the match list with the
@@ -32,6 +44,14 @@ pub(in super::super) fn draw_prompt_history_search_overlay(
         return;
     };
     const VISIBLE_LIMIT: usize = 8;
+    // Size the match window from the rows that fit below the query line, so a
+    // short terminal never cuts off the selected match.
+    let wanted_rows = 1 + view.matches.len().clamp(1, VISIBLE_LIMIT);
+    let Some(rect) = command_suggestions_overlay_rect(area, wanted_rows as u16, frame.area())
+    else {
+        return;
+    };
+    let visible_limit = usize::from(rect.height).saturating_sub(1).max(1);
 
     let accent = Style::default().fg(rgb(255, 213, 128));
     let dim = Style::default().fg(dim_color());
@@ -58,18 +78,14 @@ pub(in super::super) fn draw_prompt_history_search_overlay(
         // Keep the selected row inside the visible window.
         let window_start = view
             .selected
-            .saturating_sub(VISIBLE_LIMIT.saturating_sub(1))
-            .min(
-                view.matches
-                    .len()
-                    .saturating_sub(VISIBLE_LIMIT.min(view.matches.len())),
-            );
+            .saturating_sub(visible_limit - 1)
+            .min(view.matches.len().saturating_sub(visible_limit));
         let visible = view
             .matches
             .iter()
             .enumerate()
             .skip(window_start)
-            .take(VISIBLE_LIMIT);
+            .take(visible_limit);
         for (index, preview) in visible {
             let is_selected = index == view.selected;
             let marker = if is_selected { "▸ " } else { "  " };
@@ -78,13 +94,13 @@ pub(in super::super) fn draw_prompt_history_search_overlay(
                 Span::styled(marker.to_string(), style),
                 Span::styled(preview.clone(), style),
             ];
-            if index == window_start + VISIBLE_LIMIT - 1
-                && view.matches.len() > window_start + VISIBLE_LIMIT
+            if index == window_start + visible_limit - 1
+                && view.matches.len() > window_start + visible_limit
             {
                 spans.push(Span::styled(
                     format!(
                         "  +{} more",
-                        view.matches.len() - (window_start + VISIBLE_LIMIT)
+                        view.matches.len() - (window_start + visible_limit)
                     ),
                     dim,
                 ));
@@ -98,8 +114,7 @@ pub(in super::super) fn draw_prompt_history_search_overlay(
         return;
     };
     lines.truncate(rect.height as usize);
-    frame.render_widget(ratatui::widgets::Clear, rect);
-    frame.render_widget(Paragraph::new(lines), rect);
+    render_overlay_rows(frame, &lines, rect);
 }
 
 /// Draw the command-suggestion popover as a late overlay pass.
@@ -134,8 +149,7 @@ pub(in super::super) fn draw_command_suggestions_overlay(
                 area.width,
                 lines.len() as u16,
             );
-            frame.render_widget(ratatui::widgets::Clear, rect);
-            frame.render_widget(Paragraph::new(lines), rect);
+            render_overlay_rows(frame, &lines, rect);
         }
         return;
     }
@@ -155,8 +169,7 @@ pub(in super::super) fn draw_command_suggestions_overlay(
             .map(|l| l.alignment(Alignment::Center))
             .collect();
     }
-    frame.render_widget(ratatui::widgets::Clear, rect);
-    frame.render_widget(Paragraph::new(lines), rect);
+    render_overlay_rows(frame, &lines, rect);
 }
 
 /// Extract the slash-command portion of the typed input that should be matched

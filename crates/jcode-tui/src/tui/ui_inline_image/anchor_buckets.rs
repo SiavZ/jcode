@@ -8,17 +8,18 @@
 // ├── crates/jcode-tui/src/tui/ui_inline_image/geometry.rs
 // └── external: std [runtime]
 use super::geometry::InlineImageItem;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::{LazyLock, Mutex};
 
 /// Inline images split by their transcript anchor so the body renderer can
-/// place each one at the message that produced it.
+/// place each one at the message that produced it. The maps are ordered so
+/// fallback images keep their places when the set is rebuilt.
 #[derive(Default)]
 pub(crate) struct AnchoredInlineImages {
     /// Images anchored to a tool result, keyed by tool call id.
-    pub by_tool: HashMap<String, Vec<InlineImageItem>>,
+    pub by_tool: BTreeMap<String, Vec<InlineImageItem>>,
     /// Images anchored to the nth (0-based) rendered user prompt.
-    pub by_prompt: HashMap<usize, Vec<InlineImageItem>>,
+    pub by_prompt: BTreeMap<usize, Vec<InlineImageItem>>,
     /// Images with no usable anchor; rendered at the end of the transcript.
     pub unanchored: Vec<InlineImageItem>,
 }

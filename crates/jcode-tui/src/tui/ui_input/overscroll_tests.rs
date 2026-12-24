@@ -332,3 +332,21 @@ fn overscroll_route_outlives_optional_facts_at_every_width() {
     }
     assert_eq!(overscroll_truncate_label("界界界", 5), "界界…");
 }
+
+#[test]
+fn overscroll_git_branch_is_cut_by_terminal_cells() {
+    use crate::tui::info_widget::{GitInfo, InfoWidgetData};
+    use unicode_width::UnicodeWidthStr;
+    for branch in ["界".repeat(30), "b".repeat(30)] {
+        let data = InfoWidgetData {
+            git_info: Some(GitInfo {
+                branch,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let label = super::overscroll_facts::overscroll_git_branch(&data).unwrap();
+        assert!(label.width() <= 25, "{label}");
+        assert!(label.ends_with('…'), "{label}");
+    }
+}

@@ -328,6 +328,27 @@ fn picker_render_width_uses_intrinsic_content_width() {
 }
 
 #[test]
+fn login_picker_rows_show_the_route_detail_when_it_fits() {
+    let mut picker = sample_picker();
+    let detail = "requires Claude Pro or Max subscription";
+    picker.kind = crate::tui::PickerKind::Login;
+    picker.entries[0].options[0].detail = detail.to_string();
+    for (available, shown) in [(120, true), (36, false)] {
+        let width = picker_render_width(&picker, available);
+        assert!(width <= available);
+        let columns = fit_picker_columns(&picker, " (1)", width);
+        let row = picker_row_line(&picker, &picker.entries[0], true, &columns);
+        assert!(row.width() <= width, "{available}: {row}");
+        assert_eq!(
+            row.to_string().contains(detail),
+            shown,
+            "{available}: {row}"
+        );
+        assert!(row.to_string().contains("GPT-5.4"), "{available}: {row}");
+    }
+}
+
+#[test]
 fn picker_render_area_centers_in_centered_mode() {
     let picker = sample_picker();
     let width = picker_render_width(&picker, 80) as u16;
