@@ -253,3 +253,6 @@ async fn auth_never_again_a_refused_change_keeps_the_reports_held_for_a_wake() {
     assert_eq!(current(&session).await, fallback);
     assert_eq!(replayed.len(), 3, "a refusal drops nothing");
 }
+
+#[path = "assigned_account_tests.rs"]
+mod assigned_account_tests;

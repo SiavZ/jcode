@@ -324,6 +324,7 @@ fn sidebar_switches_account_identity_and_usage_with_daemon_binding() {
         label: Some("personal".into()),
         pinned: true,
         is_default: true,
+        home: None,
     }];
     let account = |label: &str, ratio, error: Option<&str>| crate::protocol::AccountUsageSnapshot {
         label: label.into(),

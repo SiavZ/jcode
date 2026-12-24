@@ -20,6 +20,7 @@ fn scope_messages_name_the_window_and_the_default() {
         label: Some("claude-otter".into()),
         pinned: true,
         is_default: false,
+        home: None,
     };
     assert!(
         set_default_message("claude-fox", Some(&pinned)).contains("stays pinned to claude-otter")

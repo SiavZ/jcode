@@ -45,6 +45,9 @@ struct ClaudeCodeInstances {
     spent: &'static str,
     before_limit: BeforeLimit,
     calls: Arc<StdMutex<Vec<String>>>,
+    home: Arc<StdMutex<Option<crate::provider::AccountPin>>>,
+    /// Background work the CLI process of the current instance still runs.
+    task: Arc<StdMutex<Option<jcode_provider_core::ProviderTask>>>,
 }
 
 #[async_trait]
@@ -107,6 +110,35 @@ impl Provider for ClaudeCodeInstances {
         (kind == crate::provider::AccountProviderKind::ClaudeCode)
             .then(|| self.instance.lock().unwrap().clone())
     }
+    fn account_failover_home(
+        &self,
+        kind: crate::provider::AccountProviderKind,
+    ) -> Option<crate::provider::AccountPin> {
+        (kind == crate::provider::AccountProviderKind::ClaudeCode)
+            .then(|| self.home.lock().unwrap().clone())
+            .flatten()
+    }
+    fn set_account_failover_home(
+        &self,
+        kind: crate::provider::AccountProviderKind,
+        home: Option<crate::provider::AccountPin>,
+    ) {
+        if kind == crate::provider::AccountProviderKind::ClaudeCode {
+            *self.home.lock().unwrap() = home;
+        }
+    }
+    /// Every account but the spent one counts as reset.
+    fn return_account_home_if_reset(&self) -> Vec<crate::provider::AccountProviderKind> {
+        let mut home = self.home.lock().unwrap();
+        let Some(pin) = home.take_if(|pin| pin.label != self.spent) else {
+            return Vec::new();
+        };
+        *self.instance.lock().unwrap() = pin.label;
+        vec![crate::provider::AccountProviderKind::ClaudeCode]
+    }
+    async fn native_tasks(&self) -> anyhow::Result<Vec<jcode_provider_core::ProviderTask>> {
+        Ok(self.task.lock().unwrap().iter().cloned().collect())
+    }
     fn set_route_selection(&self, selection: &RouteSelection) -> anyhow::Result<()> {
         if let jcode_provider_core::RuntimeKey::ClaudeCode {
             instance: Some(instance),
@@ -143,7 +175,15 @@ type SpentAccountTurn = (
     Option<String>,
     Vec<ServerEvent>,
     Vec<crate::session::StoredMessage>,
+    Option<Assigned>,
 );
+
+/// What a client that attaches after the turn is told about the account.
+struct Assigned {
+    serving: Option<String>,
+    home: Option<String>,
+    counted_as_user_choice: bool,
+}
 
 /// One ACP (server-failover) turn on a session whose route bound it to
 /// Claude Code instance `ids[0]`, which is out of weekly usage.
@@ -181,6 +221,8 @@ fn claude_code_spent_account_turn(
                 spent: ids[0],
                 before_limit,
                 calls: Arc::new(StdMutex::new(Vec::new())),
+                home: Default::default(),
+                task: Default::default(),
             };
             let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
             let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
@@ -206,7 +248,19 @@ fn claude_code_spent_account_turn(
             while let Ok(event) = rx.try_recv() {
                 events.push(event);
             }
-            let history = agent.lock().await.messages().to_vec();
+            let agent = agent.lock().await;
+            let history = agent.messages().to_vec();
+            let assigned = crate::session_accounts::account_infos_with_pins(
+                agent.provider_handle().as_ref(),
+                agent.account_pins(),
+            )
+            .into_iter()
+            .find(|account| account.provider == "claude-code")
+            .map(|account| Assigned {
+                serving: account.label,
+                home: account.home.and_then(|home| home.label),
+                counted_as_user_choice: agent.user_selected_provider_model_after(0),
+            });
             let calls = provider.calls.lock().unwrap().clone();
             let pin =
                 provider.resolved_account_label(crate::provider::AccountProviderKind::ClaudeCode);
@@ -215,7 +269,7 @@ fn claude_code_spent_account_turn(
                 None => crate::env::remove_var("JCODE_HOME"),
             }
             crate::config::Config::invalidate_cache();
-            (result, calls, pin, events, history)
+            (result, calls, pin, events, history, assigned)
         })
 }
 
@@ -234,6 +288,75 @@ fn auth_never_again_claude_code_usage_limit_fails_over_to_another_account() {
     );
     assert_eq!(calls, vec!["cc-spent-a", "cc-ready-a"]);
     assert_eq!(pin.as_deref(), Some("cc-ready-a"));
+}
+
+/// The backup answers, but the session stays assigned to the account the user
+/// chose: a client that attaches later must not save the backup as the choice.
+#[test]
+fn auth_never_again_a_failover_keeps_the_assigned_account() {
+    let (result, _, pin, _, _, assigned) = claude_code_spent_account_turn(
+        ["cc-spent-e", "cc-ready-e"],
+        Default::default(),
+        BeforeLimit::Nothing,
+    );
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(pin.as_deref(), Some("cc-ready-e"));
+    let assigned = assigned.expect("a Claude Code account row");
+    assert_eq!(assigned.serving.as_deref(), Some("cc-ready-e"));
+    assert_eq!(assigned.home.as_deref(), Some("cc-spent-e"));
+    assert!(!assigned.counted_as_user_choice);
+}
+
+/// Once the assigned account reset, the session goes back to it, but not while
+/// the backup's CLI process still runs background work: leaving would end it.
+#[tokio::test]
+async fn a_reset_account_is_taken_back_only_when_the_backup_is_idle() {
+    let provider = ClaudeCodeInstances {
+        instance: Arc::new(StdMutex::new("backup".into())),
+        ids: ["default", "backup"],
+        spent: "none",
+        before_limit: BeforeLimit::Nothing,
+        calls: Default::default(),
+        home: Default::default(),
+        task: Arc::new(StdMutex::new(Some(jcode_provider_core::ProviderTask {
+            task_id: "task".into(),
+            run_id: String::new(),
+            description: "long build".into(),
+            kind: "local_bash".into(),
+            status: "running".into(),
+            output: String::new(),
+        }))),
+    };
+    let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
+    let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
+    let mut session =
+        crate::session::Session::create_with_id("session_cc_return_home".into(), None, None);
+    let home = crate::provider::AccountPin::new("default", None);
+    session.route_api_method = Some("claude-code:backup".into());
+    session
+        .account_failover_home
+        .insert("claude-code".into(), home.clone());
+    let agent = Arc::new(Mutex::new(Agent::new_with_session(
+        provider_dyn,
+        registry,
+        session,
+        None,
+    )));
+    *provider.home.lock().unwrap() = Some(home);
+    for _ in 0..2 {
+        let (tx, _rx) = mpsc::unbounded_channel();
+        process_message_with_server_failover(Arc::clone(&agent), "hello", vec![], None, tx, true)
+            .await
+            .unwrap();
+        *provider.task.lock().unwrap() = None;
+    }
+    assert_eq!(*provider.calls.lock().unwrap(), ["backup", "default"]);
+    let agent = agent.lock().await;
+    assert_eq!(
+        agent.session_for_split().route_api_method.as_deref(),
+        Some("claude-code"),
+        "a restart restores the account the session is back on"
+    );
 }
 
 /// An account taken out of the automatic pool is a manual choice: the
@@ -279,7 +402,7 @@ fn auth_never_again_claude_code_limit_after_a_tool_ran_is_not_replayed() {
 /// drop the partial text first, and history keeps only the new answer.
 #[test]
 fn auth_never_again_claude_code_partial_reply_is_rolled_back_on_failover() {
-    let (result, calls, _, events, history) = claude_code_spent_account_turn(
+    let (result, calls, _, events, history, _) = claude_code_spent_account_turn(
         ["cc-spent-d", "cc-ready-d"],
         Default::default(),
         BeforeLimit::Text,

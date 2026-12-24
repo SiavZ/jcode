@@ -98,16 +98,20 @@ async fn build_model_catalog(
                 let agent = Arc::clone(agent);
                 let provider = busy_provider(&session_id, provider);
                 tokio::task::spawn_blocking(move || {
-                    let (persisted_model, mut pins) =
+                    let (persisted_model, mut pins, mut homes) =
                         match Session::load_for_remote_startup(&session_id)
                             .or_else(|_| Session::load_startup_stub(&session_id))
                         {
-                            Ok(session) => (session.model, session.account_pins),
+                            Ok(session) => (
+                                session.model,
+                                session.account_pins,
+                                session.account_failover_home,
+                            ),
                             Err(error) => {
                                 crate::logging::debug(&format!(
                                     "No saved catalog metadata for {session_id}: {error}"
                                 ));
-                                (None, Default::default())
+                                (None, Default::default(), Default::default())
                             }
                         };
                     // The connection's `provider` belongs to its FIRST agent. After a
@@ -144,14 +148,17 @@ async fn build_model_catalog(
                         // `provider` is the reported agent's own streaming handle
                         // (see above), so its live pins win: a window pinned with
                         // `--account` before its first save has none on disk.
-                        crate::session_accounts::account_infos_from_pins(&{
+                        {
                             for kind in crate::provider::AccountProviderKind::ALL {
                                 if let Some(pin) = provider.account_pin(kind) {
                                     pins.insert(kind.key().to_string(), pin);
                                 }
+                                if let Some(home) = provider.account_failover_home(kind) {
+                                    homes.insert(kind.key().to_string(), home);
+                                }
                             }
-                            pins
-                        }),
+                            crate::session_accounts::account_infos_from_pins(&pins, &homes)
+                        },
                         "fallback",
                         provider_oauth_email(provider.as_ref()),
                         provider.serving_oauth_account_label(),

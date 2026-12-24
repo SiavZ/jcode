@@ -70,7 +70,9 @@ impl SessionUiState {
     pub(super) fn adopt_accounts(&mut self, accounts: &[crate::protocol::SessionAccountInfo]) {
         let account = accounts
             .iter()
-            .find(|account| account.provider == "claude-code");
+            .find(|account| account.provider == "claude-code")
+            // A failover's backup is not the choice; the account it stands in for is.
+            .map(|account| account.home.as_deref().unwrap_or(account));
         if let (None, Some(account)) = (&self.selected_route, account) {
             let pinned = account.label.as_deref().filter(|_| account.pinned);
             self.claude_code_method = pinned.map(|label| {

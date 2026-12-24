@@ -197,7 +197,10 @@ async fn send_history_from_persisted_session(
         .reasoning_effort
         .clone()
         .or_else(|| provider.reasoning_effort());
-    let account_labels = crate::session_accounts::account_infos_from_pins(&session.account_pins);
+    let account_labels = crate::session_accounts::account_infos_from_pins(
+        &session.account_pins,
+        &session.account_failover_home,
+    );
     let agent_model_overrides = session.agent_model_overrides.clone();
     let inferred_interrupted = was_interrupted
         .is_none()

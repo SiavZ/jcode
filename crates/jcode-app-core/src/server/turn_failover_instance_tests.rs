@@ -73,6 +73,8 @@ fn prepared_claude_code_switch_rechecks_identity_pool_and_saved_credentials() {
             .unwrap();
         }
         let provider = ClaudeCodeInstances {
+            home: Default::default(),
+            task: Default::default(),
             instance: Arc::new(StdMutex::new("cc-recheck-source".into())),
             ids: ["cc-recheck-source", "cc-recheck-target"],
             spent: "cc-recheck-source",
@@ -188,6 +190,8 @@ async fn auth_never_again_reapplying_claude_route_preserves_only_the_same_sessio
     ] {
         let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let provider = ClaudeCodeInstances {
+            home: Default::default(),
+            task: Default::default(),
             instance: Arc::new(StdMutex::new("first".into())),
             ids: ["first", "second"],
             spent: "second",

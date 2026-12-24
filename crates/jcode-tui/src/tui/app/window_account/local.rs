@@ -111,6 +111,7 @@ impl App {
             is_default: resolved.is_some() && resolved == default,
             label: resolved,
             pinned: label.is_some(),
+            home: None,
         });
         crate::auth::AuthStatus::invalidate_cache();
         self.context_limit = self.provider.context_window() as u64;

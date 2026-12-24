@@ -123,7 +123,7 @@ impl Agent {
 
         let mut retries = ContinuationCounts::default();
         let mut receipts = ToolReceipts::default();
-        self.publish_starting_account_notices(event_tx.raw());
+        self.publish_starting_account_notices(event_tx.raw()).await;
 
         let mut network_recovery = crate::network_retry::NetworkRecoveryTracker::new();
 

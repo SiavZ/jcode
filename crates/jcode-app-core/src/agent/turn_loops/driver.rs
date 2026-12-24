@@ -102,7 +102,7 @@ impl Agent {
     ) -> Result<CapturedTurn> {
         let _runtime_activity =
             crate::runtime_activity::global().try_enter_session(&self.session.id)?;
-        self.return_account_home_at_turn_start(None);
+        self.return_account_home_at_turn_start(None).await;
         let result = self.run_turn_inner(lease, print_output, status).await;
         // Persist an account move made by failover, on success and on error.
         self.sync_account_pins_after_stream(None);

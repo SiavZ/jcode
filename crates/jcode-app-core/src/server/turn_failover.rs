@@ -409,7 +409,7 @@ pub(super) fn apply_failover_target(
                 anyhow::bail!("Auto-switch canceled: {reason}.");
             }
             match target.selection.as_ref() {
-                Some(selection) => agent.set_route_selection(selection)?,
+                Some(selection) => agent.fail_over_to_route(selection)?,
                 None => agent.set_model(&target.spec)?,
             }
         }

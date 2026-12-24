@@ -324,6 +324,7 @@ pub fn account_info_with_pins(
         is_default: label.is_some() && label == default,
         pinned: pin.is_some(),
         label,
+        home: home_info(kind, provider.account_failover_home(kind).as_ref()),
     }
 }
 
@@ -361,9 +362,27 @@ pub fn account_changed_event_with_pins(
     }
 }
 
+/// The assigned account to report while a failover serves the session.
+fn home_info(
+    kind: AccountProviderKind,
+    home: Option<&AccountPin>,
+) -> Option<Box<SessionAccountInfo>> {
+    let label = resolve_pin(kind, home?)?;
+    Some(Box::new(SessionAccountInfo {
+        provider: kind.key().to_string(),
+        is_default: default_label(kind).as_ref() == Some(&label),
+        pinned: true,
+        label: Some(label),
+        home: None,
+    }))
+}
+
 /// Snapshot for a persisted session whose live provider is not at hand (the
 /// agent is busy). The label is the pin's current label, else the default.
-pub fn account_infos_from_pins(pins: &BTreeMap<String, AccountPin>) -> Vec<SessionAccountInfo> {
+pub fn account_infos_from_pins(
+    pins: &BTreeMap<String, AccountPin>,
+    homes: &BTreeMap<String, AccountPin>,
+) -> Vec<SessionAccountInfo> {
     AccountProviderKind::ALL
         .into_iter()
         .filter(|kind| pins.contains_key(kind.key()) || !stored_accounts(*kind).is_empty())
@@ -378,6 +397,7 @@ pub fn account_infos_from_pins(pins: &BTreeMap<String, AccountPin>) -> Vec<Sessi
                 is_default: label.is_some() && label == default,
                 pinned: pin.is_some(),
                 label,
+                home: home_info(kind, homes.get(kind.key())),
             }
         })
         .collect()
