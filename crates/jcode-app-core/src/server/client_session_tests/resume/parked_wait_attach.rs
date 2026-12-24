@@ -184,6 +184,7 @@ fn b8d2_p_refused() {
             assert!(run_live_turn_if_idle(&session, "deploy", None, &server.sessions, swarm).await);
             client.until(parked).await;
             tokio::time::sleep(Duration::from_secs(1)).await;
+            std::mem::forget(client); // A client that leaves before the daemon dies ends the wait.
         });
         for silent in &mut silent {
             let session = id.clone();
@@ -192,6 +193,7 @@ fn b8d2_p_refused() {
                 let mut client = Client::connect(&server, &session, &[]).await;
                 let told = told_after_reply(&mut client).await;
                 tokio::time::sleep(Duration::from_secs(1)).await;
+                std::mem::forget(client);
                 told
             });
             *silent += usize::from(told != Some(true));

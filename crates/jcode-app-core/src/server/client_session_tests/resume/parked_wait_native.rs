@@ -138,6 +138,7 @@ fn park_native(provider: &Arc<Native>) -> String {
         assert!(run_live_turn_if_idle(&id, "deploy", None, &server.sessions, swarm).await);
         let wait = tokio::time::timeout(Duration::from_secs(60), client.until(parked));
         wait.await.expect("the turn parks");
+        std::mem::forget(client); // A client that leaves before the daemon dies ends the wait.
         id
     })
 }
