@@ -211,7 +211,7 @@ pub(crate) fn bound_inference_provider(
             draft: Default::default(),
         })
     });
-    let call = proof::Call::start(&active.turn);
+    let call = proof::Call::start(&active.turn, coordinator);
     Ok((
         provider,
         InferenceObserver {
