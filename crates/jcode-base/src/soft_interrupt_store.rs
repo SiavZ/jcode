@@ -3,9 +3,13 @@
 // Outbound module/file tree:
 // crates/jcode-base/src/soft_interrupt_store.rs
 // ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/soft_interrupt_store_tests.rs
 // ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
 // ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
 // ├── external: serde [runtime]
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:

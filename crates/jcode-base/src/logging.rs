@@ -115,8 +115,8 @@
 // ├── ./crates/jcode-base/src/{mobile_sync_thumbnail_cache.rs, model_pricing.rs, model_usage.rs, platform.rs}
 // ├── ./crates/jcode-base/src/{power_inhibit.rs, process_memory.rs, project_trust.rs, provider_activity.rs}
 // ├── ./crates/jcode-base/src/{provider_activity_oauth.rs, recent_session_index.rs, safety.rs, scratch_maintenance.rs}
-// ├── ./crates/jcode-base/src/{session_telemetry.rs, skill.rs, storage.rs, subscription_notice.rs, telegram.rs}
-// ├── ./crates/jcode-base/src/{terminal_launch.rs, todo.rs} ./crates/jcode-base/src/auth/{account_pool.rs}
+// ├── ./crates/jcode-base/src/{session_telemetry.rs, skill.rs, soft_interrupt_store.rs, storage.rs, subscription_notice.rs}
+// ├── ./crates/jcode-base/src/{telegram.rs, terminal_launch.rs, todo.rs} ./crates/jcode-base/src/auth/{account_pool.rs}
 // ├── ./crates/jcode-base/src/auth/{account_pool_rename.rs, claude_cli_completion.rs, claude_credential_source.rs, codex.rs}
 // ├── ./crates/jcode-base/src/auth/{copilot_protocol.rs, credential_sources.rs, lifecycle_activation.rs, login_ui.rs}
 // ├── ./crates/jcode-base/src/auth/{status_cache.rs, status_lookup.rs, validation.rs}

@@ -53,7 +53,7 @@
 // ├── ./crates/jcode-base/src/{mobile_sync_byte_count_tests.rs, mobile_sync_incremental_cache.rs}
 // ├── ./crates/jcode-base/src/{mobile_sync_incremental_cache_tests.rs, mobile_sync_tests.rs}
 // ├── ./crates/jcode-base/src/{mobile_sync_tests_additional_tests.rs, mobile_sync_thumbnail_cache.rs}
-// ├── ./crates/jcode-base/src/{sidecar_part_02_tests.rs} ./crates/jcode-base/src/message/{tests.rs}
+// ├── ./crates/jcode-base/src/{sidecar_part_02_tests.rs, soft_interrupt_store.rs} ./crates/jcode-base/src/message/{tests.rs}
 // ├── ./crates/jcode-base/src/message/tests/{tools.rs} ./crates/jcode-base/src/mobile_runner/{tests.rs}
 // ├── ./crates/jcode-base/src/mobile_sync/{background_tests.rs, tools.rs, wire_payload.rs}
 // ├── ./crates/jcode-base/src/mobile_sync/background_tests/{sidecar_refresh.rs}

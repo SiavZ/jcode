@@ -252,7 +252,9 @@ pub(in crate::server) fn parked_secs(session_id: &str) -> Option<u64> {
         return None;
     }
     drop(pending);
-    let state = pending_state(session_id).ok().flatten()?;
+    let Ok(Some(state)) = pending_state(session_id) else {
+        return None;
+    };
     let left = state.resume_at - chrono::Utc::now();
     (!state.in_flight && !state.terminal).then(|| left.num_seconds().max(0) as u64)
 }

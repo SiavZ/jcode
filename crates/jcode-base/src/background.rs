@@ -125,6 +125,7 @@
 // ├── crates/jcode-base/src/background/tests/recovery.rs
 // ├── crates/jcode-base/src/background/transaction_tests.rs
 // ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
 // ├── crates/jcode-tui/src/tui/app/local/background.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
