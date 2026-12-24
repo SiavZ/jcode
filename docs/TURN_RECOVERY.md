@@ -142,3 +142,60 @@ Agents and stalled sessions:
   agents and to peers are allowed.
 - Each session has its own file history lock. A session whose agent is stuck
   when its client leaves is finished without the server-wide connections lock.
+
+## Second round of fixes: what changed again
+
+These rules replace what the section above says about the same cases.
+
+Turns that stop at a limit or an overload:
+
+- A follow-up of Claude Code that a limit cuts still stays while the spent
+  account's process runs a background task, because a move would end that task.
+  It moves as soon as the task has ended: the spent account is asked once more,
+  and if it refuses again before any tool ran, the follow-up goes on at once on
+  another account with room.
+- An Antigravity turn is parked when it fails before the agent got the prompt
+  (start, sign-in, `session/new`, `session/load`, model change). Once the agent
+  got the prompt it has it in its own conversation, so it is never sent again.
+- A gateway worker turn that showed only text before the limit is parked. So is
+  one whose limit follows a summary the gateway made of a long history. A tool,
+  or a finished answer of the turn itself, still counts as work.
+- When the last client's connection drops, the parked wait goes on at the reset
+  time with no client attached, once. It waits for the next attach instead when
+  the session's host answers tool approvals (T3 Code does), because gated calls
+  would run unasked, and after a daemon restart, because the daemon then does
+  not know whether the host answers them. A client that attaches while the wait
+  runs is told that the server resumes the turn.
+
+Stop and close:
+
+- Stop ends the daemon's turn also when the ACP client was never shown that
+  turn, or did not opt in to `turns`.
+- `session/close` ends what the closing client started itself, and a wait or
+  turn that no other client is attached to. A wait another client is attached
+  to stays. This is the same whether or not the ACP bridge has the session
+  loaded.
+- The save at a disconnect holds up only its own session, not the list of all
+  connections.
+
+Accounts and models:
+
+- The daemon keeps which account is spent, and until when, in
+  `JCODE_HOME/account_exhaustion.json`. After a restart a session does not go
+  back to that account before its reset.
+- When another client unpins a model, each client is told the new route, also
+  when the model stays the same and the event names no route. The pin leaves the
+  screen.
+
+Agents:
+
+- The refusal of a message to a finished Claude Code agent names that agent's
+  transcript file, when it exists, so the new agent can read the old one's
+  context.
+- When a second follow-up of Claude Code starts after the next prompt was sent
+  and dies with its process, it is reported as not continued. Before, the first
+  follow-up's good end hid it.
+- After a Claude Code process died in the middle of a turn, a session that moves
+  to another account starts a new session there with jcode's history. It no
+  longer tries to resume the dead process's session, which belongs to the first
+  account.
