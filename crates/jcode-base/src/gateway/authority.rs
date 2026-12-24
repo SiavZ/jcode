@@ -116,8 +116,19 @@ pub(super) fn load(path: &Path) -> Result<DeviceRegistry> {
     }
 }
 
+/// Waits for a brief holder, such as the monitor of another process.
 fn lock(path: &Path) -> Result<std::fs::File> {
-    try_lock(path)?.context("Gateway registry busy; retry the operation")
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+    loop {
+        if let Some(file) = try_lock(path)? {
+            return Ok(file);
+        }
+        anyhow::ensure!(
+            std::time::Instant::now() < deadline,
+            "Gateway registry busy; retry the operation"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 fn try_lock(path: &Path) -> Result<Option<std::fs::File>> {

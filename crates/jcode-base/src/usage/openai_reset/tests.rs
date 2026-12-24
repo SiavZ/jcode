@@ -313,6 +313,7 @@ async fn auth_rate_limit_and_unsupported_errors_have_actionable_safe_messages() 
 
 #[test]
 fn reset_cache_invalidation_is_scoped_to_target_account() {
+    let _guard = crate::storage::lock_test_env();
     let key = openai_usage_cache_key("test-token-reset", Some("reset-target-test"));
     let other_key = openai_usage_cache_key("test-token-other", Some("reset-other-test"));
     let data = OpenAIUsageData {
