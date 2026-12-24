@@ -7,15 +7,13 @@
 #![allow(clippy::await_holding_lock)]
 use super::*;
 
+type Connections = Arc<RwLock<HashMap<String, ClientConnectionInfo>>>;
+
 /// What the registries allow while the agent records its end. Its exit asks the
 /// provider for its name before it saves.
 #[derive(Default)]
 struct SaveProbe {
-    armed: std::sync::OnceLock<(
-        String,
-        SessionAgents,
-        Arc<RwLock<HashMap<String, ClientConnectionInfo>>>,
-    )>,
+    armed: std::sync::OnceLock<(String, SessionAgents, Connections)>,
     /// Whether another client could attach, and whether this session's could.
     seen: std::sync::Mutex<Vec<(bool, bool)>>,
 }

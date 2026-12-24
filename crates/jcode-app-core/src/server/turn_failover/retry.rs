@@ -32,7 +32,10 @@ pub(in crate::server) async fn wait_until_follow_up_can_move(
         agent.pending_input_has_wake() && agent.on_claude_code() && agent.provider_work_runs().await
     };
     let message = crate::util::format_error_chain(error);
-    while stays {
+    if !stays {
+        return std::future::pending().await;
+    }
+    loop {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         let agent = agent.lock().await;
         if !agent.provider_work_runs().await
@@ -41,7 +44,6 @@ pub(in crate::server) async fn wait_until_follow_up_can_move(
             return;
         }
     }
-    std::future::pending().await
 }
 
 /// Given the result of a turn attempt, switch to the next pool-approved

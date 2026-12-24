@@ -151,6 +151,7 @@
 // ├── ./crates/jcode-base/src/provider/{chatgpt_web_instance.rs, completion.rs, credit_failover.rs, external.rs, fork.rs}
 // ├── ./crates/jcode-base/src/provider/{model_provider_availability.rs, multi_provider.rs, openai.rs, openai_request.rs}
 // ├── ./crates/jcode-base/src/provider/{openrouter.rs, session_restore.rs, stream_start.rs}
+// ├── ./crates/jcode-base/src/provider/account_failover/{exhaustion.rs}
 // ├── ./crates/jcode-base/src/provider/catalog_routes/{full.rs, picker.rs}
 // ├── ./crates/jcode-base/src/provider/chatgpt_web_instance/{process.rs, session.rs}
 // ├── ./crates/jcode-base/src/provider/models/{catalog_store.rs, catalog_updates.rs, model_catalog_state.rs}
