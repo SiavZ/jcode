@@ -451,3 +451,22 @@ async fn the_time_a_person_takes_to_answer_does_not_move_the_call_to_the_backgro
     assert_eq!(turn.runs(), 1);
     turn.task.abort();
 }
+
+/// F-B9-7: a prompt from the phone lifts the refusal like a typed one.
+#[tokio::test]
+async fn a_phone_prompt_lifts_the_refusal() {
+    let _lock = crate::storage::lock_test_env();
+    let (turn, side) = marked().await;
+    let session = session_id(&turn).await;
+    crate::server::jade_relay::deliver_to_launched_session(
+        &session,
+        "go on",
+        &turn._fixture.sessions,
+        Arc::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(turn.runs(), 1);
+    side.2.abort();
+    turn.task.abort();
+}

@@ -89,6 +89,10 @@ pub(in crate::server) async fn spawn_tracked_live_turn_with_images(
     // terminal Done/Error.
     let reserved = reserve_live_turn(session_id, &agent)?;
     let identity = reserved.1.identity().clone();
+    // Only a prompt a person sent from another device has no display role.
+    if input.display_role.is_none() {
+        crate::tool::client_approval::turn_starts(session_id);
+    }
     // Direct callers can explicitly replace a waiting turn. Automatic wake
     // callers have already refused sessions whose provider wait still owns it.
     crate::server::usage_limit_resume::cancel_pending_resume(session_id);

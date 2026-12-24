@@ -244,3 +244,70 @@ async fn an_undelivered_access_check_leaves_no_refusal() {
         .await
         .unwrap();
 }
+
+/// F-B9-4: a second host that came and went once left the first one unasked.
+#[tokio::test]
+async fn the_older_host_is_asked_again_when_the_newer_one_leaves() {
+    let session = "client-approval-older-host";
+    let asked = async |requests: &mut tokio::sync::mpsc::UnboundedReceiver<_>| {
+        let ctx = ctx(session);
+        let gate = tokio::spawn(async move { admit("bash", &json!({}), &ctx, false).await });
+        let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
+            panic!("expected a tool approval request");
+        };
+        (gate, request)
+    };
+    let (older, mut older_requests) = unbounded_channel();
+    let (newer, mut newer_requests) = unbounded_channel();
+    route(session, older.clone(), Some(true));
+    route(session, newer.clone(), Some(false));
+    unroute(session, &newer);
+    // The older prompt's full access does not come back with it.
+    assert!(!binding(session, false, true).await.full_access);
+    let (gate, request) = asked(&mut older_requests).await;
+    request.response_tx.send(Some(true)).unwrap();
+    gate.await.unwrap().unwrap();
+
+    // An approval lost with the newer host refuses; a prompt asks the older one.
+    route(session, newer.clone(), Some(false));
+    let (gate, request) = asked(&mut newer_requests).await;
+    unroute(session, &newer);
+    drop(request);
+    gate.await.unwrap().unwrap_err();
+    let refused = admit("bash", &json!({}), &ctx(session), false).await;
+    let refused = refused.unwrap_err().to_string();
+    assert!(refused.contains("sends a new message"), "{refused}");
+    turn_starts(session);
+    let (gate, request) = asked(&mut older_requests).await;
+    request.response_tx.send(Some(true)).unwrap();
+    gate.await.unwrap().unwrap();
+
+    // One that left while the newer one held the route is not asked.
+    route(session, newer.clone(), Some(false));
+    unroute(session, &older);
+    unroute(session, &newer);
+    admit("bash", &json!({}), &ctx(session), false)
+        .await
+        .unwrap();
+}
+
+/// F-B9-6: only the refusal of a session that is gone may be forgotten.
+#[test]
+fn refusals_of_gone_sessions_are_dropped_past_the_limit() {
+    let refusal = || {
+        let mut route = (unbounded_channel().0, None, Arc::default(), vec![]);
+        refuse(&mut route);
+        route
+    };
+    let (live, _requests) = unbounded_channel();
+    let mut routes: HashMap<String, Route> = ["kept", "gone-1", "gone-2"]
+        .map(|id| (id.to_string(), refusal()))
+        .into();
+    routes.insert("gone-live".into(), (live, None, Arc::default(), vec![]));
+    prune(&mut routes, 3, |id| id.starts_with("gone"));
+    assert_eq!(routes.len(), 4);
+    prune(&mut routes, 2, |id| id.starts_with("gone"));
+    let mut left: Vec<_> = routes.keys().map(String::as_str).collect();
+    left.sort_unstable();
+    assert_eq!(left, ["gone-live", "kept"]);
+}

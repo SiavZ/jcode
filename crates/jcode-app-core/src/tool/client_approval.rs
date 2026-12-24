@@ -32,7 +32,14 @@ type Client = UnboundedSender<ClientInputRequest>;
 
 /// The answering connection, and whether its host grants full access; `None`
 /// asks it at each turn start.
-type Route = (Client, Option<bool>, Arc<()>); // one more clone per open approval
+type Host = (Client, Option<bool>);
+
+/// The answering host, one more clone per open approval, and the hosts it took
+/// over from: they answer again when it leaves.
+type Route = (Client, Option<bool>, Arc<()>, Vec<Host>);
+
+/// More refusals than this drop those of sessions that no longer exist.
+const MAX_REFUSALS: usize = 256;
 
 /// How long a turn waits for that answer. The ACP client may first spend 15 s
 /// posting the turn's wake to T3, then 3 s on each of two lookups.
@@ -46,21 +53,53 @@ static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 /// Route this session's approvals to `client` (`set_tool_approval`).
 pub fn route(session_id: &str, client: Client, full_access: Option<bool>) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    let open = routes.remove(session_id).map_or_else(Arc::default, |r| r.2);
-    routes.insert(session_id.to_string(), (client, full_access, open));
+    let (open, mut older) = match routes.remove(session_id) {
+        Some((host, access, open, mut older)) => {
+            older.push((host, access));
+            (open, older)
+        }
+        None => Default::default(),
+    };
+    older.retain(|(host, _)| !host.is_closed() && !host.same_channel(&client));
+    routes.insert(session_id.to_string(), (client, full_access, open, older));
 }
 
 /// Stop routing to `client`; a newer connection's route stays.
 pub fn unroute(session_id: &str, client: &Client) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    if let Some(route) = routes.get_mut(session_id)
-        && route.0.same_channel(client)
-    {
+    let Some(route) = routes.get_mut(session_id) else {
+        return;
+    };
+    route.3.retain(|(host, _)| !host.same_channel(client));
+    if route.0.same_channel(client) {
         if Arc::strong_count(&route.2) > 1 {
             refuse(route);
+            prune(&mut routes, MAX_REFUSALS, |id| {
+                crate::session::session_path(id).is_ok_and(|p| matches!(p.try_exists(), Ok(false)))
+            });
         } else {
-            routes.remove(session_id);
+            fall_back(&mut routes, session_id);
         }
+    }
+}
+
+/// Give the route to the last host still connected of those before it.
+fn fall_back(routes: &mut HashMap<String, Route>, session_id: &str) {
+    let Some((_, _, open, mut older)) = routes.remove(session_id) else {
+        return;
+    };
+    older.retain(|(host, _)| !host.is_closed());
+    if let Some((host, access)) = older.pop() {
+        // Its grant was for an earlier prompt: ask, or take none.
+        let access = access.map(|_| false);
+        routes.insert(session_id.to_string(), (host, access, open, older));
+    }
+}
+
+/// Past `max` refusals, drop those of sessions that are `gone`.
+fn prune(routes: &mut HashMap<String, Route>, max: usize, gone: impl Fn(&str) -> bool) {
+    if routes.values().filter(|route| route.0.is_closed()).count() > max {
+        routes.retain(|id, route| !route.0.is_closed() || !gone(id));
     }
 }
 
@@ -81,9 +120,12 @@ fn lost(session_id: &str, client: &Client) {
     }
 }
 
+/// A person's prompt starts a turn: that lifts the refusal.
 pub(crate) fn turn_starts(session_id: &str) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    routes.retain(|id, route| id != session_id || !route.0.is_closed());
+    if routes.get(session_id).is_some_and(|r| r.0.is_closed()) {
+        fall_back(&mut routes, session_id);
+    }
 }
 
 fn client(session_id: &str) -> Option<Route> {
@@ -163,7 +205,7 @@ pub(super) async fn admit(
     {
         return Ok(());
     }
-    let Some((client, _, _open)) = client(&ctx.session_id) else {
+    let Some((client, _, _open, _)) = client(&ctx.session_id) else {
         return Ok(());
     };
     let _held = crate::background::ToolHandoff::hold_current();
@@ -176,6 +218,11 @@ pub(super) async fn admit(
     )
     .await;
     // `None`: the same as no client routed, which runs unasked.
+    // An agent told only "not allowed" cannot tell the user how to go on.
+    anyhow::ensure!(
+        answer != Some(false) || !client.is_closed(),
+        "This {name} call was not allowed: the app that approves this session's tool calls left while a request was open. Calls that need approval stay refused until the user sends a new message or that app connects again."
+    );
     anyhow::ensure!(answer != Some(false), "This {name} call was not allowed.");
     Ok(())
 }
