@@ -203,6 +203,28 @@ fn provider_overload_resumes_on_the_tui_schedule_then_gives_up() {
 }
 
 #[test]
+fn hosted_turn_that_must_not_be_replayed_never_parks() {
+    use jcode_provider_core::recovery::{HOSTED_NO_REPLAY, HOSTED_UNKNOWN};
+    for marker in [HOSTED_NO_REPLAY, HOSTED_UNKNOWN] {
+        let overload = anyhow::anyhow!("{marker}: HTTP 503: Service temporarily unavailable");
+        let quota = with_usage_limit_reset(anyhow::anyhow!("{marker}"), None);
+        for error in [overload, quota] {
+            assert_eq!(
+                decide_with_jitter(&error, 0, Duration::ZERO),
+                UsageLimitDecision::NotUsageLimit,
+                "{error:#}"
+            );
+        }
+    }
+    // The same wording without a stop marker still parks.
+    let plain = anyhow::anyhow!("HTTP 503: Service temporarily unavailable");
+    assert!(matches!(
+        decide_with_jitter(&plain, 0, Duration::ZERO),
+        UsageLimitDecision::Resume(_)
+    ));
+}
+
+#[test]
 fn anthropic_500_enters_provider_overload_resume_policy() {
     let error = anyhow::anyhow!(
         "Anthropic API error (500 Internal Server Error): {{\"error\":{{\"message\":\"Internal server error\"}}}}"

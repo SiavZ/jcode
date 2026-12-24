@@ -10,6 +10,7 @@
 // ├── external: chrono [runtime]
 // ├── external: serde [runtime]
 // └── external: std [runtime]
+use crate::network_retry::{HOSTED_NO_REPLAY, HostedTurnStop};
 use chrono::{DateTime, Utc};
 use jcode_provider_core::usage_limit_resume::{
     MAX_USAGE_LIMIT_RESUMES, UsageLimitHint, usage_limit_hint, usage_limit_resume_delay,
@@ -104,6 +105,12 @@ pub(in crate::server) fn decide_with_jitter(
     resumes_used: u32,
     jitter: Duration,
 ) -> UsageLimitDecision {
+    // The gateway may have run tools this client never saw, so no mark would stop a resend.
+    let chain = crate::util::format_error_chain(error).to_ascii_lowercase();
+    let stop = jcode_provider_core::recovery::turn_stop_lowercase(&chain);
+    if stop == Some(HostedTurnStop::Unknown) || chain.contains(HOSTED_NO_REPLAY) {
+        return UsageLimitDecision::NotUsageLimit;
+    }
     let Some(hint) = usage_limit_hint(error) else {
         return overload_decision(error, resumes_used);
     };
