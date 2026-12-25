@@ -16,14 +16,21 @@ finishes. Jcode calls this a follow-up.
 - A follow-up ends when its own turn ends, not when another turn does.
 - If a usage limit cuts a follow-up, it goes on at once on another Claude Code
   account when one has room. It stays on its account while that account's
-  process still runs a background task, and goes on after the limit resets. The
-  reset time is kept when the CLI repeats the limit without a new event. Limits
-  of a subagent or of an unknown window do not end the turn.
+  process still runs a background task, because a move would end that task. Once
+  the task has ended the spent account is asked once more; if it refuses again
+  before any tool ran, the follow-up goes on on another account with room.
+  Otherwise it goes on after the limit resets. The reset time is kept when the
+  CLI repeats the limit without a new event. Limits of a subagent or of an
+  unknown window do not end the turn.
 - After a daemon restart, a limited follow-up that ran no tool goes on at the
   next attach.
 - If the CLI child is replaced while a follow-up is pending, the work continues
   in the resumed Claude session, or in a new session that is given the
-  conversation and told what was lost.
+  conversation and told what was lost. After a process died in the middle of a
+  turn, a session that moves to another account always starts a new session
+  there: the dead process's session belongs to the first account.
+- A second follow-up that dies with its process is reported as not continued,
+  also when an earlier one ended well.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input.
@@ -90,22 +97,32 @@ What is parked:
   sandbox use counts as work. Gemini thoughts and tool search do not.
 - An agent that runs its own tools and does not report them is marked from the
   start, because Jcode cannot see what it did.
-- An Antigravity turn whose stream opened is never sent again.
-- A gateway worker turn that was refused before any work is parked like a local
-  one. If anything of it was shown, even only text, if its outcome is unknown,
-  or if the gateway says it must not be replayed, it is never parked.
+- An Antigravity turn is parked when it fails before the agent got the prompt
+  (start, sign-in, opening the session, model change). After that the prompt is
+  in the agent's own conversation, so it is never sent again.
+- A gateway worker turn that was refused before any work, or that showed only
+  text, is parked like a local one. So is one whose limit follows a summary the
+  gateway made of a long history. A tool or a finished answer of the turn itself
+  counts as work. If its outcome is unknown, or if the gateway says it must not
+  be replayed, it is never parked.
 - An outcome nobody may resend carries no retry time.
 
 How a wait ends:
 
-- When the last client's connection drops, the wait stays. Nothing runs
-  unattended; the next attach takes the wait up. On every attach the client
-  either resumes the wait or is told how it ended.
+- When the last client's connection drops, the wait goes on, and its request is
+  sent once at the reset with no client attached. A client that attaches
+  meanwhile is told that the server resumes the turn.
+- It waits for the next attach instead when the session's host answers tool
+  approvals (T3 Code does), and after a daemon restart, because the daemon then
+  does not know whether a host answers them. A gated call would run unasked.
 - A parked wait survives a daemon restart. A turn that the daemon restored is
   not offered again to a client that attaches later. A turn the daemon refused
   to restore stays on offer.
-- Stop, `/clear`, a new prompt and `session/close` end it. `session/close` does
-  so for a session the ACP bridge has not loaded too.
+- Stop, `/clear` and a new prompt end it. Stop also ends a turn the ACP client
+  was never shown.
+- `session/close` ends what the closing client started itself, and a wait or
+  turn no other client is attached to, whether or not the ACP bridge has the
+  session loaded. A wait another client is attached to stays.
 
 ## Daemon stop and reload
 
@@ -175,7 +192,11 @@ Code: `src/cli/acp/`.
   Once a tool has started, even without a result, the turn stays where it is.
 - Such a failover does not change the assigned account. Clients are told the
   assigned one, and the session goes back to it after its reset once the
-  backup's process holds no background work.
+  backup's process holds no background work. Which account is spent, and until
+  when, is kept in `JCODE_HOME/account_exhaustion.json`, so a daemon restart
+  does not send a session back early.
+- When another client unpins a model, every client is told the new route, also
+  when the model stays the same.
 - The terminal follows the same rule for the turns it runs itself, for every
   subscription with another account ready. A Claude Code turn moves only to
   another Claude Code account. It waits for the reset only when no
@@ -189,7 +210,9 @@ Code: `src/cli/acp/`.
   switch is not passed on to daemons the session spawns.
 - Claude Code is refused when it sends a message to its own finished agent,
   because that resumes the agent in the background. It starts a new agent
-  instead. Messages to running agents and to peers are allowed.
+  instead. The refusal names the finished agent's transcript file when it
+  exists, so that the new one can read it. Messages to running agents and to
+  peers are allowed.
 
 ## Daemon start and stalled sessions
 
@@ -201,15 +224,12 @@ Code: `src/cli/acp/`.
   others.
 - Each session has its own file history lock. A session whose agent is stuck
   when its client leaves is finished without the server-wide connections lock.
+  The save at a disconnect holds up only the next attach of the same session.
 - A client that comes back at once waits up to a second for the runtime of its
   old connection to go, instead of being refused.
 
 ## Known limits
 
-- A daemon restart forgets which account was spent. The session can go back to
-  its assigned account before the reset, and then fails over once more.
-- A new Claude Code agent started in place of a finished one does not have the
-  old one's context.
 - A turn whose outcome Jcode cannot see (unreported tools, an unknown gateway
   outcome) stops at a limit even if it did nothing. Sending it again could run
   a tool twice.

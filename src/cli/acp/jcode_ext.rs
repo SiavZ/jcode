@@ -101,7 +101,7 @@ type Note = (&'static str, &'static str, Value);
 
 /// Send `request` on a connection of its own and return what `pick` makes of
 /// the first reply it accepts, so no session's event stream is read twice.
-async fn one_shot_request<T>(
+pub(super) async fn one_shot_request<T>(
     request: &Request,
     mut pick: impl FnMut(ServerEvent) -> Option<Result<T>>,
 ) -> Result<T> {

@@ -31,10 +31,14 @@ impl Drop for Env {
     }
 }
 
-fn home() -> (tempfile::TempDir, Env) {
+/// The trust store is in the durable state folder, which `JCODE_RUNTIME_DIR`
+/// moves out of the home when the caller has it set.
+fn home() -> (tempfile::TempDir, [Env; 2]) {
     let dir = tempfile::tempdir().unwrap();
-    let env = Env::set("JCODE_HOME", dir.path());
-    (dir, env)
+    let home = Env::set("JCODE_HOME", dir.path());
+    let runtime = Env("JCODE_RUNTIME_DIR", jcode_env::var_os("JCODE_RUNTIME_DIR"));
+    crate::env::remove_var(runtime.0);
+    (dir, [home, runtime])
 }
 
 fn git_repo() -> tempfile::TempDir {

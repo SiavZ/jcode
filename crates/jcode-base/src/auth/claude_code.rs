@@ -25,6 +25,7 @@
 // ├── crates/jcode-base/src/auth/mod.rs
 // ├── crates/jcode-base/src/auth/status_probes.rs
 // ├── crates/jcode-base/src/provider/account_failover.rs
+// ├── crates/jcode-base/src/provider/account_failover/exhaustion.rs
 // ├── crates/jcode-base/src/provider/auth_change.rs
 // ├── crates/jcode-base/src/provider/catalog_routes/picker.rs
 // ├── crates/jcode-base/src/provider/models/catalog_updates.rs

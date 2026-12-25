@@ -75,6 +75,14 @@ fn is(line: &Value, kind: &str) -> bool {
     line["type"].as_str() == Some(kind)
 }
 
+/// Whether a follow-up ended well at this line. `None`: it neither starts nor
+/// ends one.
+pub fn follow_up_done(line: &Value) -> Option<bool> {
+    let ended = is(line, "result");
+    (ended || starts_turn(line))
+        .then(|| ended && line["subtype"] == "success" && line["is_error"] != true)
+}
+
 impl SelfTurns {
     /// Route a line no jcode turn listens to. `wake` asks the jcode session for
     /// an adopting turn and returns false when there is no session to wake.

@@ -323,7 +323,7 @@ impl AcpRuntime {
         let session = self.sessions.lock().await.get(&session_id).cloned();
         if let Some(session) = &session
             && !session.prompt_running.load(Ordering::SeqCst)
-            && let Some(turn) = session.open_turn()
+            && let Some(turn) = session.daemon_open_turn()
         {
             // No prompt drives this turn, so `cancel_requested` stays clear:
             // it would refuse the next prompt's requests.
@@ -372,6 +372,7 @@ impl AcpRuntime {
             let cancel = Request::Cancel {
                 id: session.next_id(),
                 turn: None,
+                close: Some(session_id.clone()),
                 retry: false,
             };
             if let Err(error) = session.send(&cancel).await {
@@ -389,9 +390,24 @@ impl AcpRuntime {
                 return Ok(());
             }
         } else {
-            // No daemon turn to stop from here, but a wait kept for the next
-            // attach would send the closed session's request again.
-            crate::server::cancel_pending_resume(&session_id);
+            // Not attached from here, but the daemon may still run it, for
+            // another client or for none.
+            let request = Request::Cancel {
+                id: 1,
+                turn: None,
+                retry: false,
+                close: Some(session_id.clone()),
+            };
+            let asked = jcode_ext::one_shot_request(&request, |event| match event {
+                ServerEvent::Done { .. } => Some(Ok(())),
+                ServerEvent::Error { message, .. } => Some(Err(anyhow::anyhow!(message))),
+                _ => None,
+            });
+            if let Err(error) = asked.await {
+                crate::logging::debug(&format!("No daemon to close {session_id}: {error:#}"));
+                // A kept wait would send the closed session's request again.
+                crate::server::cancel_pending_resume(&session_id);
+            }
         }
         self.client.cancel_session(&session_id);
         self.write_result(id, json!({})).await?;
@@ -448,6 +464,7 @@ async fn cancel_daemon_turn(
         id,
         turn,
         retry: false,
+        close: None,
     };
     let Err(error) = session.send(&cancel).await else {
         return;

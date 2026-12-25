@@ -25,6 +25,14 @@ impl Connection<'_> {
         // which may wait on the Agent that the asking turn still holds.
         self.supports_ask_user
             .store(false, std::sync::atomic::Ordering::Relaxed);
+        // A parked turn resumes with no client, like a remote one. Not where a
+        // host answers approvals: its gated calls would run unasked. That wait
+        // is kept for the next attach.
+        let resumes_unattended = !tool::client_approval::routed(&self.client_session_id)
+            && crate::server::usage_limit_resume::running_wait(&self.client_session_id).is_some()
+            && !crate::server::reload_marker_active(
+                crate::server::client_disconnect_cleanup::RELOAD_DISCONNECT_MARKER_MAX_AGE,
+            );
         self.ask_user_responses.lock().await.clear();
         if let Some(session) = self.tool_approval_session.take() {
             tool::client_approval::unroute(&session, &self.stdin_req_tx);
@@ -51,7 +59,7 @@ impl Connection<'_> {
         // Cleanup serializes the successor decision against live attachment claims.
         // A successor must inherit the active owner, including its completion receiver,
         // rather than just an Agent whose processing task was already aborted.
-        let retained_handle = if !self.continue_on_disconnect {
+        let retained_handle = if !self.continue_on_disconnect && !resumes_unattended {
             let retained = with_client_terminal_env(
                 self.active_terminal_env.clone(),
                 cleanup_client_connection(
@@ -142,7 +150,14 @@ impl Connection<'_> {
                 // before attempting cleanup. Returning early here would leak the
                 // session if the original owner had just skipped cleanup for this
                 // successor. All finishers serialize cleanup against live attach.
-                while crate::turn_cancel_registry::has_active_turn(&self.client_session_id) {
+                // A parked server turn has only its lease.
+                let leased = || {
+                    let observer = self.control.sessions.turn_observer(&self.client_session_id);
+                    observer.is_some_and(|observer| observer.snapshot().1.is_some())
+                };
+                while leased()
+                    || crate::turn_cancel_registry::has_active_turn(&self.client_session_id)
+                {
                     tokio::time::sleep(Duration::from_millis(25)).await;
                 }
                 self.client_is_processing = false;

@@ -204,6 +204,13 @@ impl DaemonSession {
             .cloned()
     }
 
+    /// The turn the daemon has open, for Stop. The client may not know it: a
+    /// turn held for its wake, or a client without turn reports.
+    pub(super) fn daemon_open_turn(&self) -> Option<TurnIdentity> {
+        let turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
+        turns.tracker.open().cloned()
+    }
+
     /// Attach over `old` (a lost connection, or the session loaded again):
     /// carry on from what the client was told, not from what was still queued.
     pub(super) fn adopt_reported_turn(&mut self, old: &DaemonSession) {

@@ -74,6 +74,11 @@ macro_rules! session_requests {
                 /// stream. Otherwise the user is done with it.
                 #[serde(default, skip_serializing_if = "is_false")]
                 retry: bool,
+                /// The client closes this session: cancel what it started
+                /// itself, and anything no other client is attached to see.
+                /// Needs no subscription. Older daemons ignore it as above.
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                close: Option<String>,
             },
 
             /// Move the currently executing tool to background

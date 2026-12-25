@@ -163,3 +163,25 @@ async fn one_shot_auth_change_refreshes_every_session_without_model_switch() {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
+
+/// Only the asking client gets the reply. The session's other clients follow
+/// from the catalog, so a change must announce one; re-applying must not.
+#[tokio::test]
+async fn a_model_change_announces_the_catalog_to_the_other_clients() {
+    let _guard = EnvGuard::save(&[]);
+    let provider: Arc<dyn Provider> = Arc::new(AuthChangeMockProvider::new());
+    let mut agent = Agent::new(provider, Registry::empty());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mut bus = crate::bus::Bus::global().subscribe();
+    for announced in [true, false] {
+        super::super::apply_set_model(1, "vendor/other".into(), &mut agent, &tx);
+        let reply = rx.recv().await;
+        assert!(
+            matches!(&reply, Some(ServerEvent::ModelChanged { model, error: None, .. }) if model == "vendor/other"),
+            "{reply:?}"
+        );
+        let updated = std::iter::from_fn(|| bus.try_recv().ok())
+            .any(|event| matches!(event, crate::bus::BusEvent::ModelsUpdated));
+        assert_eq!(updated, announced);
+    }
+}

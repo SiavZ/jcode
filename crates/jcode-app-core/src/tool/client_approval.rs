@@ -128,6 +128,12 @@ pub(crate) fn turn_starts(session_id: &str) {
     }
 }
 
+/// Whether a host answers this session's approvals. Its gated calls would run
+/// unasked once that host is gone.
+pub(crate) fn routed(session_id: &str) -> bool {
+    client(session_id).is_some()
+}
+
 fn client(session_id: &str) -> Option<Route> {
     ROUTES
         .read()

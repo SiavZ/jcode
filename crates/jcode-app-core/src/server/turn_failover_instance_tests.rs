@@ -237,3 +237,69 @@ async fn auth_never_again_reapplying_claude_route_preserves_only_the_same_sessio
         );
     }
 }
+
+/// Park the limited follow-up as a live session does, and end the background
+/// task of the spent account's process while it waits.
+pub(super) async fn park_until_task_ends(
+    agent: &Arc<Mutex<Agent>>,
+    provider: &ClaudeCodeInstances,
+    error: anyhow::Error,
+    tx: mpsc::UnboundedSender<ServerEvent>,
+) -> anyhow::Result<()> {
+    use crate::server::usage_limit_resume::{self, ResumeOutcome};
+    let held = Arc::clone(agent).lock_owned().await;
+    let lease = held.claim_server_turn()?;
+    let session_id = held.session_id().to_string();
+    let swarm = crate::server::live_turn::LiveTurnSwarmContext::new(
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+        &tokio::sync::broadcast::channel(8).0,
+    );
+    let task = Arc::clone(&provider.task);
+    let calls = Arc::clone(&provider.calls);
+    let ends = tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        assert_eq!(
+            calls.lock().unwrap().len(),
+            1,
+            "it stays while the task runs"
+        );
+        *task.lock().unwrap() = None;
+    });
+    let outcome = tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        usage_limit_resume::resume_turn_after_usage_limit_with_publication(
+            Arc::clone(agent),
+            Some(held),
+            &session_id,
+            error,
+            None,
+            &tx,
+            &swarm,
+            &usage_limit_resume::no_wait_hook,
+            None,
+            Some(&lease),
+        ),
+    )
+    .await;
+    ends.await?;
+    match outcome {
+        Ok(ResumeOutcome::Completed { .. }) => Ok(()),
+        Ok(_) => anyhow::bail!("the parked follow-up did not complete"),
+        Err(_) => anyhow::bail!("the parked follow-up still waits for the reset"),
+    }
+}
+
+/// A follow-up that stayed for a background task moves once that task ended.
+/// The spent account is asked first, so what its process does is not cut off.
+#[test]
+fn a_parked_follow_up_moves_when_the_background_task_ends() {
+    let ids = ["cc-spent-h", "cc-ready-h"];
+    let (result, calls, pin, ..) =
+        claude_code_spent_account_turn(ids, Default::default(), BeforeLimit::ParkedFollowUp);
+    assert_eq!(calls, [ids[0], ids[0], ids[1]], "{result:?}");
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(pin.as_deref(), Some(ids[1]));
+}

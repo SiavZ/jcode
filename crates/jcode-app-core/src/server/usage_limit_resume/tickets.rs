@@ -287,6 +287,19 @@ pub(in crate::server) fn parked_secs(session_id: &str) -> Option<u64> {
     (!state.in_flight && !state.terminal).then(|| left.num_seconds().max(0) as u64)
 }
 
+/// The wait a task of this daemon holds and has not ended yet.
+pub(in crate::server) fn running_wait(session_id: &str) -> Option<ResumeState> {
+    let running = PENDING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .contains_key(session_id);
+    match pending_state(session_id) {
+        Ok(state) => state.filter(|state| running && !state.in_flight),
+        // Reported when it was written or restored.
+        Err(_) => None,
+    }
+}
+
 /// The durable wait of a session no task in this daemon is running: its
 /// runner died with the previous daemon.
 pub(super) fn orphaned_wait(session_id: &str) -> Option<ResumeState> {

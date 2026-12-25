@@ -3,6 +3,8 @@
 use super::*;
 
 const AGY_503: &str = "Antigravity upstream service unavailable (HTTP 503). The request was not automatically replayed. Check tool progress before resending.";
+/// Before the agent got the prompt, so the request fails and no stream opens.
+const AGY_NOT_SENT: &str = "ACP session/new failed: usage limit reached, try again in 10 minutes (code -32000). Check agy authentication and configuration";
 const AGY_LIMIT: &str = "ACP session/prompt failed: usage limit reached, try again in 10 minutes (code -32000). Check agy authentication and configuration";
 
 /// Sends the given events and then the given failure per request, then answers.
@@ -29,6 +31,10 @@ impl Provider for Scripted {
             *calls += 1;
             *calls
         };
+        let turn = self.turns.get(call - 1);
+        if turn.is_some_and(|(_, failure)| *failure == AGY_NOT_SENT) {
+            return Err(anyhow!(AGY_NOT_SENT));
+        }
         let out: Vec<Result<StreamEvent>> = match self.turns.get(call - 1).cloned() {
             Some((events, failure)) => {
                 let events = events.into_iter().map(Ok);
@@ -64,7 +70,8 @@ impl Provider for Scripted {
 }
 
 /// Fail each scripted turn, restart, attach: (requests, terminal lines).
-/// An agent that hides its tools never parks, so half a day passes instead.
+/// An agent that hides its tools never parks once it has the prompt, so half a
+/// day passes instead.
 fn after_restart(
     name: &'static str,
     (owns_loop, relays): (bool, bool),
@@ -75,6 +82,7 @@ fn after_restart(
     };
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let (waits, calls) = (turns.len(), Arc::default());
+    let parks = !owns_loop || relays || turns.iter().all(|turn| turn.1 == AGY_NOT_SENT);
     let provider = Arc::new(Scripted {
         name,
         owns_loop,
@@ -100,7 +108,7 @@ fn after_restart(
         let swarm = context(&server);
         let turn = spawn_tracked_live_turn_with_images(&id, agent.unwrap(), input, swarm).await;
         assert!(turn.is_some());
-        if owns_loop && !relays {
+        if !parks {
             return lines(&mut client, DAY / 2).await;
         }
         for _ in 0..waits {
@@ -146,6 +154,16 @@ fn b8d4_1a_antigravity_tool_then_503() {
 fn b8d4_1b_antigravity_tool_then_usage_limit() {
     let seen = after_restart("antigravity", (true, false), vec![(agy_tool(), AGY_LIMIT)]);
     assert_eq!(seen, told_once(AGY_LIMIT));
+}
+
+/// The agent never got the prompt, so the wait may send it.
+#[test]
+fn limit_before_antigravity_got_the_prompt_waits_and_sends_it_once() {
+    let turns = vec![(vec![], AGY_NOT_SENT)];
+    assert_eq!(
+        after_restart("antigravity", (true, false), turns),
+        (2, vec![])
+    );
 }
 
 /// The mark never goes back: work in one request, a clean failure in the next.

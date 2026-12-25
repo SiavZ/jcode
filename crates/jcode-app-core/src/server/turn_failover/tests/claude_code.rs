@@ -47,6 +47,8 @@ enum BeforeLimit {
     FollowUp,
     /// The same, while its process still runs a background task.
     BusyFollowUp,
+    /// The same, and that task ends while the follow-up waits for the reset.
+    ParkedFollowUp,
 }
 
 fn running_task() -> jcode_provider_core::ProviderTask {
@@ -272,11 +274,15 @@ fn claude_code_spent_account_turn(
                 calls: Arc::new(StdMutex::new(Vec::new())),
                 home: Default::default(),
                 task: Arc::new(StdMutex::new(
-                    (before_limit == BeforeLimit::BusyFollowUp).then(running_task),
+                    matches!(
+                        before_limit,
+                        BeforeLimit::BusyFollowUp | BeforeLimit::ParkedFollowUp
+                    )
+                    .then(running_task),
                 )),
             };
             let content = match before_limit {
-                BeforeLimit::FollowUp | BeforeLimit::BusyFollowUp => {
+                BeforeLimit::FollowUp | BeforeLimit::BusyFollowUp | BeforeLimit::ParkedFollowUp => {
                     format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE)
                 }
                 _ => "hello".into(),
@@ -297,10 +303,16 @@ fn claude_code_spent_account_turn(
                 &content,
                 Vec::new(),
                 None,
-                tx,
+                tx.clone(),
                 true,
             )
             .await;
+            let result = match result {
+                Err(error) if before_limit == BeforeLimit::ParkedFollowUp => {
+                    prepared::park_until_task_ends(&agent, &provider, error, tx).await
+                }
+                result => result,
+            };
             let mut events = Vec::new();
             while let Ok(event) = rx.try_recv() {
                 events.push(event);

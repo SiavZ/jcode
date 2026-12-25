@@ -62,6 +62,35 @@ async fn a_held_turn_is_not_reported_until_a_late_prompt_takes_it() {
     .await;
 }
 
+/// Stop with no prompt names the turn, so it cannot end a later one.
+#[tokio::test]
+async fn stop_ends_a_turn_the_client_was_never_shown() {
+    // A turn held for its wake, and a client that did not opt in to `turns`.
+    for held in [true, false] {
+        let (runtime, _session, mut daemon, mut write, _output, mut thread) = hosted(true).await;
+        if held {
+            opt_in(&runtime);
+            emit(&mut write, task_started()).await;
+        }
+        emit(&mut write, started(3)).await;
+        if held {
+            posted(&mut thread).await;
+        }
+        emit(&mut write, parked(3)).await;
+        tokio::time::sleep(QUIET).await;
+        cancel(&runtime).await;
+        let Request::Cancel { turn: named, .. } = daemon_request(&mut daemon).await else {
+            panic!("expected a cancel");
+        };
+        assert_eq!(named, Some(turn(3)));
+        emit(&mut write, scoped(3, ServerEvent::Interrupted)).await;
+        emit(&mut write, drained(3)).await;
+        tokio::time::sleep(QUIET).await;
+        cancel(&runtime).await;
+        no_daemon_request(&mut daemon).await;
+    }
+}
+
 /// The daemon resumes a parked turn under the same identity.
 #[tokio::test]
 async fn a_claimed_turn_that_parks_resumes_in_the_stream() {

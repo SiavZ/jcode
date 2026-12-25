@@ -328,6 +328,27 @@ pub(in crate::server) async fn handle_resume_session(
         )
         .await?;
         send_event_to_targets([client_event_tx], ServerEvent::Done { id });
+        if let Some(wait) = crate::server::usage_limit_resume::running_wait(&session_id) {
+            // The limit was reported before this client came.
+            let left = wait.resume_at - chrono::Utc::now();
+            let limit = ServerEvent::Error {
+                id: 0,
+                message: format!("The turn waits for a {} to end.", wait.kind.label()),
+                retry_after_secs: Some(left.num_seconds().max(0) as u64),
+                server_resumes: true,
+            };
+            let observer = sessions.turn_observer(&session_id);
+            let turn = observer.and_then(|observer| observer.snapshot().1);
+            let event = match turn.filter(|_| supports_turn_identity) {
+                Some(identity) => ServerEvent::TurnEvent {
+                    identity,
+                    usage_recovery: Some(crate::usage::usage_recovery_cursor()),
+                    event: Box::new(limit),
+                },
+                None => limit,
+            };
+            send_event_to_targets([client_event_tx], event);
+        }
         // A completion that found the agent locked by the history send above
         // is queued with no turn left to drain it.
         crate::server::live_turn::run_stranded_background_completions(

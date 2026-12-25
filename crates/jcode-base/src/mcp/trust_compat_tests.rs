@@ -87,6 +87,7 @@ fn legacy_names_require_exact_reapproval_without_granting_other_servers_or_scope
 #[test]
 fn explicit_user_all_future_policy_stays_mcp_only_and_project_cannot_set_it() {
     let home = AuthTestSandbox::new().unwrap();
+    let _runtime = jcode_env::EnvVarGuard::remove("JCODE_RUNTIME_DIR");
     let project = tempfile::tempdir().unwrap();
     project_config_file(project.path(), "command");
     let key = std::fs::canonicalize(project.path())

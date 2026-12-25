@@ -225,6 +225,29 @@ fn control_envelopes() {
     assert!(initialize_request(false, "").get("sdkMcpServers").is_none());
 }
 
+/// The refusal names the finished agent's transcript, so that a new agent can
+/// have its context. Nothing is named that is not there.
+#[test]
+fn the_refusal_names_the_finished_agents_transcript() {
+    let dir = tempfile::tempdir().unwrap();
+    let agent = "a15d26fc3f8113dd0";
+    let transcript = dir.path().join(format!("s1/subagents/agent-{agent}.jsonl"));
+    let reason = |to: &str| {
+        let request = json!({"callback_id": AGENT_HOOK_ID, "input": {
+            "tool_name": "SendMessage", "tool_input": {"to": to, "message": "more"},
+            "transcript_path": dir.path().join("s1.jsonl"),
+        }});
+        let answer = hook_answer(&request, |_| Some(false));
+        let reason = &answer["hookSpecificOutput"]["permissionDecisionReason"];
+        reason.as_str().unwrap().to_owned()
+    };
+    assert_eq!(reason(agent), FINISHED_AGENT_DENIED_MESSAGE);
+    std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+    std::fs::write(&transcript, "{}").unwrap();
+    assert!(reason(agent).contains(transcript.to_str().unwrap()));
+    assert_eq!(reason("reviewer"), FINISHED_AGENT_DENIED_MESSAGE);
+}
+
 /// Continuing a finished agent runs it in the background, so it is refused; a
 /// message to a running one, or to anyone else, is not.
 #[test]

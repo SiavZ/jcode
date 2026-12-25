@@ -22,17 +22,24 @@ impl TurnProof {
 
 /// One inference call. Dropped without [`Call::settle`], it proves nothing.
 #[derive(Clone)]
-pub(super) struct Call(Arc<Mutex<TurnProof>>);
+pub(super) struct Call {
+    proof: Arc<Mutex<TurnProof>>,
+    /// The turn's own request, not one beside it (a summary that makes room).
+    root: bool,
+}
 
 impl Call {
-    pub fn start(turn: &Arc<Mutex<TurnProof>>) -> Self {
-        let call = Self(turn.clone());
+    pub fn start(turn: &Arc<Mutex<TurnProof>>, root: bool) -> Self {
+        let call = Self {
+            proof: turn.clone(),
+            root,
+        };
         call.turn().unsettled += 1;
         call
     }
 
     fn turn(&self) -> std::sync::MutexGuard<'_, TurnProof> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.proof.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The provider accepted the request.
@@ -58,10 +65,11 @@ impl Call {
                     jcode_agent_runtime::StreamError::new(message.clone(), *retry_after_secs);
                 self.turn().refusal = Some(error.into());
             }
-            StreamEvent::ToolUseStart { .. } if runs_tools => self.acted(),
-            StreamEvent::MessageEnd { .. } | StreamEvent::SoftInterruptRelayed { .. } => {
-                self.acted()
-            }
+            // Beside the turn's own request a tool is not expected, so its name is enough.
+            StreamEvent::ToolUseStart { .. } if runs_tools || !self.root => self.acted(),
+            // The turn's own answer is complete, or its tools run next.
+            StreamEvent::MessageEnd { .. } if self.root => self.acted(),
+            StreamEvent::SoftInterruptRelayed { .. } => self.acted(),
             event if crate::network_retry::stream_event_commits_work(event) => self.acted(),
             _ => {}
         }

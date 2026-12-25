@@ -140,6 +140,7 @@ impl Request {
         matches!(
             self,
             Request::Ping { .. }
+                | Request::Cancel { close: Some(_), .. }
                 | Request::UpgradeRuntime { .. }
                 // Usage invalidation only touches process-wide caches, so a
                 // one-shot client can send it without subscribing to a session.

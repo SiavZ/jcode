@@ -204,6 +204,7 @@ impl Agent {
         model: &str,
         task: &[Value],
         tx: &mpsc::Sender<Result<StreamEvent>>,
+        delivering: impl FnOnce(),
     ) -> Result<()> {
         validate_prompt_capabilities(task, self.supports_images)?;
         let model = if model == "default" {
@@ -232,11 +233,13 @@ impl Agent {
                     json!({"sessionId":self.session,"modelId":model}),
                 )
             };
+            // Nobody reads the stream before the prompt goes out.
             self.rpc
-                .request(method, params, Some(&self.session), Some(tx))
+                .request(method, params, Some(&self.session), None)
                 .await?;
             self.selected = Some(model);
         }
+        delivering();
         let result = self
             .rpc
             .request(

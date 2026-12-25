@@ -28,22 +28,13 @@ pub(super) fn apply_model_catalog(
     }
 }
 impl SessionUiState {
-    /// Whether `model` names the model this session is on. OpenRouter's own reports
-    /// leave out the upstream a route pins: `vendor/m` for `vendor/m@Upstream`.
-    fn is_on_model(&self, model: &str) -> bool {
-        let known = self.model.as_deref();
-        known == Some(model)
-            || known
-                .and_then(|known| known.split_once('@'))
-                .is_some_and(|(unpinned, _)| unpinned == model)
-    }
     /// The daemon says what the session is on; `None` says nothing. A model or
     /// provider it was not on ends the selected route. True for another provider.
     pub(super) fn name_model(&mut self, provider: Option<String>, model: Option<String>) -> bool {
         let provider_changed = provider
             .as_ref()
             .is_some_and(|provider| self.provider_name.as_ref() != Some(provider));
-        let model = model.filter(|model| provider_changed || !self.is_on_model(model));
+        let model = model.filter(|model| provider_changed || self.model.as_ref() != Some(model));
         if provider_changed || model.is_some() {
             self.forget_route();
         }
@@ -159,12 +150,11 @@ impl SessionUiState {
                     // request this client does not track is one it cannot explain.
                     self.selected_route = None;
                 }
-                let model = match &self.model {
-                    // Keep the pinned spelling, which finds the route again.
-                    Some(known) if *id == 0 => known.clone(),
-                    _ => model.clone(),
-                };
-                self.apply_model_changed(model, provider_name.clone(), reasoning_effort.clone());
+                self.apply_model_changed(
+                    model.clone(),
+                    provider_name.clone(),
+                    reasoning_effort.clone(),
+                );
                 true
             }
             // An effort can live in the model's name, so its change can name a model.

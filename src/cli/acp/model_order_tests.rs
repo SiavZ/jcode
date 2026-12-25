@@ -141,9 +141,10 @@ async fn an_effort_reply_back_to_the_shown_model_stands() {
     assert_eq!(settled(&session).await, home);
 }
 
-/// OpenRouter's own reports leave out the upstream a route pins.
+/// Every report spells out the upstream a route pins, so one without it says
+/// that another client took the pin away.
 #[test]
-fn an_unpinned_report_of_the_same_model_keeps_the_pinned_route() {
+fn a_report_of_the_same_model_without_the_pin_ends_the_pinned_route() {
     let pinned = json!({"model":"vendor/m","provider":"Fireworks","api_method":"openrouter","available":true,"detail":""});
     for selected in [Some(selection(pinned.clone())), None] {
         let mut state = SessionUiState::from_history_fields(
@@ -154,10 +155,10 @@ fn an_unpinned_report_of_the_same_model_keeps_the_pinned_route() {
             None,
         );
         state.select_route(selected);
-        assert!(state.apply_model_event(&changed(0, "vendor/m", "OpenRouter")));
+        assert!(state.apply_model_event(&changed(0, "vendor/m@Fireworks", "OpenRouter")));
         assert_eq!(state.current_model_id().unwrap(), id_of(pinned.clone()));
-        // Another model, or another upstream, is a change.
-        for other in ["vendor/n", "vendor/m@Groq"] {
+        // Another model, another upstream or none is a change.
+        for other in ["vendor/n", "vendor/m@Groq", "vendor/m"] {
             let mut state = state.clone();
             assert!(state.apply_model_event(&changed(0, other, "OpenRouter")));
             assert_eq!(state.current_model_id().unwrap(), other);

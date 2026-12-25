@@ -4,6 +4,7 @@
 // crates/jcode-app-core/src/server/client_disconnect_grace_tests.rs
 // ├── crates/jcode-app-core/src/agent.rs
 // ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_save_tests.rs
 // ├── crates/jcode-app-core/src/server/client_reconnect_tests.rs
 // ├── crates/jcode-app-core/src/server/debug.rs
 // ├── crates/jcode-app-core/src/server/file_touch_service.rs
@@ -95,7 +96,10 @@ struct Fixture {
 }
 impl Fixture {
     async fn new(persisted: bool) -> Self {
-        let provider: Arc<dyn Provider> = Arc::new(NoRequests);
+        Self::with_provider(persisted, Arc::new(NoRequests)).await
+    }
+
+    async fn with_provider(persisted: bool, provider: Arc<dyn Provider>) -> Self {
         let registry = Registry::new(provider.clone()).await;
         let mut session = Session::create(None, None);
         session.is_debug = false; // Model ordinary panels, including lazy unsaved roots.
@@ -378,6 +382,8 @@ async fn a_stuck_agent_does_not_hold_up_other_clients() {
 
 #[path = "client_reconnect_tests.rs"]
 mod reconnect;
+#[path = "client_disconnect_save_tests.rs"]
+mod save;
 #[tokio::test]
 async fn persisted_idle_session_does_not_wait_for_reconnect_grace() {
     let _lock = crate::storage::lock_test_env();

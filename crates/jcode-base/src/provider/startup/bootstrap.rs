@@ -76,6 +76,7 @@ impl MultiProvider {
         // account-scoped last-good limits before choosing or binding a route.
         // Render-time quota accessors remain strictly memory-only.
         crate::usage::hydrate_persisted_account_usage();
+        crate::provider::account_failover::restore_saved_exhaustion();
         let cfg = crate::config::config();
         let provider_state = ProviderState::from_parts(cfg, &auth_status);
         let initial_provider = Self::initial_provider_from_env();

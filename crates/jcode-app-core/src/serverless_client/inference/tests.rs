@@ -145,3 +145,34 @@ fn unsupported_vault_slots_do_not_select_anthropic() {
         assert_eq!(bootstrap_provider(requested, &credentials), "worker");
     }
 }
+
+/// The gateway may summarize a long history before it sends the prompt. Such a
+/// request ran nothing of the turn, so a limit after it still parks the turn.
+#[test]
+fn only_the_turns_own_finished_answer_counts_as_work() -> Result<()> {
+    let provider: Arc<dyn Provider> = Arc::new(Local("local", Default::default()));
+    let text = || StreamEvent::TextDelta("text".into());
+    let tool = || StreamEvent::ToolUseStart {
+        id: "t1".into(),
+        name: "bash".into(),
+    };
+    let end = || StreamEvent::MessageEnd { stop_reason: None };
+    for (root, events, resendable) in [
+        (false, vec![text(), end()], true),
+        (false, vec![tool(), end()], false),
+        (true, vec![text(), end()], false),
+    ] {
+        let binding = Binding::new("session", &provider, watch::channel(Default::default()).0);
+        let (local, earlier) = bound_inference_provider(&binding.0, "session", root)?;
+        let observe = earlier.observe(local.as_ref());
+        let seen = format!("{events:?}");
+        events.into_iter().for_each(|event| observe(&Ok(event)));
+        assert!(earlier.finish(|| true));
+        let (_, request) = bound_inference_provider(&binding.0, "session", true)?;
+        assert!(request.fail(anyhow::anyhow!("Usage limit reached"), |_| true));
+        let body = "turn execution or persistence failed: Usage limit reached";
+        let refusal = harmless_refusal(&binding.0, "session", body);
+        assert_eq!(refusal.is_some(), resendable, "root={root}: {seen}");
+    }
+    Ok(())
+}

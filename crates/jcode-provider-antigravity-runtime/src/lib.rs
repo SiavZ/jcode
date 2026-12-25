@@ -34,9 +34,7 @@
 #![deny(unsafe_code)]
 use anyhow::{Context, Result, ensure};
 use async_trait::async_trait;
-#[cfg(test)]
-use jcode_message_types::StreamEvent;
-use jcode_message_types::{ContentBlock, Message, Role, ToolDefinition};
+use jcode_message_types::{ContentBlock, Message, Role, StreamEvent, ToolDefinition};
 use jcode_provider_antigravity::CatalogSnapshot;
 use jcode_provider_core::{EventStream, Provider};
 use serde_json::{Value, json};
@@ -44,7 +42,7 @@ use std::{
     sync::{Arc, RwLock},
     time::{Duration, Instant},
 };
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio_stream::wrappers::ReceiverStream;
 
 mod rpc;
@@ -169,6 +167,20 @@ impl AntigravityProvider {
     }
 }
 
+/// Report a failure as "not sent" while the agent has not got the prompt, else
+/// in the stream.
+async fn fail(
+    opened: Option<oneshot::Sender<Result<()>>>,
+    tx: &mpsc::Sender<Result<StreamEvent>>,
+    error: anyhow::Error,
+) {
+    // Nobody listens after a cancel.
+    let _ = match opened {
+        Some(opened) => opened.send(Err(error)).is_ok(),
+        None => tx.send(Err(error)).await.is_ok(),
+    };
+}
+
 fn latest_task(messages: &[Message]) -> Result<Vec<Value>> {
     let message = messages
         .iter()
@@ -252,7 +264,11 @@ impl Provider for AntigravityProvider {
             "Antigravity ACP conversation context was lost after cancellation or transport failure and this agent does not advertise loadSession. Start a new Jcode session or use an agent supporting session/load"
         );
         let (tx, rx) = mpsc::channel(64);
+        // Until the agent gets the prompt, a failure means it was not sent: no
+        // stream opens, so the caller knows that it may send it again.
+        let (opened, open) = oneshot::channel();
         tokio::spawn(async move {
+            let mut opened = Some(opened);
             let mut slot =
                 tokio::select! { _ = tx.closed() => return, slot = provider.agent.lock() => slot };
             if provider
@@ -261,7 +277,7 @@ impl Provider for AntigravityProvider {
                 .unwrap_or_else(|e| e.into_inner())
                 .contains(&binding)
             {
-                let _ = tx.send(Err(anyhow::anyhow!("Antigravity ACP context was lost and this agent does not advertise loadSession. Start a new Jcode session or use an agent supporting session/load"))).await;
+                fail(opened, &tx, anyhow::anyhow!("Antigravity ACP context was lost and this agent does not advertise loadSession. Start a new Jcode session or use an agent supporting session/load")).await;
                 return;
             }
             if slot
@@ -294,14 +310,16 @@ impl Provider for AntigravityProvider {
                     let (_, _, agent) = slot.as_mut().context("Missing ACP agent")?;
                     agent.validate_prompt(&task)?;
                     prompt_started = true;
-                    agent.prompt(&model, &task, &tx).await
+                    agent.prompt(&model, &task, &tx, || {
+                        if let Some(opened) = opened.take() { let _ = opened.send(Ok(())); }
+                    }).await
                 } => result
             };
             if let Err(error) = result {
                 if slot.is_some() && (!prompt_started || error.is::<rpc::ServiceUnavailable>()) {
                     // Local rejection or a complete 503 RPC response leaves the transport usable.
                     // Retain it even when the server cannot load old sessions.
-                    let _ = tx.send(Err(error)).await;
+                    fail(opened, &tx, error).await;
                     return;
                 }
                 if slot
@@ -315,9 +333,11 @@ impl Provider for AntigravityProvider {
                         .insert(binding);
                 }
                 *slot = None;
-                let _ = tx.send(Err(error)).await;
+                fail(opened, &tx, error).await;
             }
         });
+        open.await
+            .context("Antigravity ACP agent stopped before it got the prompt")??;
         Ok(Box::pin(ReceiverStream::new(rx)))
     }
     async fn complete_split(

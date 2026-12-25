@@ -214,7 +214,8 @@
 // ├── ./crates/jcode-base/src/model_pricing/{parsing_tests.rs, tests.rs} ./crates/jcode-base/src/model_usage/{tests.rs}
 // ├── ./crates/jcode-base/src/opencode_db/{wal_tests.rs} ./crates/jcode-base/src/plugin/{activation.rs, data.rs}
 // ├── ./crates/jcode-base/src/process_memory/{allocator.rs} ./crates/jcode-base/src/prompt/{guidance.rs, sections.rs}
-// ├── ./crates/jcode-base/src/provider/{activation.rs, antigravity.rs, bedrock_placeholder_default_tests.rs, catalog_memo.rs}
+// ├── ./crates/jcode-base/src/provider/account_failover/{exhaustion.rs} ./crates/jcode-base/src/provider/{activation.rs}
+// ├── ./crates/jcode-base/src/provider/{antigravity.rs, bedrock_placeholder_default_tests.rs, catalog_memo.rs}
 // ├── ./crates/jcode-base/src/provider/{catalog_routes_tests.rs, chatgpt_web.rs, chatgpt_web_tests.rs, jcode.rs, openai.rs}
 // ├── ./crates/jcode-base/src/provider/chatgpt_web_instance/{chrome.rs}
 // ├── ./crates/jcode-base/src/provider/models/{catalog_metadata_tests.rs, catalog_scope_tests.rs, catalog_store.rs}

@@ -49,25 +49,29 @@ fn cancelled_delivery_update_preserves_live_completion_preferences() -> Result<(
                 )
                 .await;
             let mut update = Box::pin(manager.update_delivery(&info.task_id, true, true));
-            // Finish the initial read, then hold the actual status write in the queue.
-            for write_queued in [false, true] {
+            let hold_queue = || {
                 let (release, blocked) = std::sync::mpsc::channel();
                 let (entered, started) = tokio::sync::oneshot::channel();
                 let blocker = tokio::task::spawn_blocking(move || {
                     entered.send(()).unwrap();
                     blocked.recv_timeout(Duration::from_secs(5))
                 });
-                started.await?;
-                assert!(futures::poll!(&mut update).is_pending());
-                tokio::task::yield_now().await;
-                if write_queued {
-                    cancel_queued_call(update, release, blocker).await?;
-                    break;
-                }
-                release.send(())?;
-                blocker.await??;
-                tokio::task::spawn_blocking(|| ()).await?;
-            }
+                (release, started, blocker)
+            };
+            // Finish the initial read, then hold the actual status write in the
+            // queue. The second hold is queued before the read may run, so the
+            // write cannot get ahead of it.
+            let (release_read, started, reading) = hold_queue();
+            started.await?;
+            assert!(futures::poll!(&mut update).is_pending());
+            tokio::task::yield_now().await;
+            let (release_write, started, writing) = hold_queue();
+            release_read.send(())?;
+            reading.await??;
+            started.await?;
+            assert!(futures::poll!(&mut update).is_pending());
+            tokio::task::yield_now().await;
+            cancel_queued_call(update, release_write, writing).await?;
             let saved = tokio::time::timeout(Duration::from_secs(5), async {
                 loop {
                     let saved = manager.status(&info.task_id).await.unwrap();

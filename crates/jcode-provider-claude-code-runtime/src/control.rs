@@ -168,10 +168,15 @@ pub fn hook_answer(request: &Value, running: impl Fn(&str) -> Option<bool>) -> V
         let to = input.get("to").and_then(Value::as_str).unwrap_or("");
         // An id nobody reports as running is of an agent that finished earlier.
         let finished = running(to).map_or_else(|| is_agent_id(to), |running| !running);
-        return if finished {
-            deny(FINISHED_AGENT_DENIED_MESSAGE)
-        } else {
-            json!({})
+        if !finished {
+            return json!({});
+        }
+        return match agent_transcript(&request["input"], to) {
+            Some(path) => deny(&format!(
+                "{FINISHED_AGENT_DENIED_MESSAGE} The earlier agent's full transcript is {}; have the new agent read it first.",
+                path.display()
+            )),
+            None => deny(FINISHED_AGENT_DENIED_MESSAGE),
         };
     }
     match input.get("run_in_background") {
@@ -189,6 +194,16 @@ pub fn hook_answer(request: &Value, running: impl Fn(&str) -> Option<bool>) -> V
 /// The CLI names its agents `a` and 16 hex digits; peers and teammates differ.
 fn is_agent_id(to: &str) -> bool {
     to.len() == 17 && to.starts_with('a') && to.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Where the CLI keeps what the agent `id` did: beside the session's own
+/// transcript, which every hook input names.
+fn agent_transcript(hook_input: &Value, id: &str) -> Option<std::path::PathBuf> {
+    let session = std::path::Path::new(hook_input["transcript_path"].as_str()?);
+    let path = session
+        .with_extension("")
+        .join(format!("subagents/agent-{id}.jsonl"));
+    (is_agent_id(id) && path.is_file()).then_some(path)
 }
 
 /// Outcome of a `can_use_tool` request.
