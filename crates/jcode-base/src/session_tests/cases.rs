@@ -45,6 +45,8 @@ mod journal_metadata;
 mod journal_recovery;
 mod metadata;
 mod rewind;
+#[cfg(unix)]
+mod save_outcome;
 mod snapshots;
 mod startup;
 

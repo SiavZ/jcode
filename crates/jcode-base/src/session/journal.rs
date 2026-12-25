@@ -148,6 +148,15 @@ pub(super) struct SessionPersistState {
     /// stripped. The server owns that transcript, so a snapshot written from
     /// the stub would replace it with nothing. Survives `reset_persist_state`.
     pub(super) transcript_stripped: bool,
+    /// The journal holds a message that waited in the queue file. Survives
+    /// `reset_persist_state`.
+    pub(super) journal_delivers: bool,
+}
+
+/// Whether one of `messages` waited in the queue file, which drops its copy.
+pub(super) fn delivers(messages: &[StoredMessage]) -> bool {
+    let mut ids = messages.iter().map(|message| message.id.as_str());
+    ids.any(|id| crate::soft_interrupt_store::delivery_id(id).is_some())
 }
 
 pub(super) fn metadata_requires_snapshot(

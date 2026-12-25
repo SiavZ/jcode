@@ -76,7 +76,8 @@
 mod replay;
 use super::*;
 use crate::session::{
-    RemoteStartupSessionSnapshot, SessionStartupStub, journal::SessionJournalEntry,
+    RemoteStartupSessionSnapshot, SessionStartupStub,
+    journal::{SessionJournalEntry, delivers},
 };
 use replay::replay_journal_lines;
 
@@ -157,6 +158,7 @@ fn dedupe_messages_by_id(messages: &mut Vec<crate::session::StoredMessage>) -> u
 
 impl Session {
     fn apply_journal_entry(&mut self, entry: SessionJournalEntry) {
+        self.persist_state.journal_delivers |= delivers(&entry.append_messages);
         self.apply_journal_meta(entry.meta);
         self.messages.extend(entry.append_messages);
         self.env_snapshots.extend(entry.append_env_snapshots);

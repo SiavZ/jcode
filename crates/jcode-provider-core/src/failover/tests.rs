@@ -328,3 +328,17 @@ fn classifier_ignores_embedded_status_digits() {
         FailoverDecision::None
     );
 }
+
+/// A client only gets the text of a failed save.
+#[test]
+fn a_failed_session_save_is_no_account_limit() {
+    let quota = "Disk quota exceeded (os error 122)";
+    assert!(classify_failover_error_message(quota).should_failover());
+    for message in [
+        format!("{SESSION_SAVE_FAILED}: {quota}"),
+        format!("Could not save the queued messages: {SESSION_SAVE_FAILED}: {quota}"),
+    ] {
+        let decision = classify_failover_error_message(&message);
+        assert_eq!(decision, FailoverDecision::None, "{message}");
+    }
+}

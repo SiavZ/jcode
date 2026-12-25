@@ -347,6 +347,27 @@ pub fn append_json_line_fast<T: Serialize + ?Sized>(path: &Path, value: &T) -> R
     Ok(())
 }
 
+/// Bring earlier fast writes to the disk itself, so that they survive a power
+/// loss. All `files` are in one directory. One that does not exist is skipped.
+pub fn sync_written(files: &[&Path]) -> Result<()> {
+    for file in files {
+        // Windows syncs only through a handle that may write.
+        match std::fs::OpenOptions::new().append(true).open(file) {
+            Ok(file) => file.sync_all()?,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.into()),
+        }
+        #[cfg(debug_assertions)]
+        SYNCED_WRITES.set(SYNCED_WRITES.get() + 1);
+    }
+    // The names too: a first journal line creates its file.
+    #[cfg(unix)]
+    if let Some(parent) = files.first().and_then(|file| file.parent()) {
+        std::fs::File::open(parent)?.sync_all()?;
+    }
+    Ok(())
+}
+
 /// Touch a throttle/activity stamp file with a non-empty payload so its mtime
 /// advances reliably on all filesystems (including Windows, where writing `b""`
 /// truncates without issuing a `WriteFile` call).

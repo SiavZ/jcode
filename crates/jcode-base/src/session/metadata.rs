@@ -12,7 +12,7 @@
 //! ├── crates/jcode-app-core/src/session_commands/metadata.rs
 //! ├── crates/jcode-base/src/session.rs
 //! └── crates/jcode-base/src/session/metadata_tests.rs
-use super::{EnvSnapshot, Session};
+use super::{EnvSnapshot, SaveOutcome, Session};
 
 /// Persistence uses existing fast writes, without a power-loss fsync guarantee.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,25 +83,13 @@ impl Session {
         let previous_memory = self.memory_profile_cache.clone();
         let previous_dirty = self.memory_profile_dirty;
         mutate(self);
-        match self.save() {
-            Ok(()) => Ok(MetadataCommitOutcome::Committed),
+        match self.save_inner(false) {
+            // The journal has the change: only its folding failed.
+            Ok(SaveOutcome::Written {
+                warning: Some(warning),
+            }) => Ok(MetadataCommitOutcome::CommittedWithMaintenanceWarning { warning }),
+            Ok(_) => Ok(MetadataCommitOutcome::Committed),
             Err(error) => {
-                // save_inner resets last_meta only after write_all of the journal
-                // succeeds or the snapshot atomic rename succeeds. Optional
-                // checkpoint failure after append must not undo that accepted write.
-                let committed = self.persist_state.last_meta.as_ref().is_some_and(|meta| {
-                    Some(meta) != previous_persist.last_meta.as_ref()
-                        && meta.updated_at == self.updated_at
-                        && meta.custom_title == self.custom_title
-                        && meta.saved == self.saved
-                        && meta.planning_mode == self.planning_mode
-                        && meta.save_label == self.save_label
-                });
-                if committed {
-                    return Ok(MetadataCommitOutcome::CommittedWithMaintenanceWarning {
-                        warning: crate::util::format_error_chain(&error),
-                    });
-                }
                 self.custom_title = previous_title;
                 self.saved = previous_saved;
                 self.planning_mode = previous_planning;

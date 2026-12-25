@@ -271,7 +271,14 @@ request in this new forked session, using the inherited conversation only as con
         if len < self.messages.len() {
             self.messages.truncate(len);
             self.mark_memory_profile_dirty();
+            // What no file holds yet needs no new snapshot to go away, and a
+            // full disk has no room for one.
+            let unsaved = len >= self.persist_state.messages_len;
+            let mode = self.persist_state.messages_mode;
             self.mark_messages_full_dirty();
+            if unsaved {
+                self.persist_state.messages_mode = mode;
+            }
         }
     }
 

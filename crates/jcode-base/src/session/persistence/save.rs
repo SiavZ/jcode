@@ -78,15 +78,36 @@
 // └── crates/jcode-tui/src/tui/session_picker_tests/ranking.rs
 use super::*;
 use crate::session::MAX_SESSION_JOURNAL_BYTES;
-use crate::session::journal::{PersistVectorMode, SessionJournalEntry, metadata_requires_snapshot};
+use crate::session::journal::{
+    PersistVectorMode, SessionJournalEntry, delivers, metadata_requires_snapshot,
+};
 
 /// Snapshot files at or above this size journal metadata-only changes
 /// instead of rewriting the whole transcript.
 const METADATA_SNAPSHOT_MAX_BYTES: u64 = 1024 * 1024;
 
 impl Session {
+    /// Fails with a [`SessionSaveError`]. Success does not mean that something
+    /// was written: see [`SaveOutcome`].
     pub fn save(&mut self) -> Result<()> {
-        self.save_inner(false)
+        self.save_inner(false).map(drop)
+    }
+
+    /// Save for a caller that gives up another copy of a message once this one
+    /// is written, so also when the session shows no message yet.
+    pub fn save_delivery(&mut self) -> Result<SaveOutcome> {
+        self.save_inner(true)
+    }
+
+    /// Bring what the last save wrote to the disk itself. A save leaves that to
+    /// the system, and a power loss before then takes it back.
+    pub fn sync_saved(&self) -> Result<()> {
+        if self.externally_stored {
+            return Ok(());
+        }
+        let snapshot = session_path(&self.id)?;
+        let journal = session_journal_path_from_snapshot(&snapshot);
+        crate::util::run_blocking_io(|| storage::sync_written(&[&snapshot, &journal]))
     }
 
     /// Persist the session even when it has no visible conversation message
@@ -94,7 +115,7 @@ impl Session {
     /// another (for example visible swarm spawns), where caller-configured
     /// state such as model, provider, or effort must survive until attach.
     pub fn save_prepared(&mut self) -> Result<()> {
-        self.save_inner(true)
+        self.save_inner(true).map(drop)
     }
 
     /// Explicit rewind is allowed to remove the first prompt, including leaving
@@ -137,14 +158,15 @@ impl Session {
 
     /// Every save waits on its session's locks and then on the filesystem.
     /// Agent turns call this from Tokio workers, so keep the scheduler free.
-    fn save_inner(&mut self, force: bool) -> Result<()> {
+    pub(in crate::session) fn save_inner(&mut self, force: bool) -> Result<SaveOutcome> {
         if self.externally_stored {
-            return Ok(());
+            // Its owner, the gateway, keeps the transcript.
+            return Ok(SaveOutcome::Written { warning: None });
         }
-        crate::util::run_blocking_io(|| self.save_blocking(force))
+        crate::util::run_blocking_io(|| self.save_blocking(force)).map_err(SessionSaveError::wrap)
     }
 
-    fn save_blocking(&mut self, force: bool) -> Result<()> {
+    fn save_blocking(&mut self, force: bool) -> Result<SaveOutcome> {
         let _ownership = Self::lock_persistence(&self.id)?;
         // Shutdown waits for this guard so it cannot exit mid-checkpoint.
         let pre_start = Instant::now();
@@ -176,7 +198,7 @@ impl Session {
         }
         if let Some(block) = lease {
             crate::logging::warn(&format!("Session {} not persisted: {}", self.id, block));
-            return Ok(());
+            return Ok(SaveOutcome::NotOwned(block));
         }
         self.updated_at = Utc::now();
         let journal_path = session_journal_path_from_snapshot(&path);
@@ -213,7 +235,7 @@ impl Session {
             && !self.is_canary
             && !self.is_debug
         {
-            return Ok(());
+            return Ok(SaveOutcome::NothingToKeep);
         }
 
         let start = std::time::Instant::now();
@@ -270,7 +292,7 @@ impl Session {
             let checkpoint_ms = checkpoint_start.elapsed().as_millis();
             let journal_bytes_after = file_len_or_zero(&journal_path);
             (
-                result,
+                result.map(|()| None),
                 "snapshot",
                 0,
                 0,
@@ -313,17 +335,30 @@ impl Session {
             let append_ms = append_start.elapsed().as_millis();
             match append_result {
                 Ok(()) => {
+                    self.persist_state.journal_delivers |= delivers(&entry.append_messages);
                     self.reset_persist_state(true);
                     let journal_stat_start = Instant::now();
                     let journal_bytes_after = file_len_or_zero(&journal_path);
                     let journal_stat_ms = journal_stat_start.elapsed().as_millis();
                     if journal_bytes_after > MAX_SESSION_JOURNAL_BYTES {
                         let checkpoint_start = Instant::now();
-                        let result = self.checkpoint_snapshot(&path, &journal_path);
+                        // The journal holds everything: a snapshot that
+                        // needs more room than is left can wait.
+                        let folded = self.checkpoint_snapshot(&path, &journal_path);
+                        let warning = folded.err().map(|error| {
+                            // It may have trimmed what the journal still has.
+                            self.reset_persist_state(true);
+                            let warning = crate::util::format_error_chain(&error);
+                            crate::logging::warn(&format!(
+                                "Session {} is saved, but its journal stays unfolded: {warning}",
+                                self.id
+                            ));
+                            warning
+                        });
                         let checkpoint_ms = checkpoint_start.elapsed().as_millis();
                         let journal_bytes_after = file_len_or_zero(&journal_path);
                         (
-                            result,
+                            Ok(warning),
                             "append+checkpoint",
                             entry_build_ms,
                             append_ms,
@@ -333,7 +368,7 @@ impl Session {
                         )
                     } else {
                         (
-                            Ok(()),
+                            Ok(None),
                             "append",
                             entry_build_ms,
                             append_ms,
@@ -353,7 +388,7 @@ impl Session {
                     let checkpoint_ms = checkpoint_start.elapsed().as_millis();
                     let journal_bytes_after = file_len_or_zero(&journal_path);
                     (
-                        result,
+                        result.map(|()| None),
                         "append_failed_fallback_snapshot",
                         entry_build_ms,
                         append_ms,
@@ -422,7 +457,7 @@ impl Session {
             self.after_successful_save();
             crate::logging::event_info("SESSION_PERSISTENCE", fields);
         }
-        result
+        result.map(|warning| SaveOutcome::Written { warning })
     }
 
     fn after_successful_save(&self) {

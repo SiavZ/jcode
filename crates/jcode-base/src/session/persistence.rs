@@ -38,6 +38,46 @@ use super::Session;
 use super::storage_paths::{file_len_or_zero, session_journal_path_from_snapshot, session_path};
 use crate::storage;
 
+/// The files of a session could not be written: the disk failed, not the
+/// provider. Failover and usage-limit rules must not read its text.
+#[derive(Debug)]
+pub struct SessionSaveError(anyhow::Error);
+
+impl SessionSaveError {
+    pub(super) fn wrap(error: anyhow::Error) -> anyhow::Error {
+        if Self::is(&error) {
+            return error;
+        }
+        Self(error).into()
+    }
+
+    /// Whether `error` is, or adds context to, a failed session save.
+    pub fn is(error: &anyhow::Error) -> bool {
+        error.downcast_ref::<Self>().is_some()
+    }
+}
+
+impl std::fmt::Display for SessionSaveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let what = jcode_provider_core::SESSION_SAVE_FAILED;
+        write!(f, "{what}: {:#}", self.0)
+    }
+}
+
+impl std::error::Error for SessionSaveError {}
+
+/// What a save that did not fail left on the disk.
+#[derive(Debug)]
+pub enum SaveOutcome {
+    /// The transcript. `warning`: it is saved, but its journal could not be
+    /// folded into the snapshot.
+    Written { warning: Option<String> },
+    /// Nothing: the session holds no message worth a file yet.
+    NothingToKeep,
+    /// Nothing: the session moved to another machine.
+    NotOwned(storage::SessionLeaseBlock),
+}
+
 fn rewind_pending_path(snapshot: &Path) -> PathBuf {
     snapshot.with_extension("rewind-pending.json")
 }
@@ -142,6 +182,10 @@ impl Session {
     /// Keep a cloud handoff's revision check and lease update atomic with
     /// snapshot and journal writes, including saves from another process.
     pub fn lock_persistence(session_id: &str) -> Result<std::fs::File> {
+        Self::open_persistence_lock(session_id).map_err(SessionSaveError::wrap)
+    }
+
+    fn open_persistence_lock(session_id: &str) -> Result<std::fs::File> {
         anyhow::ensure!(
             Path::new(session_id).file_name() == Some(std::ffi::OsStr::new(session_id)),
             "invalid session id"
@@ -224,10 +268,17 @@ impl Session {
         }
         self.guard_snapshot_shrink(snapshot_path, journal_path);
         self.trim_env_snapshots();
-        storage::write_json_fast(snapshot_path, self)?;
+        // The queue dropped its copy of a message once this journal was synced.
+        // The snapshot that replaces the journal must not be less than that.
+        if self.persist_state.journal_delivers {
+            storage::write_json(snapshot_path, self)?;
+        } else {
+            storage::write_json_fast(snapshot_path, self)?;
+        }
         if journal_path.exists() {
             let _ = std::fs::remove_file(journal_path);
         }
+        self.persist_state.journal_delivers = false;
         self.reset_persist_state(true);
         Ok(())
     }
