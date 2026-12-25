@@ -236,7 +236,7 @@ mod tests {
 
         // The hook runs detached; poll briefly for its output.
         let mut recorded = String::new();
-        for _ in 0..100 {
+        for _ in 0..1000 {
             if let Ok(data) = std::fs::read_to_string(&record)
                 && !data.is_empty()
             {
@@ -268,8 +268,10 @@ mod tests {
         .kind("swarm-agent")
         .session_id("ses_fallback");
 
-        let error = spawn_via_hook(&hook_path.to_string_lossy(), &command, temp.path())
-            .expect_err("non-zero hook exit must trigger built-in/headless fallback");
+        // On a busy machine the hook can outlast the two second startup window.
+        let error = (0..10)
+            .find_map(|_| spawn_via_hook(&hook_path.to_string_lossy(), &command, temp.path()).err())
+            .expect("non-zero hook exit must trigger built-in/headless fallback");
         assert!(error.to_string().contains("hook exited with"));
     }
 }

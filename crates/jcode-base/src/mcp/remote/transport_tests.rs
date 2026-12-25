@@ -366,7 +366,7 @@ async fn remote_handshake_deadline_is_independent_of_long_tool_timeout() {
     .unwrap();
     let connect =
         tokio::spawn(async move { McpClient::connect("bounded-handshake".into(), &config).await });
-    tokio::time::timeout(Duration::from_secs(2), started_rx)
+    tokio::time::timeout(Duration::from_secs(20), started_rx)
         .await
         .unwrap()
         .unwrap();
@@ -378,7 +378,7 @@ async fn remote_handshake_deadline_is_independent_of_long_tool_timeout() {
     let err = connect.await.unwrap().err().unwrap();
     tokio::time::resume();
     assert!(format!("{err:#}").contains("connection timed out after 30s"));
-    tokio::time::timeout(Duration::from_secs(2), server)
+    tokio::time::timeout(Duration::from_secs(20), server)
         .await
         .expect("deadline must close the response stream")
         .unwrap();

@@ -239,10 +239,12 @@ fn browser_session_liveness_checks_pid_and_listener() {
     );
     std::fs::write(&pid, std::process::id().to_string()).unwrap();
     drop(listener);
-    assert!(
-        !is_session_alive(&name),
-        "socket file without listener is stale"
-    );
+    // Another test's child process may hold a copy from its fork to its exec.
+    let gone = (0..500).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        !is_session_alive(&name)
+    });
+    assert!(gone, "socket file without listener is stale");
     std::fs::remove_file(&pid).unwrap();
     assert!(
         !is_session_alive(&name),

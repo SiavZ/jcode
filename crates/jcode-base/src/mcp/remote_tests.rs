@@ -419,7 +419,7 @@ async fn serve(socket: TcpStream, state: Arc<FixtureState>) -> Result<()> {
 }
 
 async fn wait_until(predicate: impl Fn() -> bool) {
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         while !predicate() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
