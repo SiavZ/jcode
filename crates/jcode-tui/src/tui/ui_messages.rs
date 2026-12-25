@@ -18,6 +18,8 @@ mod tool_rendering;
 pub(crate) use tool_rendering::render_tool_message;
 pub(super) use tool_rendering::render_tool_message_with_status;
 
+#[path = "ui_messages/hide_badge.rs"]
+mod hide_badge;
 #[path = "ui_messages/mcp_announcement.rs"]
 mod mcp_announcement;
 #[path = "ui_messages/pinned_card.rs"]
@@ -3783,7 +3785,6 @@ fn render_compact_agent_notification(
         body
     };
     let text_color = notification.text_color;
-    let icon_style = Style::default().fg(text_color);
     let body_style = Style::default().fg(text_color);
     let max_width = centered_wrap_width(width, markdown::center_code_blocks(), 96);
 
@@ -3802,7 +3803,7 @@ fn render_compact_agent_notification(
                 body_style,
             )]
         } else {
-            let mut spans = vec![Span::styled(icon.clone(), icon_style)];
+            let mut spans = vec![Span::styled(icon.clone(), body_style)];
             if !notification.marker.is_empty() {
                 spans.push(Span::styled(notification.marker.clone(), body_style));
             }
@@ -3897,7 +3898,7 @@ fn render_compact_agent_notification(
         let mut spans = vec![if index == 0 && notification.marker_before_icon {
             Span::styled(format!("{}{}", notification.marker, icon), body_style)
         } else if index == 0 {
-            Span::styled(icon.clone(), icon_style)
+            Span::styled(icon.clone(), body_style)
         } else {
             Span::raw("   ")
         }];
@@ -3908,10 +3909,9 @@ fn render_compact_agent_notification(
         if index == 0
             && let Some(badge) = badge
         {
-            spans.push(Span::styled(
-                format!("  {badge}"),
-                Style::default().fg(text_color).dim(),
-            ));
+            let badge = Span::styled(format!("  {badge}"), body_style.dim());
+            lines.extend(hide_badge::rows_ending_with(badge, spans, max_width));
+            continue;
         }
         lines.push(Line::from(spans));
     }

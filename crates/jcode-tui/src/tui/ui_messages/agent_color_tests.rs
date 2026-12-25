@@ -253,3 +253,32 @@ fn swarm_agent_collapsed_rows_remain_single_line_and_cell_width_safe() {
         }
     }
 }
+
+#[test]
+fn expanded_file_activity_keeps_the_hide_badge_whole_at_every_width() {
+    let collapsed = jcode_tui_messages::encode_collapsible_swarm_content(
+        "src/tui/ui_messages.rs was edited by fox while this session was reading the same file",
+        "Read it again before the next edit.",
+    );
+    let expanded =
+        jcode_tui_messages::toggle_collapsible_swarm_content(&collapsed).expect("toggle");
+    let message = DisplayMessage::swarm("File activity · fox", expanded);
+
+    crate::tui::app::tests::with_temp_jcode_home(|| {
+        for centered in [false, true] {
+            markdown::set_center_code_blocks(centered);
+            for width in 30..80 {
+                let rows =
+                    render_swarm_message(&message, width, crate::config::DiffDisplayMode::Off);
+                // The transcript wraps the rows once more before drawing them.
+                let rows = markdown::wrap_lines(rows, usize::from(width));
+                let badges = rows
+                    .iter()
+                    .filter(|row| row.to_string().ends_with(SWARM_DIFF_COLLAPSE_BADGE))
+                    .count();
+                assert_eq!(badges, 1, "{width}: {rows:?}");
+            }
+        }
+    });
+    markdown::set_center_code_blocks(false);
+}
