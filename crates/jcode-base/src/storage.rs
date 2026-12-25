@@ -113,7 +113,7 @@
 // ├── ./crates/jcode-app-core/src/session_commands/{lookup.rs, tests.rs}
 // ├── ./crates/jcode-app-core/src/tool/agentgrep/{context.rs} ./crates/jcode-app-core/src/tool/ambient/{schedule_tests.rs}
 // ├── ./crates/jcode-app-core/src/tool/{applet_tests.rs, bash.rs, bash_promoted_tests.rs, bash_tests.rs}
-// ├── ./crates/jcode-app-core/src/tool/{bash_utf8_truncation_tests.rs, bridge_reload.rs, codemode.rs}
+// ├── ./crates/jcode-app-core/src/tool/{bash_utf8_truncation_tests.rs, bridge_reload.rs, client_approval.rs, codemode.rs}
 // ├── ./crates/jcode-app-core/src/tool/{communicate_schema_tests.rs, config_edit_notice_tests.rs, edit_stats.rs, file_diff.rs}
 // ├── ./crates/jcode-app-core/src/tool/{goal_tests.rs, lsp_special_file_tests.rs, lsp_tests.rs, mcp_inspect.rs}
 // ├── ./crates/jcode-app-core/src/tool/{mcp_remote_management_tests.rs, mcp_tests.rs, panel_tests.rs, plugin_mcp_refresh.rs}
