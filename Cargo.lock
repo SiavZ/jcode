@@ -4094,6 +4094,7 @@ dependencies = [
  "anyhow",
  "jcode-env",
  "reqwest 0.12.28",
+ "tempfile",
  "tokenizers",
  "tract-hir",
  "tract-onnx",

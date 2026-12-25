@@ -455,8 +455,9 @@ fn download_model_blocking(model_dir: &Path) -> Result<()> {
             anyhow::bail!("Failed to download model: {}", response.status());
         }
         let bytes = response.bytes()?;
-        let mut file = std::fs::File::create(&model_path)?;
-        file.write_all(&bytes)?;
+        install_download(&model_path, &bytes, |path| {
+            tract_onnx::onnx().model_for_path(path).map(drop)
+        })?;
     }
 
     let tokenizer_path = model_dir.join("tokenizer.json");
@@ -466,16 +467,53 @@ fn download_model_blocking(model_dir: &Path) -> Result<()> {
             anyhow::bail!("Failed to download tokenizer: {}", response.status());
         }
         let bytes = response.bytes()?;
-        let mut file = std::fs::File::create(&tokenizer_path)?;
-        file.write_all(&bytes)?;
+        install_download(&tokenizer_path, &bytes, check_tokenizer)?;
     }
 
+    Ok(())
+}
+
+fn check_tokenizer(path: &Path) -> Result<()> {
+    Tokenizer::from_file(path)
+        .map(drop)
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// Later starts trust any file at `path`, so only a complete one that loads may get there.
+fn install_download(
+    path: &Path,
+    bytes: &[u8],
+    check: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
+    let dir = path.parent().context("Missing model directory")?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    check(file.path())
+        .with_context(|| format!("Downloaded file for {} is not valid", path.display()))?;
+    file.persist(path)?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_download_is_not_kept_as_the_cached_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tokenizer.json");
+        let valid = br#"{"version":"1.0","truncation":null,"padding":null,"added_tokens":[],"normalizer":null,"pre_tokenizer":null,"post_processor":null,"decoder":null,"model":{"type":"WordLevel","vocab":{"[UNK]":0},"unk_token":"[UNK]"}}"#;
+
+        for invalid in [&b"<html>Sign in to this network</html>"[..], &valid[..60]] {
+            assert!(install_download(&path, invalid, check_tokenizer).is_err());
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        }
+
+        install_download(&path, valid, check_tokenizer).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), valid);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn cosine_similarity_handles_basic_cases() {
