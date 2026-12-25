@@ -101,11 +101,6 @@ pub(super) fn restored_decision(state: &ResumeState, now: DateTime<Utc>) -> Usag
     }
 }
 
-pub(super) fn clear_current_wait(session_id: &str, generation: &str) -> anyhow::Result<bool> {
-    durable::clear(session_id, Some(generation))
-        .map_err(|error| error.context("Could not clear durable provider wait"))
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn resume_turn_after_usage_limit_inner(
     agent: Arc<AsyncMutex<Agent>>,
@@ -129,6 +124,8 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
     let mut persisted = restored.is_some();
     let mut from_earlier_daemon = persisted;
     let ran = turn_lease.zip(restored.as_ref().map_or(Some(false), |s| s.ran_tools));
+    // What an older record left out stays unknown for the rest of its turn.
+    let knows_open = restored.as_ref().is_none_or(|s| s.open_calls.is_some());
     let margin = restored.as_ref().map_or(Duration::ZERO, |s| s.margin);
     let text = "This turn was waiting to retry when Jcode restarted and was not continued. Send a message to continue.";
     let stop = |guard| ResumeOutcome::Failed {
@@ -234,6 +231,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
             in_flight: false,
             transcript: held.as_deref().and_then(transcript_mark),
             ran_tools: ran.map(|(lease, ran)| ran || lease.ran_tools.load(Ordering::Relaxed)),
+            open_calls: (turn_lease.filter(|_| knows_open)).map(|l| l.open_work.ids()),
             margin,
             terminal: false,
         };

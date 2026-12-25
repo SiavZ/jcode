@@ -303,6 +303,7 @@ async fn reassignment_during_publication_contention_preserves_successor_wait() {
         in_flight: false,
         transcript: None,
         ran_tools: None,
+        open_calls: None,
         margin: Default::default(),
         terminal: false,
     };

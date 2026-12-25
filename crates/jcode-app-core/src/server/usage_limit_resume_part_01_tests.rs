@@ -128,6 +128,7 @@ fn restored_wait_keeps_absolute_deadline_and_charged_retry_budget() {
         in_flight: false,
         transcript: None,
         ran_tools: None,
+        open_calls: None,
         margin: Default::default(),
         terminal: false,
     };

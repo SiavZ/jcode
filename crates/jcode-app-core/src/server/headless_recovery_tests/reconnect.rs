@@ -199,6 +199,7 @@ async fn rejected_startup_launch_keeps_recovery_reminder_for_retry() -> Result<(
                 in_flight: false,
                 transcript: None,
                 ran_tools: None,
+                open_calls: None,
                 margin: Default::default(),
                 terminal: false,
             };
