@@ -974,7 +974,7 @@ fn login_openai_compatible_flow(
         eprintln!("Default model hint: {}", default_model);
     }
     crate::telemetry::record_auth_success(&resolved.id, auth_method);
-    Ok(())
+    emit_key_login_success(options, &resolved.id, &resolved.env_file)
 }
 
 pub use jcode_terminal_prompt::read_secret_line;
