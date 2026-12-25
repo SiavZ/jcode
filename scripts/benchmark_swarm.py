@@ -46,13 +46,13 @@ def send_cmd(cmd: str, session_id: str = None, timeout: float = 300) -> tuple:
     """Send a debug command and return (ok, output, error)."""
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.connect(DEBUG_SOCKET)
-    sock.setblocking(False)
 
     req = {"type": "debug_command", "id": 1, "command": cmd}
     if session_id:
         req["session_id"] = session_id
 
-    sock.send((json.dumps(req) + "\n").encode())
+    sock.sendall((json.dumps(req) + "\n").encode())
+    sock.setblocking(False)
 
     start = time.time()
     data = b""

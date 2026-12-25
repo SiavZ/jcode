@@ -35,7 +35,7 @@ def send_cmd(cmd: str, session_id: str = None, timeout: float = 30) -> tuple:
     if session_id:
         req["session_id"] = session_id
 
-    sock.send((json.dumps(req) + '\n').encode())
+    sock.sendall((json.dumps(req) + '\n').encode())
 
     data = b""
     while True:
