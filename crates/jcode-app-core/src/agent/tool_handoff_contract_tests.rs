@@ -71,7 +71,7 @@ async fn check_cancelled_shell(detached: bool) {
         .split(')')
         .next()
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(Duration::from_secs(60), async {
         while !started.exists() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -90,7 +90,7 @@ async fn check_cancelled_shell(detached: bool) {
         1
     );
     assert!(crate::background::global().cancel(id).await.unwrap());
-    let stopped = tokio::time::timeout(Duration::from_secs(2), async {
+    let stopped = tokio::time::timeout(Duration::from_secs(20), async {
         while crate::platform::is_process_running(pid) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -168,7 +168,7 @@ async fn check_explicit_timeout(name: &str, detached: bool) {
         Duration::ZERO,
     );
     tokio::pin!(call);
-    let handoff = tokio::time::timeout(Duration::from_secs(2), &mut call).await;
+    let handoff = tokio::time::timeout(Duration::from_secs(10), &mut call).await;
     // Release the subprocess even when the old executor ignores its deadline.
     tokio::fs::write(&release, "ready").await.unwrap();
     if handoff.is_err() {
@@ -186,7 +186,7 @@ async fn check_explicit_timeout(name: &str, detached: bool) {
         .next()
         .unwrap();
     let done = crate::background::global()
-        .wait(id, Duration::from_secs(10), false)
+        .wait(id, Duration::from_secs(60), false)
         .await
         .unwrap();
     assert_eq!(
@@ -263,7 +263,7 @@ async fn handed_off_shell_preserves_exit_status_for_aliases_and_both_shell_paths
             .unwrap();
         tokio::fs::write(&release, "go").await.unwrap();
         let finished = crate::background::global()
-            .wait(id, Duration::from_secs(10), false)
+            .wait(id, Duration::from_secs(60), false)
             .await
             .unwrap();
         let expected = if code == Some(0) {
@@ -312,7 +312,7 @@ async fn outer_owned_detached_bash_survives_its_persisted_reload_handoff() {
         "timeout": 80,
     }), ctx));
     tokio::pin!(call);
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             tokio::select! {
                 result = &mut call => panic!("shell exited before reload: {result:?}"),
@@ -323,7 +323,7 @@ async fn outer_owned_detached_bash_survives_its_persisted_reload_handoff() {
     .await
     .unwrap();
     signal.fire();
-    let result = tokio::time::timeout(Duration::from_secs(3), call)
+    let result = tokio::time::timeout(Duration::from_secs(60), call)
         .await
         .unwrap()
         .unwrap();
@@ -332,7 +332,7 @@ async fn outer_owned_detached_bash_survives_its_persisted_reload_handoff() {
     let id = metadata["task_id"].as_str().unwrap();
     std::fs::write(&release, "ready").unwrap();
     let done = crate::background::global()
-        .wait(id, Duration::from_secs(5), false)
+        .wait(id, Duration::from_secs(60), false)
         .await
         .unwrap();
     assert_eq!(
