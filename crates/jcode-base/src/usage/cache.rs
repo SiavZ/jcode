@@ -268,7 +268,7 @@ pub(super) fn invalidate_openai_usage_after_reset(access_token: &str, account_la
 /// Forget one Claude login's quota after a session-limit reset so the next
 /// check fetches fresh limits. `None` clears token-keyed (unlabelled) entries.
 pub(super) fn invalidate_anthropic_usage_after_reset(account_label: Option<&str>) {
-    let key = account_label.and_then(super::credential_keys::current_key_for_label);
+    let key = account_label.and_then(super::credential_keys::key_to_clear);
     let matches = |candidate: &str| match &key {
         Some(key) => candidate == key,
         None if account_label.is_none() => candidate.starts_with("token:"),

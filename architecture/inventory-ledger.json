@@ -2825,7 +2825,7 @@
     ["crates/jcode-base/src/usage/claude_refresh_source_tests.rs", "test", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 495, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/compatible_reports.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 367, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/credential_cache_tests.rs", "test", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 175, "reviewed", "verified"],
-    ["crates/jcode-base/src/usage/credential_keys.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 335, "reviewed", "verified"],
+    ["crates/jcode-base/src/usage/credential_keys.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 370, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/disk_cache.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 471, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/disk_cache/locks.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 64, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/disk_cache/tests.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 161, "reviewed", "verified"],
