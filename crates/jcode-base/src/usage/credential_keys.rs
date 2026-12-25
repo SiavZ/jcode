@@ -113,10 +113,20 @@ pub(crate) fn observe_selected_key(key: Option<&str>) {
     invalidate_active();
 }
 
+/// Never waits: routing and rendering read it, and may do without.
 pub(super) fn current_key_for_label(label: &str) -> Option<String> {
     let Ok(current) = CREDENTIALS.try_read() else {
         return None;
     };
+    current.keys.get(label).cloned()
+}
+
+/// For a caller that clears state: it waits for a writer, as a skipped clear
+/// would leave the old state in force.
+pub(super) fn key_to_clear(label: &str) -> Option<String> {
+    let current = CREDENTIALS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     current.keys.get(label).cloned()
 }
 
@@ -192,7 +202,7 @@ pub(crate) fn update_anthropic_usage_credentials<'a>(
 /// A newly saved credential can repair authentication immediately, but must
 /// never bypass a usage lookup's 429/Retry-After deadline.
 pub(crate) fn invalidate_auth_failure(label: &str) {
-    let Some(key) = current_key_for_label(label) else {
+    let Some(key) = key_to_clear(label) else {
         return;
     };
     invalidate_auth_failure_for_key(&key);
@@ -215,6 +225,31 @@ fn invalidate_auth_failure_for_key(key: &str) {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    /// A reset must clear the account's usage even while a login is recorded.
+    #[test]
+    fn a_reset_clears_the_account_while_another_thread_writes() {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        update_anthropic_usage_credentials([("busy", "busy-token")].into_iter());
+        let key = anthropic_usage_cache_key("busy-token", None);
+        super::super::cache::store_anthropic_usage(
+            key.clone(),
+            UsageData {
+                fetched_at: Some(Instant::now()),
+                ..Default::default()
+            },
+        );
+        let (locked, held) = std::sync::mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            let _guard = CREDENTIALS.write().unwrap();
+            locked.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+        });
+        held.recv().unwrap();
+        super::super::cache::invalidate_anthropic_usage_after_reset(Some("busy"));
+        writer.join().unwrap();
+        assert!(super::super::cache::cached_anthropic_usage(&key).is_none());
+    }
 
     fn shared_grant_report(cold: bool) {
         let sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
