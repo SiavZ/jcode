@@ -116,11 +116,12 @@ fn cached_inventory() -> Arc<Inventory> {
     if let Some(inventory) = TEST_INVENTORY.lock().unwrap().clone() {
         return inventory;
     }
-    static EMPTY: OnceLock<Arc<Inventory>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
-    let Ok(mut state) = cache.try_lock() else {
-        return Arc::clone(EMPTY.get_or_init(Default::default));
-    };
+    // Held only to swap values, never while accounts load, so waiting is short.
+    // An empty list here would hide the accounts until the next generation.
+    let mut state = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let inventory = state.snapshot();
     if !state.refreshing
         && state
@@ -132,14 +133,18 @@ fn cached_inventory() -> Arc<Inventory> {
         let spawned = std::thread::Builder::new()
             .name("header-account-inventory".into())
             .spawn(move || {
-                let inventory = load_inventory();
-                if let Ok(mut state) = cache.lock() {
-                    if state.replace_inventory(inventory) {
-                        GENERATION.fetch_add(1, Ordering::Release);
-                    }
-                    state.updated = Some(Instant::now());
-                    state.refreshing = false;
+                // A failed load must still clear `refreshing`, or no refresh runs again.
+                let inventory = jcode_tui_style::catch_recoverable_panic(load_inventory);
+                let mut state = cache
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Ok(inventory) = inventory
+                    && state.replace_inventory(inventory)
+                {
+                    GENERATION.fetch_add(1, Ordering::Release);
                 }
+                state.updated = Some(Instant::now());
+                state.refreshing = false;
             });
         if spawned.is_err() {
             state.refreshing = false;
