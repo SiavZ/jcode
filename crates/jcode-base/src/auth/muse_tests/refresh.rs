@@ -236,8 +236,9 @@ async fn credentials_lock_provides_mutual_exclusion() {
 
     // Dropping the guard releases it for another thread or process.
     drop(guard);
-    file.try_lock()
-        .expect("try_lock must succeed once the guard is dropped");
+    // Waits: a child another test is starting may hold a copy until its exec.
+    file.lock()
+        .expect("the lock must be free once the guard is dropped");
     let _ = file.unlock();
 
     restore_opt_in(previous);

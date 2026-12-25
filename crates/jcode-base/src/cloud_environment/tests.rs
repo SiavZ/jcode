@@ -133,7 +133,8 @@ fn workspace_hydration_lock_is_shared_and_released() {
     // Hydration does not recursively acquire the map lock.
     assert!(save_environment(&nested, "TEST_TOKEN", "test-value").unwrap());
     drop(guard);
-    assert!(jcode_sys::try_lock_exclusive(&contender).unwrap());
+    // Waits: a child another test is starting may hold a copy until its exec.
+    contender.lock().unwrap();
 }
 
 #[test]

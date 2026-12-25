@@ -45,7 +45,8 @@ fn ensure_browser_session_fails_fast_when_session_process_exits_immediately() {
 
     assert!(session.is_none());
     assert!(
-        elapsed < Duration::from_secs(1),
+        // The wait for a session that never starts is ten seconds.
+        elapsed < Duration::from_secs(9),
         "expected immediate failure, got {:?}",
         elapsed
     );

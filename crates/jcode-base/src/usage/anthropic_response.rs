@@ -214,7 +214,8 @@ mod tests {
     #[test]
     fn first_failed_account_probe_keeps_the_shared_retry_after() {
         with_home(|_| {
-            let key = anthropic_usage_cache_key("fixture", Some("first-failure-policy"));
+            // Its own login: the usage cache in memory outlives each test's home.
+            let key = anthropic_usage_cache_key("first-failure", Some("first-failure-policy"));
             let original =
                 disk_cache::store_error_with_hint(&key, "Usage API error (429)", Some("7200"));
             let data = account_fetch::cache_anthropic_account_failure(

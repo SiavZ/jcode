@@ -110,8 +110,12 @@ fn daemon_lock_serializes_server_processes() {
     assert!(second.is_none(), "second daemon lock should fail");
     drop(first);
 
-    let third = try_acquire_daemon_lock(&lock_path)
-        .expect("acquire third daemon lock")
+    // A child another test is starting may hold a copy until its exec.
+    let third = (0..500)
+        .find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            try_acquire_daemon_lock(&lock_path).expect("acquire third daemon lock")
+        })
         .expect("third daemon lock should succeed after release");
     drop(third);
 
