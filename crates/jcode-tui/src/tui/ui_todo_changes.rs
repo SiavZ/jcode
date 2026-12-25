@@ -202,7 +202,10 @@ fn compute_diff(prev: Option<&[TodoItem]>, next: &[TodoItem]) -> TodoDiff {
                         },
                         content: item.content.clone(),
                     });
-                } else if prev_item.content != item.content || blocker_changed {
+                } else if prev_item.content != item.content
+                    || blocker_changed
+                    || blocked_of(prev_item) != blocked_of(item)
+                {
                     diff.edited += 1;
                     diff.changes.push(TodoChange {
                         kind: TodoChangeKind::ContentEdited {
@@ -596,6 +599,22 @@ mod tests {
                 "{status}"
             );
             assert_eq!(diff.changes.len(), 1, "{status}");
+        }
+    }
+
+    #[test]
+    fn becoming_blocked_or_unblocked_is_shown() {
+        let free = todo("1", "A", "pending");
+        let mut blocked = free.clone();
+        blocked.blocked_by = vec!["2".into()];
+        for (prev, next, icon) in [(&free, &blocked, true), (&blocked, &free, false)] {
+            let lines = render_todo_change_lines(
+                Some(std::slice::from_ref(prev)),
+                std::slice::from_ref(next),
+                80,
+            );
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines[0].to_string().contains('⊘'), icon);
         }
     }
 
