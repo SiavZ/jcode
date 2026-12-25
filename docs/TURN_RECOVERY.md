@@ -28,9 +28,10 @@ finishes. Jcode calls this a follow-up.
   rules.
 - If the CLI child is replaced while a follow-up is pending, the work continues
   in the resumed Claude session, or in a new session that is given the
-  conversation and told what was lost. After a process died in the middle of a
-  turn, a session that moves to another account always starts a new session
-  there: the dead process's session belongs to the first account.
+  conversation and told what was lost. A session that moves to another account
+  always starts a new session there, also when the old process is already gone
+  or a first start on the new account failed: the old process's session belongs
+  to the first account.
 - A second follow-up that dies with its process is reported as not continued,
   also when an earlier one ended well.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
@@ -112,13 +113,17 @@ What is parked:
 - An agent that runs its own tools and does not report them is marked from the
   start, because Jcode cannot see what it did.
 - An Antigravity turn is parked when it fails before the agent got the prompt
-  (start, sign-in, opening the session, model change). After that the prompt is
-  in the agent's own conversation, so it is never sent again.
+  (start, sign-in, opening the session, model change). When the agent refused
+  the model change, it stays open and the turn goes on in its conversation.
+  After that the prompt is in the agent's own conversation, so it is never sent
+  again.
 - A gateway worker turn that was refused before any work, or that showed only
   text, is parked like a local one. So is one whose limit follows a summary the
   gateway made of a long history. A tool or a finished answer of the turn itself
-  counts as work. If its outcome is unknown, or if the gateway says it must not
-  be replayed, it is never parked.
+  counts as work. A gateway from before 16 December 2026 does not say which
+  request is the turn's own, so there every finished answer counts as work, a
+  summary too. If the outcome is unknown, or if the gateway says it must not be
+  replayed, the turn is never parked.
 - An outcome nobody may resend carries no retry time.
 
 How a wait ends:
@@ -220,7 +225,10 @@ Code: `src/cli/acp/`.
   assigned one, and the session goes back to it after its reset once the
   backup's process holds no background work. Which account is spent, and until
   when, is kept in `JCODE_HOME/account_exhaustion.json`, so a daemon restart
-  does not send a session back early.
+  does not send a session back early. All Jcode processes of that folder share
+  the file and only its owner can read it. A removed account leaves it. If the
+  file is damaged, its backup counts, or else no account is taken as spent until
+  the next limit says so.
 - When another client unpins a model, every client is told the new route, also
   when the model stays the same.
 - The terminal follows the same rule for the turns it runs itself, for every
