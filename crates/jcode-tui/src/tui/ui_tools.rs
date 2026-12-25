@@ -706,7 +706,7 @@ pub(super) fn get_tool_summary_with_budget(
                         .unwrap_or_else(|| format!("{}{}", path, suffix))
                 }
                 (None, None, Some(o), Some(l)) => {
-                    let suffix = format!(":{}-{}", o, o + l);
+                    let suffix = format!(":{}-{}", o, o.saturating_add(l));
                     max_width
                         .map(|w| truncate_path_with_suffix(path, suffix.as_str(), w))
                         .unwrap_or_else(|| format!("{}{}", path, suffix))

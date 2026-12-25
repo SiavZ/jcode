@@ -800,6 +800,20 @@ fn test_tool_summary_path_truncation_keeps_filename_tail() {
 }
 
 #[test]
+fn test_tool_summary_read_range_accepts_the_largest_numbers() {
+    let tool = ToolCall {
+        name: "read".to_string(),
+        input: serde_json::json!({"file_path": "a.rs", "offset": u64::MAX, "limit": 2}),
+        ..Default::default()
+    };
+
+    assert_eq!(
+        tools_ui::get_tool_summary_with_budget(&tool, 50, None),
+        format!("a.rs:{0}-{0}", u64::MAX)
+    );
+}
+
+#[test]
 fn test_tool_summary_grep_truncation_prefers_middle() {
     let tool = ToolCall {
         id: "call_grep_middle".to_string(),
