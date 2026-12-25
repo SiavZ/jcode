@@ -652,20 +652,23 @@ async fn stream_response(
         }))
         .await;
 
+    // SSE comments and status frames yield no event, but they prove that the
+    // server is still working, so measure silence on the received bytes.
+    let last_bytes = Arc::new(Mutex::new(tokio::time::Instant::now()));
+    let received = Arc::clone(&last_bytes);
+    let body = response.bytes_stream().inspect(move |chunk| {
+        if chunk.as_ref().is_ok_and(|bytes| !bytes.is_empty()) {
+            *received.lock().unwrap_or_else(|p| p.into_inner()) = tokio::time::Instant::now();
+        }
+    });
     let mut stream: Pin<Box<dyn Stream<Item = Result<StreamEvent>> + Send>> = if azure_responses {
         Box::pin(jcode_provider_openai::stream::OpenAIResponsesStream::new(
-            response.bytes_stream(),
+            body,
         ))
     } else if responses_api {
-        Box::pin(super::opencode_go_responses::ResponsesStream::new(
-            response.bytes_stream(),
-        ))
+        Box::pin(super::opencode_go_responses::ResponsesStream::new(body))
     } else {
-        Box::pin(OpenRouterStream::new(
-            response.bytes_stream(),
-            model.clone(),
-            provider_pin,
-        ))
+        Box::pin(OpenRouterStream::new(body, model.clone(), provider_pin))
     };
 
     // Idle timeout between streamed chunks. Configurable so slow reasoning
@@ -677,12 +680,22 @@ async fn stream_response(
 
     let mut saw_message_end = false;
     loop {
-        let Some(next) = while_consumer_open(
-            &tx,
-            tokio::time::timeout(stream_idle_timeout, stream.next()),
-        )
-        .await
-        else {
+        // Time the consumer spent on earlier events is not server silence.
+        let waiting_since = tokio::time::Instant::now();
+        let silence = || {
+            let last_bytes = *last_bytes.lock().unwrap_or_else(|p| p.into_inner());
+            last_bytes.max(waiting_since).elapsed()
+        };
+        let next_event = async {
+            loop {
+                let wait = stream_idle_timeout.saturating_sub(silence());
+                match tokio::time::timeout(wait, stream.next()).await {
+                    Err(_) if silence() < stream_idle_timeout => {}
+                    next => break next,
+                }
+            }
+        };
+        let Some(next) = while_consumer_open(&tx, next_event).await else {
             return Ok(());
         };
         let event = match next {
@@ -841,6 +854,10 @@ mod azure_retry_tests;
 #[cfg(test)]
 #[path = "quota_tests.rs"]
 mod quota_tests;
+
+#[cfg(test)]
+#[path = "stream_idle_tests.rs"]
+mod stream_idle_tests;
 
 /// Extract the HTTP status code reported in a formatted provider error string.
 ///
