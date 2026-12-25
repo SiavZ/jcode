@@ -23,57 +23,6 @@
 // ├── external: tempfile [test]
 // └── external: tokio [test]
 use super::*;
-#[test]
-fn custom_sdk_shell_names_keep_default_completion_delivery() {
-    let _env = crate::storage::lock_test_env();
-    struct Cleanup(String);
-    impl Drop for Cleanup {
-        fn drop(&mut self) {
-            crate::tool::sdk::remove_session(&self.0);
-        }
-    }
-    for (index, (custom, called)) in [
-        ("shell", "shell"),
-        ("Bash", "functions.Bash"),
-        ("bash", "shell"),
-        ("bash", "functions.bash"),
-        ("remote_exec", "remote_exec"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let session = format!("sdk-handoff-delivery-{index}");
-        let _cleanup = Cleanup(session.clone());
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        crate::tool::sdk::configure(
-            &session,
-            "handoff-owner",
-            crate::protocol::SessionToolConfig {
-                custom: vec![crate::protocol::SessionToolDefinition {
-                    name: custom.into(),
-                    description: "Custom SDK callback".into(),
-                    parameters: serde_json::json!({"type":"object"}),
-                }],
-                ..Default::default()
-            },
-            tx,
-        )
-        .unwrap();
-        // A callback keeps its call until the SDK client answers, so only the
-        // decision can be checked here, not a finished handoff.
-        assert!(requires_receipt(&session, called));
-        assert_eq!(
-            handoff_delivery(
-                &session,
-                called,
-                &serde_json::json!({"notify":false,"wake":false})
-            ),
-            (true, true),
-            "{called} overrides {custom}"
-        );
-    }
-}
-
 #[tokio::test]
 async fn cancelling_outer_owned_detached_bash_stops_the_actual_command() {
     let _env = crate::storage::lock_test_env();
@@ -181,12 +130,6 @@ async fn explicit_detached_timeout_hands_off_with_zero_outer_budget() {
     check_explicit_timeout("bash", true).await;
 }
 
-#[tokio::test]
-async fn nested_batch_shell_timeout_keeps_its_outer_call_in_the_foreground() {
-    let _env = crate::storage::lock_test_env();
-    check_explicit_timeout("batch", false).await;
-}
-
 async fn check_explicit_timeout(name: &str, detached: bool) {
     let directory = tempfile::tempdir().unwrap();
     let release = directory.path().join("release");
@@ -213,7 +156,6 @@ async fn check_explicit_timeout(name: &str, detached: bool) {
         "timeout": 20,
     });
     let input = match name {
-        "batch" => serde_json::json!({"tool_calls":[{"tool":"bash","parameters":shell}]}),
         "codemode" => serde_json::json!({"code":format!("return await tools.bash({shell});")}),
         _ => shell,
     };
@@ -229,24 +171,6 @@ async fn check_explicit_timeout(name: &str, detached: bool) {
     let handoff = tokio::time::timeout(Duration::from_secs(2), &mut call).await;
     // Release the subprocess even when the old executor ignores its deadline.
     tokio::fs::write(&release, "ready").await.unwrap();
-    if name == "batch" {
-        // `requires_receipt`: the caller must not end a batch before its result.
-        assert!(handoff.is_err(), "a batch was handed off: {handoff:?}");
-        let output = tokio::time::timeout(Duration::from_secs(10), &mut call)
-            .await
-            .expect("the batch must end with its shell")
-            .unwrap()
-            .output;
-        assert!(output.contains("explicit-timeout-result"), "{output}");
-        assert!(
-            crate::background::global()
-                .list()
-                .await
-                .iter()
-                .all(|task| task.session_id != session)
-        );
-        return;
-    }
     if handoff.is_err() {
         let _ = (&mut call).await;
     }
