@@ -355,6 +355,16 @@ fn write_provider_config(body: &str) {
     crate::config::invalidate_config_cache();
 }
 
+const HOUR: i64 = 3600;
+
+/// Moves the exhaustion ledger's clock on, just past a reset that many seconds
+/// away. A real wait would need a short reset, and a slow run passes that
+/// before the limit is even recorded.
+fn pass_time(secs: i64) {
+    let clock = &crate::provider::account_failover::CLOCK_AHEAD;
+    clock.set(clock.get() + secs + 1);
+}
+
 fn reset_account_failover_globals() {
     crate::provider::account_failover::reset_account_exhaustion_for_tests();
     clear_all_provider_unavailability_for_account();
@@ -368,6 +378,7 @@ fn reset_account_failover_globals() {
 
 fn with_account_failover_env<T>(f: impl FnOnce() -> T) -> T {
     with_clean_provider_test_env(|| {
+        crate::provider::account_failover::CLOCK_AHEAD.set(0);
         reset_account_failover_globals();
         let result = f();
         reset_account_failover_globals();
@@ -408,6 +419,9 @@ mod account_rotation;
 
 #[path = "account_exhaustion.rs"]
 mod account_exhaustion;
+
+#[path = "exhaustion_file.rs"]
+mod exhaustion_file;
 
 // Reported bug: with the OpenAI account at its weekly limit, the ChatGPT web
 // model failed with "openai-otter is out of usage". That route runs in the

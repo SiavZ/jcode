@@ -306,7 +306,7 @@ fn account_failover_return_home_still_limited_does_not_bounce() {
         store_claude_accounts(2);
         let world = Arc::new(FakeAccountWorld::default());
         let rt = enter_test_runtime();
-        let soon = chrono::Utc::now().timestamp() + 2;
+        let soon = chrono::Utc::now().timestamp() + HOUR;
         world.set(
             "claude-otter",
             FakeAccountBehavior::InStreamUsageLimit { resets_at: soon },
@@ -318,7 +318,7 @@ fn account_failover_return_home_still_limited_does_not_bounce() {
             "not before the reset"
         );
 
-        std::thread::sleep(std::time::Duration::from_millis(2_200));
+        pass_time(HOUR);
         // The provider still reports the old (now past) reset time.
         assert_eq!(
             a.return_account_home_if_reset(),
@@ -357,10 +357,10 @@ fn account_failover_return_home_still_limited_does_not_bounce() {
         crate::provider::account_failover::record_account_exhausted(
             AccountProviderKind::Claude,
             "claude-otter",
-            Some(chrono::Utc::now().timestamp() + 1),
+            Some(chrono::Utc::now().timestamp() + 2 * HOUR),
         );
         world.set("claude-otter", FakeAccountBehavior::Ok);
-        std::thread::sleep(std::time::Duration::from_millis(1_200));
+        pass_time(HOUR);
         assert_eq!(
             a.return_account_home_if_reset(),
             vec![AccountProviderKind::Claude]
