@@ -260,6 +260,7 @@ mod provider_control;
 mod reload;
 mod reload_recovery;
 pub(crate) use reload_recovery::recovery_turns::input_saved as recovery_input_saved;
+pub use reload_recovery::recovery_turns::session_closed as end_owed_continuation;
 mod reload_state;
 mod reload_trace;
 mod runtime;
