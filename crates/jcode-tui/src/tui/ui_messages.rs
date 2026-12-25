@@ -378,17 +378,15 @@ fn render_agentgrep_output_body(content: &str, row_width: usize) -> Vec<Line<'st
     let total = source_lines.len();
     let mut truncated_extra = 0usize;
 
-    for raw_line in source_lines {
+    'source: for (index, raw_line) in source_lines.into_iter().enumerate() {
         if out.len() >= MAX_BODY_LINES {
-            truncated_extra = total.saturating_sub(out.len());
+            truncated_extra = total - index;
             break;
         }
         let raw_line = raw_line.trim_end_matches('\r');
         if raw_line.is_empty() {
-            out.push(Line::from(Span::styled(
-                border.to_string(),
-                Style::default().fg(dim_color()),
-            )));
+            let dim = Style::default().fg(dim_color());
+            out.push(Line::from(Span::styled(border, dim)));
             continue;
         }
         if UnicodeWidthStr::width(raw_line) <= avail {
@@ -399,7 +397,9 @@ fn render_agentgrep_output_body(content: &str, row_width: usize) -> Vec<Line<'st
         } else {
             for chunk in split_by_display_width(raw_line, avail) {
                 if out.len() >= MAX_BODY_LINES {
-                    break;
+                    // A partly shown line still counts as hidden.
+                    truncated_extra = total - index;
+                    break 'source;
                 }
                 out.push(Line::from(vec![
                     Span::styled(border.to_string(), Style::default().fg(dim_color())),
