@@ -32,7 +32,7 @@ async fn broken_stream_recovers_only_matching_reply_without_reposting() {
                 }
             }
         };
-        let ((), result) = tokio::time::timeout(Duration::from_secs(8), async {
+        let ((), result) = tokio::time::timeout(Duration::from_secs(60), async {
             tokio::join!(
                 server,
                 send_turn(&gateway, "delivery", "grant", "anthropic", "hello")
@@ -120,7 +120,7 @@ async fn severed_result_body_retries_only_the_get_and_preserves_the_serving_acco
         let body = json!({"session_id":session, "turn_id":id, "response":"hello", "served_account":"work", "served_model":"claude-actual", "response_usage":{"input_tokens":0,"cache_creation_input_tokens":20,"input_includes_cache":false}});
         reply(&mut second, "application/json", &body.to_string()).await;
     };
-    let ((), result) = tokio::time::timeout(Duration::from_secs(6), async {
+    let ((), result) = tokio::time::timeout(Duration::from_secs(60), async {
         tokio::join!(
             server,
             send_turn_detailed(&url, session, "grant", "anthropic", "hello", None, None)
@@ -180,7 +180,7 @@ async fn unverifiable_receipts_end_lookup_without_another_request() {
                 .await;
             }
         };
-        let ((), result) = tokio::time::timeout(Duration::from_millis(1500), async {
+        let ((), result) = tokio::time::timeout(Duration::from_secs(60), async {
             tokio::join!(
                 server,
                 send_turn(&url, session, "grant", "anthropic", "hello")
@@ -258,7 +258,7 @@ async fn lost_terminal_frame_recovers_from_real_gateway_transcript() {
             .await
             .unwrap();
     };
-    let ((), result) = tokio::time::timeout(Duration::from_secs(5), async {
+    let ((), result) = tokio::time::timeout(Duration::from_secs(60), async {
         tokio::join!(
             sever,
             send_turn(

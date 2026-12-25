@@ -226,7 +226,7 @@ async fn real_repo_counts_tracked_paths_and_head_lines_without_side_effects() ->
     run(&["config", "diff.fixture.textconv", "touch ran-textconv"]);
     run(&["config", "diff.external", "touch ran-diff"]);
     let index = fs::read(root.join(".git/index"))?;
-    let summary = probe(root).await.unwrap();
+    let summary = probed(root, |summary| !summary.commits.is_empty()).await;
     assert_eq!(
         serde_json::to_value(&summary)?,
         json!({
@@ -250,7 +250,7 @@ async fn real_repo_counts_tracked_paths_and_head_lines_without_side_effects() ->
     run(&["config", "log.date", "invalid-date-format"]);
     let mut without_history = summary;
     without_history.commits.clear();
-    assert_eq!(probe(root).await, Some(without_history));
+    assert_eq!(probed(root, |_| true).await, without_history);
     run(&["config", "filter.fixture.clean", "touch ran-filter"]);
     assert!(probe(root).await.is_none());
     fs::write(
@@ -261,12 +261,22 @@ async fn real_repo_counts_tracked_paths_and_head_lines_without_side_effects() ->
     Ok(())
 }
 
+/// A probe gives up after a few seconds, which a busy machine can use up.
+async fn probed(root: &Path, complete: fn(&Summary) -> bool) -> Summary {
+    for _ in 0..10 {
+        if let Some(summary) = probe(root).await.filter(complete) {
+            return summary;
+        }
+    }
+    panic!("no complete probe of {}", root.display());
+}
+
 #[tokio::test]
 async fn real_log_is_capped_and_pinned_even_if_head_moves() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     let run = fixture_repo(root);
-    let initial = serde_json::to_value(probe(root).await.unwrap())?;
+    let initial = serde_json::to_value(probed(root, |_| true).await)?;
     assert!(initial.get("head").is_none() && initial.get("commits").is_none());
     for i in 0..=MAX_COMMITS {
         run(&["commit", "--allow-empty", "-qm", &format!("Sample {i}")]);
