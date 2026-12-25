@@ -7,6 +7,7 @@ use super::*;
 /// this turn shows: leaving would end it.
 #[tokio::test]
 async fn a_reset_account_is_taken_back_only_when_the_backup_is_idle() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let provider = ClaudeCodeInstances {
         instance: Arc::new(StdMutex::new("backup".into())),
         ids: ["default", "backup"],
