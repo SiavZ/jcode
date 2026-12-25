@@ -7530,7 +7530,7 @@
     ["src/cli/commands/tests/ndjson_metadata_tests.rs", "test", "rust", "jcode", "phase00-crate-jcode", "00", "phase00-crate-jcode", 137, "pending", "missing"],
     ["src/cli/commands/tests/one_shot_sessions.rs", "test", "rust", "jcode", "phase00-crate-jcode", "00", "phase00-crate-jcode", 332, "reviewed", "verified"],
     ["src/cli/commands/tests/provider_listing.rs", "test", "rust", "jcode", "phase00-crate-jcode", "00", "phase00-crate-jcode", 163, "reviewed", "verified"],
-    ["src/cli/commands/tests/run_dependencies.rs", "test", "rust", "jcode", "phase00-crate-jcode", "00", "phase00-crate-jcode", 352, "reviewed", "verified"],
+    ["src/cli/commands/tests/run_dependencies.rs", "test", "rust", "jcode", "phase00-crate-jcode", "00", "phase00-crate-jcode", 356, "reviewed", "verified"],
     ["src/cli/commands/tests/run_output_modes.rs", "test", "rust", "jcode", "phase00-crate-jcode", "00", "phase00-crate-jcode", 288, "pending", "missing"],
     ["src/cli/commands/tests/session_routing.rs", "test", "rust", "jcode", "phase00-crate-jcode", "00", "phase00-crate-jcode", 133, "reviewed", "verified"],
     ["src/cli/commands/todo_followup.rs", "code", "rust", "jcode", "phase00-crate-jcode", "00", "phase00-crate-jcode", 420, "reviewed", "verified"],
