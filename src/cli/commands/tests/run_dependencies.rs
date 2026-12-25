@@ -11,6 +11,7 @@
 // ├── external: tempfile [test]
 // ├── external: tokio [test]
 // ├── external: uuid [test]
+// ├── src/cli/commands/tests/run_dependencies_ended.rs
 // └── src/cli/commands_tests.rs
 use super::*;
 
