@@ -174,7 +174,8 @@ fn spawn_raw_models_server(
     let status = status.into();
 
     std::thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(2);
+        // Only a safety stop. A loaded CI machine can need more than two seconds.
+        let deadline = Instant::now() + Duration::from_secs(30);
         while request_count_thread.load(Ordering::SeqCst) < max_requests
             && Instant::now() < deadline
         {
