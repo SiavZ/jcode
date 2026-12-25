@@ -232,6 +232,15 @@ pub(in crate::server) fn member_status_changed(transition: &StatusTransition<'_>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use std::time::{Duration, Instant};
+
+    /// A busy machine takes seconds to start the hook.
+    #[cfg(unix)]
+    const RUNS: Duration = Duration::from_secs(30);
+    /// Time for a (wrongly) fired hook to run before concluding silence.
+    #[cfg(unix)]
+    const SILENT: Duration = Duration::from_secs(1);
 
     #[test]
     fn end_and_running_status_sets() {
@@ -242,9 +251,9 @@ mod tests {
     }
 
     /// Run `f` with `event_env` pointing at a recording hook; returns what the
-    /// hook wrote (`pwd|stdin`), or an empty string if it never ran.
+    /// hook wrote (`pwd|stdin`), or an empty string if it did not run in `wait`.
     #[cfg(unix)]
-    fn record_hook(event_env: &str, f: impl FnOnce()) -> String {
+    fn record_hook(event_env: &str, wait: Duration, f: impl FnOnce()) -> String {
         use std::os::unix::fs::PermissionsExt;
         let _guard = crate::storage::lock_test_env();
         let temp = tempfile::TempDir::new().expect("temp dir");
@@ -268,8 +277,8 @@ mod tests {
         wait_for_hook_config(&event, true);
         f();
         let mut recorded = String::new();
-        // Give a (wrongly) fired hook time to run before concluding silence.
-        for _ in 0..50 {
+        let deadline = Instant::now() + wait;
+        while Instant::now() < deadline {
             if let Ok(data) = std::fs::read_to_string(&record)
                 && !data.is_empty()
             {
@@ -338,7 +347,7 @@ mod tests {
         let expected = std::fs::canonicalize(coord_dir.path()).expect("canonical");
         register_worker("swarm-hooks-end-valid");
         let dir = coord_dir.path().to_string_lossy().into_owned();
-        let recorded = record_hook("JCODE_HOOK_SWARM_MEMBER_END", || {
+        let recorded = record_hook("JCODE_HOOK_SWARM_MEMBER_END", RUNS, || {
             member_status_changed(&transition(
                 "swarm-hooks-end-valid",
                 "running",
@@ -371,7 +380,7 @@ mod tests {
             ("swarm-hooks-end-guards", "running", "streaming", true),
         ];
         for (session, old, new, changed) in cases {
-            let recorded = record_hook("JCODE_HOOK_SWARM_MEMBER_END", || {
+            let recorded = record_hook("JCODE_HOOK_SWARM_MEMBER_END", SILENT, || {
                 member_status_changed(&transition(session, old, new, changed, None));
             });
             assert_eq!(recorded, "", "{session} {old}->{new} changed={changed}");
@@ -385,7 +394,7 @@ mod tests {
         let coord_dir = tempfile::TempDir::new().expect("coordinator dir");
         let expected = std::fs::canonicalize(coord_dir.path()).expect("canonical");
         let dir = coord_dir.path().to_string_lossy().into_owned();
-        let recorded = record_hook("JCODE_HOOK_SWARM_MEMBER_START", || {
+        let recorded = record_hook("JCODE_HOOK_SWARM_MEMBER_START", RUNS, || {
             worker_spawned(&SpawnedWorker {
                 session_id: "swarm-hooks-start",
                 swarm_id: "sw",
