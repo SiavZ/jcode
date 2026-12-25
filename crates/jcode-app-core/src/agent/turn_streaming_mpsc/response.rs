@@ -178,6 +178,7 @@ impl Agent {
                 self.add_message(Role::User, blocks);
             }
             self.session.save()?;
+            round.open_work.all_saved();
             logging::info("Continuing turn so model can inspect generated image visual context");
             return Ok(ResponseAction::Continue);
         }

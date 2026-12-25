@@ -314,6 +314,29 @@ fn a_claude_code_turn_waits_after_a_jcode_tool_with_a_saved_result() {
     assert_eq!(wrong, Vec::<&str>::new());
 }
 
+/// R3B-5: a response that is only an image is saved as the picture the model
+/// reads next. An overload of that next request is waited out like any other.
+#[test]
+fn an_overload_after_a_saved_image_is_retried() {
+    use base64::Engine as _;
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAADICAIAAABNp6ehAAAAGUlEQVR4nGMQUDAAIoZRapQapUapUYo+FAATfpYBTI1UPgAAAABJRU5ErkJggg==";
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let provider = Native::new("openai", "IV");
+    let png = base64::engine::general_purpose::STANDARD.decode(PNG);
+    std::fs::write(provider.image(), png.unwrap()).unwrap();
+    let id = idle_session();
+    let session = id.clone();
+    let told = daemon(&provider, move |server| async move {
+        let mut client = start_native(&server, &session).await;
+        lines(&mut client, DAY / 2).await
+    });
+    let saved = Session::load(&id).unwrap().messages;
+    let image = |b: &ContentBlock| matches!(b, ContentBlock::Image { .. });
+    assert!(saved.iter().any(|m| m.content.iter().any(image)));
+    assert_eq!(provider.calls(), 3, "{told:?}");
+    assert!(told.iter().all(|(_, resumes)| *resumes), "{told:?}");
+}
+
 /// A hosted web search only reads, so its turn is still retried.
 #[test]
 fn a_hosted_search_is_retried_after_a_restart() {
