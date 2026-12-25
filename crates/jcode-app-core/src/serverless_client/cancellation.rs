@@ -208,7 +208,9 @@ mod tests {
             )
             .await
         });
-        tokio::time::timeout(Duration::from_secs(5), started.notified())
+        // Failure limits only. Building the HTTP client reads the trust settings
+        // of every root certificate, which takes seconds on a busy Mac.
+        tokio::time::timeout(Duration::from_secs(60), started.notified())
             .await
             .unwrap();
         let control = crate::server::SessionControlHandle::cancel_only(
@@ -221,7 +223,7 @@ mod tests {
         // immediately aborted, just like server cancel's cooperative timeout.
         turn.abort();
         let _ = turn.await;
-        tokio::time::timeout(Duration::from_secs(5), dropped.notified())
+        tokio::time::timeout(Duration::from_secs(60), dropped.notified())
             .await
             .unwrap();
         let store = jcode_serverless::TenantStore::for_tenant(root.path(), tenant).unwrap();
