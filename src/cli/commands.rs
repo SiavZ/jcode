@@ -669,9 +669,9 @@ fn run_cloud_sessions_sync(request: CloudSessionsSyncRequest) -> Result<()> {
         let since_days = request.since_days.unwrap_or(7);
         let cutoff = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|dur| dur.as_secs() as i64)
+            .map(|dur| dur.as_secs())
             .unwrap_or(0)
-            - (since_days as i64) * 86_400;
+            .saturating_sub(since_days.saturating_mul(86_400)) as i64;
         candidates.retain(|candidate| candidate.modified_unix.map(|m| m >= cutoff).unwrap_or(true));
     }
 

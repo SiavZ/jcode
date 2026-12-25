@@ -191,6 +191,38 @@ fn cloud_sessions_sync_dry_run_reports_without_uploading_or_writing_state() {
     assert!(!cloud_sessions_sync_state_path().unwrap().exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn cloud_sessions_sync_accepts_the_largest_since_days() {
+    let _guard = crate::storage::lock_test_env();
+    let _saved = SavedEnv::capture(&["JCODE_HOME", "JCODE_JADE_SESSIONS_HELPER"]);
+    let temp = tempfile::tempdir().expect("tempdir");
+    crate::env::set_var("JCODE_HOME", temp.path());
+    let sessions_dir = temp.path().join("sessions");
+    std::fs::create_dir_all(&sessions_dir).unwrap();
+    std::fs::write(sessions_dir.join("session_alpha.json"), b"{\"id\":\"a\"}").unwrap();
+
+    run_cloud_sessions_sync(CloudSessionsSyncRequest {
+        sessions_dir: Some(sessions_dir.display().to_string()),
+        since_days: Some(u64::MAX),
+        all: false,
+        max: 50,
+        min_interval_mins: None,
+        raw: false,
+        dry_run: false,
+        force: false,
+        json: true,
+        user_id: "dev".to_string(),
+        profile: None,
+        region: None,
+        helper: Some("/usr/bin/true".to_string()),
+    })
+    .expect("sync");
+
+    let state = load_cloud_sessions_sync_state().expect("reload state");
+    assert!(state.sessions.contains_key("session_alpha"));
+}
+
 #[test]
 fn cloud_sessions_sync_respects_min_interval_throttle() {
     let _guard = crate::storage::lock_test_env();
