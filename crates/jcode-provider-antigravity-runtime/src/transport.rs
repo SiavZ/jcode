@@ -199,6 +199,11 @@ impl Agent {
     pub fn validate_prompt(&self, task: &[Value]) -> Result<()> {
         validate_prompt_capabilities(task, self.supports_images)
     }
+    /// Whether the agent can take another request.
+    pub fn answered(&self) -> bool {
+        self.rpc.answered
+    }
+
     pub async fn prompt(
         &mut self,
         model: &str,

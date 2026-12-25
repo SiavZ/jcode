@@ -37,6 +37,9 @@ pub(super) struct Rpc<R, W> {
     reader: BufReader<R>,
     writer: W,
     next: u64,
+    /// The last request got its answer, a refusal included. Without it the
+    /// agent is gone or its output can no longer be matched to a request.
+    pub answered: bool,
 }
 impl<R: tokio::io::AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin> Rpc<R, W> {
     pub fn new(reader: R, writer: W) -> Self {
@@ -44,6 +47,7 @@ impl<R: tokio::io::AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin> Rpc<R, W
             reader: BufReader::new(reader),
             writer,
             next: 0,
+            answered: true,
         }
     }
     async fn send(&mut self, value: Value) -> Result<()> {
@@ -90,6 +94,7 @@ impl<R: tokio::io::AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin> Rpc<R, W
         tx: Option<&mpsc::Sender<Result<StreamEvent>>>,
     ) -> Result<Value> {
         self.next += 1;
+        self.answered = false;
         let id = self.next;
         let mut titles = std::collections::HashMap::<String, String>::new();
         self.send(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
@@ -162,6 +167,7 @@ impl<R: tokio::io::AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin> Rpc<R, W
                 message.get("id") == Some(&json!(id)),
                 "Unexpected ACP response id"
             );
+            self.answered = true;
             if let Some(error) = message.get("error") {
                 let code = error["code"].as_i64();
                 let detail: String = error["message"]

@@ -103,7 +103,7 @@ pub(crate) fn publish_test_executable(path: &std::path::Path, source: &str) {
 }
 
 #[cfg(unix)]
-fn synthetic_agent(config: bool) -> (tempfile::TempDir, AntigravityProvider) {
+pub(crate) fn synthetic_agent(config: bool) -> (tempfile::TempDir, AntigravityProvider) {
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("agy-synthetic");
     publish_test_executable(
@@ -142,6 +142,11 @@ for line in sys.stdin:
         if text == 'stall':
             while True: time.sleep(60)
         result = {'stopReason':'end_turn'}
+    elif method in ('session/set_config_option', 'session/set_model') and (root/'model-limited').exists():
+        send({'jsonrpc':'2.0','id':req['id'],'error':{'code':-32000,'message':'usage limit reached, try again in 10 minutes'}})
+        continue
+    elif method in ('session/set_config_option', 'session/set_model') and (root/'model-crash').exists():
+        sys.exit(1)
     elif method == 'session/set_config_option':
         assert p['configId'] == 'agent-model'
     elif method != 'session/set_model':
