@@ -44,6 +44,24 @@ fn run_delivery_defers_to_open_work_and_bounds_changing_messages() {
 }
 
 #[test]
+fn run_stops_with_a_notice_when_todos_or_goals_are_unreadable() {
+    use crate::todo::store::{TodoFile, todo_file_path};
+    let _guard = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let session_id = "session_unreadable_todos";
+    assert_eq!(todo_followup::run_stop_notice(false, session_id), None);
+    for file in [TodoFile::Todos, TodoFile::Goals] {
+        let path = todo_file_path(home.path(), session_id, file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "not json").unwrap();
+        let (reason, _) = todo_followup::run_stop_notice(false, session_id).unwrap();
+        assert_eq!(reason, "unreadable_todos");
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
 fn run_auto_poke_default_skips_quality_reviews_but_keeps_unfinished_work() {
     let mut spiked = test_todo(
         "a",

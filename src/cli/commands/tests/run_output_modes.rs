@@ -101,6 +101,43 @@ async fn run_legacy_related_directions_do_not_add_turns_in_all_output_modes() {
 }
 
 #[tokio::test]
+async fn unreadable_goals_stop_the_run_in_all_output_modes() {
+    use crate::todo::store::{TodoFile, todo_file_path};
+    let _guard = crate::storage::lock_test_env();
+    let _saved = SavedEnv::capture(&[
+        "JCODE_HOME",
+        "JCODE_RUN_AUTO_POKE",
+        "JCODE_RUN_AUTO_POKE_MAX_TURNS",
+    ]);
+    let home = tempfile::tempdir().unwrap();
+    crate::env::set_var("JCODE_HOME", home.path());
+    crate::env::set_var("JCODE_RUN_AUTO_POKE", "1");
+    crate::env::set_var("JCODE_RUN_AUTO_POKE_MAX_TURNS", "6");
+    for mode in ["plain", "capture", "ndjson"] {
+        let provider: Arc<dyn Provider> = Arc::new(TestProvider);
+        let mut agent = crate::agent::Agent::new(provider.clone(), Registry::empty());
+        let todos = [test_todo("deploy", "pending", "high", None, None)];
+        crate::todo::save_todos(agent.session_id(), &todos).unwrap();
+        let goals = todo_file_path(home.path(), agent.session_id(), TodoFile::Goals);
+        std::fs::write(goals, "not json").unwrap();
+        run_single_message_with_agent(
+            &mut agent,
+            provider,
+            "go".into(),
+            mode == "capture",
+            mode == "ndjson",
+        )
+        .await
+        .unwrap();
+        let session = crate::session::Session::load(agent.session_id()).unwrap();
+        assert!(
+            !user_texts(&session).any(crate::todo::is_auto_poke_message),
+            "{mode}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn two_tool_free_pokes_stop_in_all_output_modes() {
     let _guard = crate::storage::lock_test_env();
     let _saved = SavedEnv::capture(&[

@@ -83,6 +83,17 @@ pub fn todos_exist(session_id: &str) -> Result<bool> {
     Ok(todo_path(session_id)?.exists())
 }
 
+/// Fails when stored todos or goals exist but cannot be read. The tolerant
+/// loaders report those as empty.
+pub fn ensure_readable(session_id: &str) -> Result<()> {
+    load_for_update(session_id)?;
+    let goals = goals_path(session_id)?;
+    if goals.try_exists()? {
+        storage::read_json::<Vec<TodoGoal>>(&goals)?;
+    }
+    Ok(())
+}
+
 /// One writer per swarm, including workers replacing their own lane. Atomic
 /// JSON renames alone do not protect a read-modify-write, and locking the
 /// replaced file would leave the next reader locking a different inode.
