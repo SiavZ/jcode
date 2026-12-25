@@ -100,6 +100,40 @@ fn cloud_unreturned_work_is_rescued_and_move_proceeds() {
 }
 
 #[test]
+fn cloud_restore_keeps_a_folder_that_is_not_a_checkout() {
+    let (_root, stage, mut repo) = repository();
+    let parent = tempfile::tempdir().unwrap();
+    let dest = parent.path().join("project");
+    std::fs::create_dir(&dest).unwrap();
+    std::fs::write(dest.join("file.txt"), "only copy\n").unwrap();
+    repo.root = dest.to_string_lossy().into_owned();
+    // The second run finds the restored checkout and must not set it aside.
+    for _ in 0..2 {
+        restore_repo(
+            &repo,
+            &stage.path().join("repo.bundle"),
+            &stage.path().join("missing.tar"),
+            "earlier-session",
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(dest.join("file.txt")).unwrap(),
+        "original\n"
+    );
+    let saved: Vec<_> = std::fs::read_dir(parent.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| *path != dest)
+        .collect();
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert_eq!(
+        std::fs::read_to_string(saved[0].join("file.txt")).unwrap(),
+        "only copy\n"
+    );
+}
+
+#[test]
 fn cloud_restore_accepts_unchanged_snapshot_on_retry() {
     let (root, stage, _) = repository();
     std::fs::write(root.path().join("file.txt"), "local uncommitted work\n").unwrap();
