@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import select
 import shutil
 import signal
 import socket
@@ -332,6 +333,7 @@ class JsonLineProc:
             stderr=subprocess.DEVNULL, preexec_fn=os.setsid, text=True, bufsize=1,
         )
         self.pgid = os.getpgid(self.proc.pid)
+        self.buffer = b""
         self.tool_uses = 0
         self.last_result = ""
 
@@ -341,10 +343,17 @@ class JsonLineProc:
 
     def read_until(self, done, timeout: float = 600) -> str | None:
         deadline = time.time() + timeout
-        while time.time() < deadline:
-            line = self.proc.stdout.readline()
-            if not line:
-                return "process exited"
+        # readline() would block past the deadline on a silent tool.
+        stdout = self.proc.stdout.fileno()
+        while (left := deadline - time.time()) > 0:
+            if b"\n" not in self.buffer:
+                if select.select([stdout], [], [], left)[0]:
+                    chunk = os.read(stdout, 65536)
+                    if not chunk:
+                        return "process exited"
+                    self.buffer += chunk
+                continue
+            line, self.buffer = self.buffer.split(b"\n", 1)
             try:
                 ev = json.loads(line)
             except json.JSONDecodeError:
