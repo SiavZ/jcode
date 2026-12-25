@@ -2809,7 +2809,7 @@
     ["crates/jcode-base/src/usage/anthropic_fetch.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 359, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/anthropic_reset.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 483, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/anthropic_reset_tests.rs", "test", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 247, "reviewed", "verified"],
-    ["crates/jcode-base/src/usage/anthropic_response.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 326, "reviewed", "verified"],
+    ["crates/jcode-base/src/usage/anthropic_response.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 327, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/antigravity.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 105, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/api_keys.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 404, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/banked.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 188, "reviewed", "verified"],
