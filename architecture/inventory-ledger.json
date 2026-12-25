@@ -1183,7 +1183,7 @@
     ["crates/jcode-app-core/src/server/turn_failover/retry.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 86, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/turn_failover/retry_tests.rs", "test", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 230, "pending", "missing"],
     ["crates/jcode-app-core/src/server/turn_failover/tests.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 324, "reviewed", "verified"],
-    ["crates/jcode-app-core/src/server/turn_failover/tests/claude_code.rs", "test", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 474, "reviewed", "verified"],
+    ["crates/jcode-app-core/src/server/turn_failover/tests/claude_code.rs", "test", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 475, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/turn_failover/tests/claude_code/replayed_work.rs", "test", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 89, "pending", "unverified-metadata"],
     ["crates/jcode-app-core/src/server/turn_failover/tests/message_turns.rs", "test", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 257, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/turn_failover_helpers_01.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 221, "reviewed", "verified"],
