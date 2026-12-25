@@ -5814,7 +5814,7 @@
     ["crates/jcode-tui/src/tui/session_picker_tests/ranking.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 233, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/session_picker_tests/refresh_keys.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 281, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/session_picker_tests/resume_canvas.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 382, "reviewed", "verified"],
-    ["crates/jcode-tui/src/tui/session_picker_tests/scrolling.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 392, "reviewed", "verified"],
+    ["crates/jcode-tui/src/tui/session_picker_tests/scrolling.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 389, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/session_picker_tests/search_keys.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 332, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/session_picker_tests/search_refresh.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 317, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/session_picker_tests/startup_benchmarks.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 123, "reviewed", "verified"],
