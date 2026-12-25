@@ -105,9 +105,7 @@ impl Agent {
                 self.add_message_ext(Role::Assistant, content_blocks, None, token_usage);
             self.push_embedding_snapshot_if_semantic(&round.text_content);
             self.session.save()?;
-            round
-                .unsaved_work
-                .store(false, std::sync::atomic::Ordering::Relaxed);
+            round.open_work.all_saved();
             self.record_model_turn_usage(usage_turn_id);
             Some(message_id)
         } else {

@@ -155,7 +155,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         {
             lease.ran_tools.store(true, Ordering::Relaxed);
         }
-        let unsaved = turn_lease.is_some_and(|l| l.unsaved_work.load(Ordering::Relaxed));
+        let unsaved = turn_lease.is_some_and(|l| l.open_work.forbids_retry());
         let decision = if refused || unsaved {
             UsageLimitDecision::NotUsageLimit
         } else if let Some(state) = restored.take() {

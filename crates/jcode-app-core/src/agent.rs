@@ -17,6 +17,7 @@
 // ├── crates/jcode-app-core/src/agent/lifecycle.rs
 // ├── crates/jcode-app-core/src/agent/messages.rs
 // ├── crates/jcode-app-core/src/agent/model_usage_tests.rs
+// ├── crates/jcode-app-core/src/agent/open_work.rs
 // ├── crates/jcode-app-core/src/agent/planning.rs
 // ├── crates/jcode-app-core/src/agent/prompting.rs
 // ├── crates/jcode-app-core/src/agent/provider.rs
@@ -194,6 +195,7 @@ mod lifecycle;
 mod messages;
 #[cfg(test)]
 mod model_usage_tests;
+mod open_work;
 mod planning;
 mod prompting;
 mod provider;

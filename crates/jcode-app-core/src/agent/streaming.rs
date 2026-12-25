@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/agent.rs
 // ├── crates/jcode-app-core/src/agent/interrupts.rs
 // ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/open_work.rs
 // ├── crates/jcode-app-core/src/agent/provider/settings.rs
 // ├── crates/jcode-app-core/src/agent/response_recovery.rs
 // ├── crates/jcode-app-core/src/agent/response_recovery/continuation.rs
@@ -405,7 +406,7 @@ pub(super) struct StreamRound {
     pub(super) openai_native_compaction: Option<(String, usize, Option<u64>, String)>,
     pub(super) executed_native_tool: bool,
     pub(super) ran_tools: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    pub(super) unsaved_work: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(super) open_work: super::open_work::OpenWork,
     pub(super) provider_name: String,
     pub(super) store_reasoning_content: bool,
 }
@@ -425,7 +426,7 @@ impl StreamRound {
     pub(super) fn for_turn(provider_name: String, lease: &super::TurnLease) -> Self {
         Self {
             ran_tools: lease.ran_tools.clone(),
-            unsaved_work: lease.unsaved_work.clone(),
+            open_work: lease.open_work.clone(),
             ..Self::new(provider_name)
         }
     }
@@ -445,6 +446,9 @@ impl StreamRound {
 
     // A replay discards output but cannot undo a native tool's side effects.
     pub(super) fn rollback(&mut self) {
+        let drafts = self.tool_calls.iter().map(|call| &call.id);
+        let drafts = drafts.chain(self.streaming_tools.keys());
+        self.open_work.taken_back(drafts);
         self.text_content.clear();
         self.tool_calls.clear();
         self.current_tool = None;

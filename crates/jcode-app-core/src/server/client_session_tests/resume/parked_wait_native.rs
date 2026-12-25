@@ -7,7 +7,10 @@ use crate::provider::{NativeToolResult, NativeToolResultSender};
 /// Reports work the way Cursor and hosted tools do, with no `ToolUseStart`.
 /// Script per request: 'C' a jcode tool then the limit, 'O' the same then an
 /// overload, 'G' a generated image, 'P' hosted code execution or 'W' a hosted
-/// web search and then the limit, 'L' the limit, 'V' an overload, else an answer.
+/// web search and then the limit, 'L' the limit, 'V' an overload, 'I' a response
+/// that is only an image, else an answer. As Claude Code shows them, each then
+/// limited: 'M' a jcode tool with its result, 'U' one whose result never came,
+/// 'S' one its subagent ran, of which only the subagent's own result is shown.
 #[derive(Clone)]
 struct Native {
     name: &'static str,
@@ -45,6 +48,10 @@ impl Native {
         *self.calls.lock().unwrap()
     }
 
+    fn image(&self) -> std::path::PathBuf {
+        self.effect.with_extension("png")
+    }
+
     fn effects(&self) -> usize {
         std::fs::read_to_string(&self.effect).map_or(0, |text| text.lines().count())
     }
@@ -69,35 +76,65 @@ impl Provider for Native {
             provider: "anthropic".into(),
             item: json!({"type":"server_tool_use","id":"s1","name":name,"input":{}}),
         };
+        let native = |request_id: String| StreamEvent::NativeToolCall {
+            request_id,
+            tool_name: "bash".into(),
+            input: json!({
+                "command": format!("echo deployed >> '{}'", self.effect.display()),
+                "intent": "deploy",
+            }),
+        };
+        let image = |path: String| StreamEvent::GeneratedImage {
+            id: "i1".into(),
+            path,
+            metadata_path: None,
+            output_format: "png".into(),
+            revised_prompt: None,
+        };
+        let shown = |id: &str, name: &str, ran: &str| {
+            let (id, name) = (id.into(), name.into());
+            vec![
+                StreamEvent::ToolUseStart { id, name },
+                StreamEvent::ToolInputDelta("{}".into()),
+                StreamEvent::ToolUseEnd,
+                native(format!(
+                    "{}{ran}",
+                    jcode_provider_core::CLAUDE_MCP_REQUEST_PREFIX
+                )),
+            ]
+        };
         let work = match kind {
-            'C' | 'O' => Some(StreamEvent::NativeToolCall {
-                request_id: format!("n{call}"),
-                tool_name: "bash".into(),
-                input: json!({
-                    "command": format!("echo deployed >> '{}'", self.effect.display()),
-                    "intent": "deploy",
-                }),
-            }),
-            'G' => Some(StreamEvent::GeneratedImage {
-                id: "i1".into(),
-                path: "image.png".into(),
-                metadata_path: None,
-                output_format: "png".into(),
-                revised_prompt: None,
-            }),
-            'P' => Some(hosted("code_execution")),
-            'W' => Some(hosted("web_search")),
+            'C' | 'O' => vec![native(format!("n{call}"))],
+            'M' | 'U' => shown("toolu_own", "bash", "toolu_own"),
+            'S' => shown("toolu_agent", "subagent", "toolu_nested"),
+            'G' => vec![image("image.png".into())],
+            'I' => vec![image(self.image().display().to_string())],
+            'P' => vec![hosted("code_execution")],
+            'W' => vec![hosted("web_search")],
+            _ => vec![],
+        };
+        let result = match kind {
+            'M' => Some("toolu_own"),
+            'S' => Some("toolu_agent"),
             _ => None,
         };
         let results = self.results.clone();
         Ok(Box::pin(async_stream::stream! {
-            if let Some(work) = work {
-                yield Ok(work);
+            for event in work {
+                yield Ok(event);
             }
-            if matches!(kind, 'C' | 'O') {
+            if matches!(kind, 'C' | 'O' | 'M' | 'U' | 'S') {
                 results.lock().await.recv().await.unwrap();
             }
+            if let Some(id) = result {
+                yield Ok(StreamEvent::ToolResult {
+                    tool_use_id: id.into(),
+                    content: "deployed".into(),
+                    is_error: false,
+                });
+            }
             match kind {
+                'I' => yield Ok(StreamEvent::MessageEnd { stop_reason: None }),
                 'A' => {
                     yield Ok(StreamEvent::TextDelta("answered".into()));
                     yield Ok(StreamEvent::MessageEnd { stop_reason: None });
@@ -118,7 +155,11 @@ impl Provider for Native {
     }
 
     fn handles_tools_internally(&self) -> bool {
-        self.name == "cursor"
+        matches!(self.name, "cursor" | "claude-code")
+    }
+
+    fn supports_image_input(&self) -> bool {
+        self.name == "openai"
     }
 
     fn native_result_sender(&self) -> Option<NativeToolResultSender> {
@@ -203,6 +244,7 @@ fn work_the_transcript_does_not_hold_is_never_sent_again() {
     for (case, name, script) in [
         ("command, overload", "cursor", "OO"),
         ("command, limit", "cursor", "C"),
+        ("tool without a result", "claude-code", "U"),
         ("generated image", "openai", "G"),
         ("hosted code execution", "claude", "P"),
     ] {
@@ -215,10 +257,57 @@ fn work_the_transcript_does_not_hold_is_never_sent_again() {
         eprintln!(
             "{case}: (requests, effects) {live:?}, {calls} requests after the restart, {message:?} {retry_after:?} {told:?}"
         );
-        let effects = usize::from(name == "cursor");
+        let effects = usize::from(matches!(name, "cursor" | "claude-code"));
         let terminal = message.contains(crate::network_retry::INFERENCE_NO_REPLAY);
         if (live, calls, retry_after, terminal) != ((1, effects), 1, None, true) || !told.is_empty()
         {
+            wrong.push(case);
+        }
+    }
+    assert_eq!(wrong, Vec::<&str>::new());
+}
+
+/// R3B-2: the saved result tells of the command, so the turn waits for the
+/// reset like any other and goes on from that result.
+#[test]
+fn a_claude_code_turn_waits_after_a_jcode_tool_with_a_saved_result() {
+    let mut wrong = Vec::new();
+    for (case, script) in [("own call", "M"), ("call of a subagent", "S")] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let provider = Native::new("claude-code", script);
+        let id = idle_session();
+        let told = real_daemon(&provider, move |server| async move {
+            let mut client = start_native(&server, &id).await;
+            let told = StdMutex::new(None);
+            let limited = client.until(|event| match event {
+                ServerEvent::Error {
+                    message,
+                    server_resumes,
+                    ..
+                } => {
+                    *told.lock().unwrap() = Some((message.clone(), *server_resumes));
+                    true
+                }
+                _ => false,
+            });
+            let limited = tokio::time::timeout(Duration::from_secs(60), limited).await;
+            limited.expect("the limit is told");
+            let told = told.into_inner().unwrap().unwrap();
+            if told.1 {
+                // Stands in for the reset, two hours of real time away.
+                let agent = server.sessions.read().await[&id].clone();
+                let agent = agent.lock().await;
+                usage_limit_resume::resume_after_account_change(&agent, "claude-code", None);
+                drop(agent);
+                let answer = client.until(|event| matches!(event, ServerEvent::TextDelta { .. }));
+                let answer = tokio::time::timeout(Duration::from_secs(60), answer).await;
+                answer.expect("the turn goes on");
+            }
+            std::mem::forget(client);
+            told
+        });
+        let seen = (provider.calls(), provider.effects());
+        if (told.1, seen) != (true, (2, 1)) {
             wrong.push(case);
         }
     }
