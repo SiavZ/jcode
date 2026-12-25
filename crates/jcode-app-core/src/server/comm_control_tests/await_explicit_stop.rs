@@ -16,9 +16,18 @@
 // └── external: tokio [test]
 #[tokio::test]
 async fn await_members_pending_all_observes_explicit_stop_by_resolved_id() {
-    let (_env, _dir) = RuntimeEnvGuard::new();
+    use crate::server::reload_recovery as store;
+    let (_env, dir) = RuntimeEnvGuard::new();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", dir.path());
     let owner = "session_owner_123_abc";
     let peer = "session_duck_456_def";
+    // A reload cut the worker's turn and nothing continued it yet.
+    let directive = crate::tool::selfdev::ReloadRecoveryDirective {
+        continuation_message: "continue".into(),
+        ..Default::default()
+    };
+    let role = store::ReloadRecoveryRole::Headless;
+    store::persist_intent("reload-1", peer, role, directive, "reload").unwrap();
     let swarm = "stop-test";
     let mut worker = owned_member(peer, swarm, "running", owner);
     worker.friendly_name = Some("duck".into());
@@ -81,6 +90,10 @@ async fn await_members_pending_all_observes_explicit_stop_by_resolved_id() {
         stop_rx.recv().await,
         Some(ServerEvent::Done { id: 2 })
     ));
+    assert!(
+        !store::has_pending_for_session(peer),
+        "whoever opens the stopped worker runs its turn again"
+    );
     for _ in 0..2 {
         let Some(ServerEvent::CommAwaitMembersResponse {
             completed,
