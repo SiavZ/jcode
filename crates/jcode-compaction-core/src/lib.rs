@@ -144,26 +144,56 @@ pub fn compacted_summary_text_block(summary: &str) -> String {
     format!("## Previous Conversation Summary\n\n{}\n\n---\n\n", summary)
 }
 
+/// Build the summary request. Also returns how many leading messages it represents:
+/// the caller must keep the others, because the summary knows nothing about them.
+/// Zero means that the previous summary leaves no room for even the first turn.
 pub fn build_compaction_prompt(
     messages: &[Message],
     existing_summary: Option<&Summary>,
     max_prompt_chars: usize,
-) -> String {
-    let mut conversation_text = build_compaction_conversation_text(messages, existing_summary);
+) -> (String, usize) {
+    let (mut conversation_text, ends) = conversation_text_with_ends(messages, existing_summary);
+    let mut covered = messages.len();
     let overhead = SUMMARY_PROMPT.len() + 50;
     if conversation_text.len() + overhead > max_prompt_chars && max_prompt_chars > overhead {
         let budget = max_prompt_chars - overhead;
-        conversation_text = truncate_str_boundary(&conversation_text, budget).to_string();
-        conversation_text
-            .push_str("\n\n... [earlier conversation truncated to fit context window]\n");
+        let fitting = ends.iter().take_while(|end| **end <= budget).count();
+        covered = safe_compaction_cutoff(messages, fitting);
+        let previous = conversation_text_with_ends(&[], existing_summary).0.len();
+        if covered == 0 && previous <= budget / 2 {
+            // The first turn alone is too long. Cut it, so that compaction still makes progress.
+            covered = (1..=messages.len())
+                .find(|&count| safe_compaction_cutoff(messages, count) == count)
+                .unwrap_or(0);
+        }
+        if let Some(end) = covered.checked_sub(1).and_then(|last| ends.get(last)) {
+            conversation_text.truncate(*end);
+        }
+        if conversation_text.len() > budget {
+            conversation_text = truncate_str_boundary(&conversation_text, budget).to_string();
+            conversation_text
+                .push_str("\n\n... [earlier conversation truncated to fit context window]\n");
+        }
     }
-    format!("{}\n\n---\n\n{}", conversation_text, SUMMARY_PROMPT)
+    (
+        format!("{}\n\n---\n\n{}", conversation_text, SUMMARY_PROMPT),
+        covered,
+    )
 }
 
 pub fn build_compaction_conversation_text(
     messages: &[Message],
     existing_summary: Option<&Summary>,
 ) -> String {
+    conversation_text_with_ends(messages, existing_summary).0
+}
+
+/// The conversation as text, and the offset at which each message ends.
+fn conversation_text_with_ends(
+    messages: &[Message],
+    existing_summary: Option<&Summary>,
+) -> (String, Vec<usize>) {
+    let mut ends = Vec::with_capacity(messages.len());
     let mut conversation_text = String::new();
     if let Some(summary) = existing_summary {
         conversation_text.push_str("## Previous Summary\n\n");
@@ -235,8 +265,9 @@ pub fn build_compaction_conversation_text(
             }
         }
         conversation_text.push('\n');
+        ends.push(conversation_text.len());
     }
-    conversation_text
+    (conversation_text, ends)
 }
 
 pub fn truncate_str_boundary(value: &str, max_bytes: usize) -> &str {

@@ -1,5 +1,116 @@
 use super::*;
 
+struct RestoreHome(Option<std::ffi::OsString>);
+
+impl Drop for RestoreHome {
+    fn drop(&mut self) {
+        if let Some(home) = &self.0 {
+            crate::env::set_var("JCODE_HOME", home);
+        } else {
+            crate::env::remove_var("JCODE_HOME");
+        }
+        crate::config::Config::invalidate_cache();
+    }
+}
+
+/// Leaves room for 4,000 characters of summary request. Records every request.
+#[derive(Clone, Default)]
+struct SmallWindowProvider(Arc<std::sync::Mutex<Vec<String>>>);
+
+#[async_trait::async_trait]
+impl Provider for SmallWindowProvider {
+    async fn complete(
+        &self,
+        _messages: &[Message],
+        _tools: &[crate::message::ToolDefinition],
+        _system: &str,
+        _resume_session_id: Option<&str>,
+    ) -> Result<EventStream> {
+        unreachable!("compaction uses simple completion")
+    }
+
+    fn name(&self) -> &str {
+        "small-window"
+    }
+
+    fn context_window(&self) -> usize {
+        5_000
+    }
+
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(self.clone())
+    }
+
+    async fn complete_simple_with_usage(
+        &self,
+        prompt: &str,
+        _system: &str,
+    ) -> Result<(String, jcode_provider_core::SimpleCompletionUsage)> {
+        assert!(prompt.len() <= 4_000);
+        self.0.lock().unwrap().push(prompt.to_string());
+        Ok(("summary".to_string(), Default::default()))
+    }
+}
+
+#[test]
+fn messages_that_do_not_fit_the_summary_request_are_not_dropped() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
+    crate::env::set_var("JCODE_HOME", home.path());
+    crate::config::Config::invalidate_cache();
+
+    let mut messages = vec![
+        make_text_message(Role::User, &format!("FIRST {}", "a".repeat(1_800))),
+        make_text_message(Role::User, &format!("{} LAST", "b".repeat(1_800))),
+    ];
+    messages.extend(vec![
+        make_text_message(Role::User, "recent");
+        RECENT_TURNS_TO_KEEP
+    ]);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let mut manager = CompactionManager::new().with_budget(1_000);
+        for _ in &messages {
+            manager.notify_message_added();
+        }
+        manager.update_observed_input_tokens(850);
+        let provider = SmallWindowProvider::default();
+        manager
+            .force_compact_with(&messages, Arc::new(provider.clone()))
+            .unwrap();
+        assert_eq!(manager.pending_cutoff, 2);
+        while manager.is_compacting() {
+            tokio::task::yield_now().await;
+            manager.check_and_apply_compaction_with(&messages);
+        }
+        assert!(!provider.0.lock().unwrap()[0].contains("LAST"));
+        assert_eq!(manager.compacted_count, 1);
+        let active = manager.active_messages(&messages);
+        assert_eq!(active.len(), messages.len() - 1);
+        assert!(matches!(
+            &active[0].content[0],
+            ContentBlock::Text { text, .. } if text.ends_with("LAST")
+        ));
+
+        // A transfer hands over only the summary, so every message must reach it.
+        let provider = SmallWindowProvider::default();
+        let state =
+            build_transfer_compaction_state(Arc::new(provider.clone()), messages.clone(), None)
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(state.covers_up_to_turn, messages.len());
+        let requests = provider.0.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].contains("FIRST"));
+        assert!(requests[1].contains("## Previous Summary") && requests[1].contains("LAST"));
+    });
+}
+
 #[test]
 fn max_context_tokens_caps_budget_from_large_window_models() {
     // A 1M-window model with the default 0.80 trigger lets a session reach
@@ -48,17 +159,6 @@ fn proactive_floor_accepts_tokens_or_percentage() {
 #[test]
 fn max_context_tokens_applies_at_construction_and_reloads_before_requests() {
     let _lock = crate::storage::lock_test_env();
-    struct RestoreHome(Option<std::ffi::OsString>);
-    impl Drop for RestoreHome {
-        fn drop(&mut self) {
-            if let Some(home) = &self.0 {
-                crate::env::set_var("JCODE_HOME", home);
-            } else {
-                crate::env::remove_var("JCODE_HOME");
-            }
-            crate::config::Config::invalidate_cache();
-        }
-    }
     let home = tempfile::tempdir().unwrap();
     let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
     crate::env::set_var("JCODE_HOME", home.path());
