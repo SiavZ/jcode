@@ -103,7 +103,13 @@ fn durable_claim_restart_retry_fence_and_cancel() {
     let old_token = claim.token.clone();
     let original = claim.item.clone();
     drop(claim);
-    let recovered = second.claim_direct().unwrap().unwrap();
+    // A child another test is starting may hold a copy of the lock until its exec.
+    let recovered = (0..500)
+        .find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            second.claim_direct().unwrap()
+        })
+        .unwrap();
     assert_eq!(recovered.item, original);
     assert_ne!(old_token, recovered.token);
     // A stale receipt cannot acknowledge a replacement claim.

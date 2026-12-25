@@ -94,7 +94,8 @@ fn owner_lock_excludes_second_descriptor_and_releases() {
         Err(std::fs::TryLockError::WouldBlock)
     ));
     drop(first);
-    second.try_lock().unwrap();
+    // Waits: a child another test is starting may hold a copy until its exec.
+    second.lock().unwrap();
 }
 
 #[cfg(unix)]
