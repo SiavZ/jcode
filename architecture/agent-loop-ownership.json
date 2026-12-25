@@ -1079,6 +1079,7 @@
         {"target": "crates/jcode-app-core/src/agent.rs", "kind": "static", "usage": "runtime", "evidence": "STREAM_KEEPALIVE_PONG_ID, Agent"},
         {"target": "crates/jcode-app-core/src/agent/interrupts.rs", "kind": "static", "usage": "runtime", "evidence": "self.soft_interrupt_queue"},
         {"target": "crates/jcode-app-core/src/agent/messages.rs", "kind": "static", "usage": "runtime", "evidence": "self.add_message"},
+        {"target": "crates/jcode-app-core/src/agent/open_work.rs", "kind": "static", "usage": "runtime", "evidence": "StreamRound.open_work"},
         {"target": "crates/jcode-app-core/src/agent/provider/settings.rs", "kind": "static", "usage": "runtime", "evidence": "self.working_dir"},
         {"target": "crates/jcode-app-core/src/agent/response_recovery.rs", "kind": "static", "usage": "runtime", "evidence": "Agent::is_guardrail_stop_reason"},
         {"target": "crates/jcode-app-core/src/agent/response_recovery/continuation.rs", "kind": "static", "usage": "runtime", "evidence": "Agent::should_continue_after_stop_reason"},
@@ -1625,6 +1626,7 @@
       "registrations": ["agent.rs mod turn_ownership"],
       "outbound": [
         {"target": "crates/jcode-agent-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "InterruptSignal"},
+        {"target": "crates/jcode-app-core/src/agent/open_work.rs", "kind": "static", "usage": "runtime", "evidence": "TurnLease.open_work"},
         {"target": "crates/jcode-app-core/src/agent/turn_ownership/swarm_nudge.rs", "kind": "static", "usage": "runtime", "evidence": "mod swarm_nudge and initialize TurnLease.swarm_nudge with Default::default() in new_lease"},
         {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "crate::protocol::TurnIdentity"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result, anyhow::anyhow, anyhow::ensure"},
