@@ -224,7 +224,8 @@ impl Fixture {
 fn seed(resource: &str, entry: StoredOAuth) {
     let path = store_path().unwrap();
     let file = open_store_lock(&path).unwrap();
-    file.try_lock().unwrap();
+    // Waits: a child another test is starting may hold a copy until its exec.
+    file.lock().unwrap();
     let mut store = load_store_at(&path).unwrap();
     let key = canonical_resource(resource);
     store.servers.insert(key.clone(), entry);

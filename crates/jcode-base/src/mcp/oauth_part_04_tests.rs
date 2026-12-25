@@ -445,10 +445,11 @@ async fn cross_process_lock_contends_and_releases_without_blocking_runtime() {
         _ = tokio::time::sleep(Duration::from_millis(30)) => (),
     }
     drop(first);
-    let acquired = tokio::time::timeout(Duration::from_secs(1), pending)
+    let acquired = tokio::time::timeout(Duration::from_secs(20), pending)
         .await
         .unwrap()
         .unwrap();
     drop(acquired);
-    second.try_lock().unwrap();
+    // Waits: a child another test is starting may hold a copy until its exec.
+    second.lock().unwrap();
 }
