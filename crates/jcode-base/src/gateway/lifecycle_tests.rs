@@ -276,8 +276,11 @@ async fn gateway_answers_others_while_a_change_waits_for_the_registry() {
     let mut revoked = Ok(vec![]);
     for _ in 0..TRIES {
         let path = fixture.path.clone();
-        let revoke = async { tokio::spawn(async move { authority::revoke(path, "laptop") }) };
-        revoked = fixture.while_held(revoke).await.await.unwrap();
+        let revoke = futures::future::lazy(move |_| {
+            tokio::spawn(async move { authority::revoke(path, "laptop") })
+        });
+        let revoking = fixture.while_held(revoke).await;
+        revoked = revoking.await.unwrap();
         if revoked.is_ok() {
             break;
         }
