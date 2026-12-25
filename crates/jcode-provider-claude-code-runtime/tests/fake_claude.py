@@ -4,6 +4,7 @@
 # Outbound module/file tree:
 # crates/jcode-provider-claude-code-runtime/tests/fake_claude.py
 # ├── crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py
+# ├── crates/jcode-provider-claude-code-runtime/tests/fake_claude_steer.py
 # ├── external: json [test]
 # ├── external: os [test]
 # ├── external: sys [test]
@@ -31,6 +32,8 @@ first word of each user prompt:
   queuedlimit -> the CLI's own follow-up, queued ahead of ours, is rejected for a limit
   lateresult  -> a subagent's jcode MCP call is still open when the turn ends
   selfdone    -> end the turn, then a self-started turn with no tool request
+  steps N     -> N tool calls, taking steers at each boundary like the real CLI;
+                 steers left at the end run as the next command (see fake_claude_steer.py)
   acked       -> a plain answer, acknowledged with command_lifecycle (the real CLI)
   preack      -> a self-started turn's limit rejection lands before ours is acknowledged
   racefollow  -> a self-started turn's result (no uuids) lands inside our prompt's turn
@@ -53,6 +56,7 @@ import uuid
 
 sys.dont_write_bytecode = True
 from fake_claude_startup import initialize, mcp_handshake, start, usage
+from fake_claude_steer import Steps
 
 log_path = os.environ.get("FAKE_CLAUDE_LOG")
 state_dir = os.environ.get("FAKE_CLAUDE_STATE", "/tmp")
@@ -397,6 +401,8 @@ def turn(msg):
                                                     "_meta": {"claudecode/toolUseId": "toolu_late"}}}})
         assistant_text("ended")
         result(user_uuid)
+    elif cmd == "steps":
+        steps.run(user_uuid, words[1:])
     elif cmd in ("acked", "preack"):
         def lifecycle(state):
             send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
@@ -489,6 +495,7 @@ def turn(msg):
 
 
 last_prompt = None
+steps = Steps(send, read_line, assistant_text, result, session_id)
 
 while True:
     msg = read_line()

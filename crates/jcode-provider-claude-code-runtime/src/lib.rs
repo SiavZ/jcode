@@ -2,6 +2,7 @@
 // Invariants: Independent forks copy account and model selection while starting with no child or resume cursor.
 // Outbound module/file tree:
 // crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/account_refresh.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/background.rs
@@ -150,6 +151,8 @@ pub struct ClaudeCodeProvider {
     session_context: Arc<StdMutex<jcode_provider_core::SessionLaunchContext>>,
     /// Planning and client approval for native tools of the session served.
     tool_approval: Arc<StdMutex<jcode_provider_core::ToolApprovalBinding>>,
+    /// The agent's queue of messages sent mid-turn, for the next request only.
+    steer_queue: Arc<StdMutex<Option<jcode_agent_runtime::SoftInterruptQueue>>>,
 }
 
 impl Default for ClaudeCodeProvider {
@@ -225,6 +228,7 @@ impl ClaudeCodeProvider {
             host_tool_executor: Arc::new(AtomicBool::new(false)),
             session_context: Default::default(),
             tool_approval: Default::default(),
+            steer_queue: Default::default(),
         }
     }
 
@@ -287,6 +291,7 @@ impl ClaudeCodeProvider {
             host_tool_executor: Arc::new(AtomicBool::new(false)),
             session_context: Default::default(),
             tool_approval: Default::default(),
+            steer_queue: Default::default(),
         }
     }
 }

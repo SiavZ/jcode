@@ -1,0 +1,298 @@
+// Purpose: Prove a message queued mid-turn reaches the running CLI once and is taken back when it cannot run.
+// Invariants: Assert what the child read on stdin and what is left in jcode's queue, not only stream output.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/cases/steer.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+use super::*;
+use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource};
+use jcode_provider_core::EventStream;
+
+struct Turn {
+    queue: SoftInterruptQueue,
+    stream: EventStream,
+    events: Vec<StreamEvent>,
+}
+
+impl Turn {
+    async fn start(provider: &ClaudeCodeProvider, prompt: &str) -> Self {
+        let queue = SoftInterruptQueue::default();
+        provider.set_soft_interrupt_queue(queue.clone());
+        let stream = provider
+            .complete(&[Message::user(prompt)], &tools(), SYSTEM, None)
+            .await
+            .unwrap();
+        Self {
+            queue,
+            stream,
+            events: Vec::new(),
+        }
+    }
+
+    fn push(&self, content: &str, source: SoftInterruptSource) {
+        self.queue.lock().unwrap().push(SoftInterruptMessage {
+            content: content.into(),
+            images: vec![("image/png".into(), "AAAA".into())],
+            urgent: false,
+            source,
+            client_id: Some(format!("id-{content}")),
+        });
+    }
+
+    fn queued(&self) -> Vec<String> {
+        let queue = self.queue.lock().unwrap();
+        queue.iter().map(|m| m.content.clone()).collect()
+    }
+
+    /// Collect events through the first match, or to the end of the stream.
+    /// Takes a started steer off the queue, as the agent does.
+    async fn read_until(&mut self, last: impl Fn(&StreamEvent) -> bool) {
+        let read = async {
+            while let Some(event) = self.stream.next().await {
+                let event = event.unwrap();
+                if let StreamEvent::SoftInterruptRelayed { client_ids, .. } = &event {
+                    self.queue
+                        .lock()
+                        .unwrap()
+                        .retain(|m| m.client_id.as_ref() != client_ids.first());
+                }
+                let done = last(&event);
+                self.events.push(event);
+                if done {
+                    break;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), read)
+            .await
+            .expect("the turn goes on");
+    }
+
+    fn at(&self, find: impl Fn(&StreamEvent) -> bool) -> usize {
+        let hits: Vec<usize> = (0..self.events.len())
+            .filter(|&i| find(&self.events[i]))
+            .collect();
+        assert_eq!(hits.len(), 1, "exactly once: {:?}", self.events);
+        hits[0]
+    }
+
+    fn injected(&self) -> bool {
+        self.events.iter().any(is_injection)
+    }
+}
+
+fn is_injection(event: &StreamEvent) -> bool {
+    matches!(event, StreamEvent::SoftInterruptRelayed { .. })
+}
+
+fn is_end(event: &StreamEvent) -> bool {
+    matches!(event, StreamEvent::MessageEnd { .. })
+}
+
+fn is_text(event: &StreamEvent) -> bool {
+    matches!(event, StreamEvent::TextDelta(_))
+}
+
+fn is_tool_start(event: &StreamEvent) -> bool {
+    matches!(event, StreamEvent::ToolUseStart { .. })
+}
+
+/// Let the fake's tool `step` return.
+fn finish_step(fake: &Fake, step: usize) {
+    std::fs::write(fake.root.join(format!("step-{step}")), "").unwrap();
+}
+
+/// Wait until the child read a line that matches.
+async fn child_read(fake: &Fake, find: impl Fn(&Value) -> bool) -> Value {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        // The last line may still be half written.
+        let log = std::fs::read_to_string(fake.root.join("argv.log.stdin")).unwrap_or_default();
+        let found = log
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .map(|row| row["message"].clone())
+            .find(&find);
+        if let Some(line) = found {
+            return line;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "not read: {log}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+fn says(line: &Value, text: &str) -> bool {
+    line["type"] == "user" && line["message"]["content"].to_string().contains(text)
+}
+
+fn is_control(line: &Value, subtype: &str) -> bool {
+    line["request"]["subtype"] == subtype
+}
+
+fn prompts(fake: &Fake) -> Vec<String> {
+    fake.inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .map(|row| {
+            let content = row["message"]["message"]["content"].as_array().unwrap();
+            content.last().unwrap()["text"].as_str().unwrap().into()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn steer_is_injected_at_the_next_tool_boundary() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let mut turn = Turn::start(&provider, "steps 3").await;
+    finish_step(&fake, 1);
+    turn.read_until(|e| matches!(e, StreamEvent::ToolResult { .. }))
+        .await;
+    turn.read_until(is_tool_start).await;
+    turn.push("turn left", SoftInterruptSource::User);
+    let line = child_read(&fake, |line| says(line, "turn left")).await;
+    assert_eq!(line["message"]["content"][0]["type"], "image");
+    assert_eq!(line["message"]["content"][1]["text"], "turn left");
+    assert_eq!(turn.queued(), ["turn left"], "queued until it starts");
+
+    finish_step(&fake, 2);
+    turn.read_until(is_injection).await;
+    assert!(turn.queued().is_empty());
+    assert!(!ended(&turn.events), "reported while the reply still runs");
+    finish_step(&fake, 3);
+    turn.read_until(|_| false).await;
+
+    let injected = turn.at(is_injection);
+    let StreamEvent::SoftInterruptRelayed { client_ids, .. } = &turn.events[injected] else {
+        unreachable!()
+    };
+    assert_eq!(client_ids, &["id-turn left"]);
+    let result = turn.at(
+        |e| matches!(e, StreamEvent::ToolResult { tool_use_id, .. } if tool_use_id == "toolu_step2"),
+    );
+    let reply = turn.at(|e| matches!(e, StreamEvent::TextDelta(t) if t == "steered:turn left"));
+    assert!(result < injected && injected < reply, "{:?}", turn.events);
+    assert!(reply < turn.at(is_end), "{:?}", turn.events);
+    assert_eq!(prompts(&fake), ["steps 3", "turn left"]);
+    provider.shutdown().await;
+}
+
+/// The CLI runs a steer left at the turn's end as its next command. The same
+/// stream shows it, and the next prompt sends neither again.
+#[tokio::test]
+async fn steer_sent_after_the_last_tool_runs_in_the_same_turn() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let mut turn = Turn::start(&provider, "steps 0 late").await;
+    turn.read_until(is_text).await;
+    turn.push("one more", SoftInterruptSource::User);
+    turn.read_until(|_| false).await;
+
+    let injected = turn.at(is_injection);
+    assert_eq!(turn.at(is_end), turn.events.len() - 1);
+    assert_eq!(text(&turn.events[..injected]), "final");
+    assert_eq!(text(&turn.events[injected..]), "\n\nran:one more");
+    assert!(errors(&turn.events).is_empty(), "{:?}", turn.events);
+    assert!(turn.queued().is_empty());
+
+    let history = [
+        Message::user("steps 0 late"),
+        Message::assistant_text(&text(&turn.events[..injected])),
+        Message::user("[2026-12-25T10:00:00.000Z] one more"),
+        Message::assistant_text(&text(&turn.events[injected..])),
+        Message::user("next"),
+    ];
+    let events = run_turn(&provider, &history, None).await;
+    assert_eq!(text(&events), "ran:next");
+    assert_eq!(prompts(&fake), ["steps 0 late", "one more", "next"]);
+    assert_eq!(fake.launches().len(), 1);
+    provider.shutdown().await;
+}
+
+#[tokio::test]
+async fn steer_cancelled_while_queued_never_runs() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let mut turn = Turn::start(&provider, "steps 1").await;
+    turn.read_until(is_tool_start).await;
+    turn.push("a notice", SoftInterruptSource::BackgroundTask);
+    turn.push("never mind", SoftInterruptSource::User);
+    child_read(&fake, |line| says(line, "never mind")).await;
+    turn.queue
+        .lock()
+        .unwrap()
+        .retain(|m| m.content != "never mind");
+    child_read(&fake, |line| is_control(line, "cancel_async_message")).await;
+    finish_step(&fake, 1);
+    turn.read_until(|_| false).await;
+
+    assert!(!turn.injected(), "{:?}", turn.events);
+    assert_eq!(text(&turn.events), "final");
+    assert!(ended(&turn.events));
+    assert_eq!(turn.queued(), ["a notice"], "notices wait for the turn end");
+    assert_eq!(prompts(&fake), ["steps 1", "never mind"]);
+    provider.shutdown().await;
+}
+
+/// Stop with a steer still inside the CLI. A plain interrupt would leave it
+/// there to run by itself, so it is withdrawn first or the CLI is replaced.
+#[tokio::test]
+async fn stop_takes_an_unstarted_steer_back_from_the_cli() {
+    for (options, launches) in [("steps 1", 1), ("steps 1 nocancel", 2)] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let mut turn = Turn::start(&provider, options).await;
+        turn.read_until(is_tool_start).await;
+        turn.push("too late", SoftInterruptSource::User);
+        child_read(&fake, |line| says(line, "too late")).await;
+        turn.stream = Box::pin(futures::stream::empty());
+
+        let history = [Message::user(options), Message::user("text")];
+        let events = run_turn(&provider, &history, None).await;
+        assert!(!text(&events).contains("too late"), "{events:?}");
+        assert!(ended(&events) && !events.iter().any(is_injection));
+        assert_eq!(turn.queued(), ["too late"], "left for its client");
+        assert_eq!(fake.launches().len(), launches, "{options}");
+        let order: Vec<Value> = fake
+            .inputs()
+            .iter()
+            .map(|row| row["message"]["request"]["subtype"].clone())
+            .filter(|kind| kind == "cancel_async_message" || kind == "interrupt")
+            .collect();
+        assert_eq!(order, ["cancel_async_message", "interrupt"]);
+        provider.shutdown().await;
+    }
+}
+
+/// A CLI that never starts the steer, or dies first, must not hang or fail the
+/// turn. The steer stays queued, so the agent delivers it at the turn's end as
+/// before, and the CLI has given it up by then.
+#[tokio::test]
+async fn steer_the_cli_never_starts_is_left_for_the_turn_end() {
+    for (options, withdrawn) in [("steps 0 stuck", true), ("steps 0 dies", false)] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let mut turn = Turn::start(&provider, options).await;
+        turn.read_until(is_text).await;
+        turn.push("anyone there", SoftInterruptSource::User);
+        turn.read_until(is_end).await;
+        let asked = fake
+            .inputs()
+            .iter()
+            .any(|row| is_control(&row["message"], "cancel_async_message"));
+        assert_eq!(asked, withdrawn, "{options}: before the turn ends");
+        turn.read_until(|_| false).await;
+        assert!(!turn.injected());
+        assert!(errors(&turn.events).is_empty(), "{:?}", turn.events);
+        assert_eq!(turn.at(is_end), turn.events.len() - 1);
+        assert_eq!(turn.queued(), ["anyone there"]);
+        assert_eq!(fake.launches().len(), 1);
+        provider.shutdown().await;
+    }
+}

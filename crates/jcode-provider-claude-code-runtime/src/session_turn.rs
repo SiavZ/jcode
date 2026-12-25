@@ -42,6 +42,7 @@ const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up cou
 const CONTINUE_LOST_FOLLOW_UP: &str = "A background task you started has finished; its notification is above. Continue from where you left off.";
 
 impl ClaudeCodeProvider {
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn run_turn(
         &self,
         messages: Vec<Message>,
@@ -49,6 +50,7 @@ impl ClaudeCodeProvider {
         cwd: Option<PathBuf>,
         resume_hint: Option<String>,
         append_system_prompt: String,
+        steer_queue: Option<jcode_agent_runtime::SoftInterruptQueue>,
         out: mpsc::Sender<Result<StreamEvent>>,
     ) {
         let _turn_guard = self.turn_lock.lock().await;
@@ -252,6 +254,7 @@ impl ClaudeCodeProvider {
                 account: account.clone(),
                 out: &out,
                 results: &mut results,
+                steer_queue: steer_queue.clone(),
                 on_rate_limits: &on_rate_limits,
             })
             .await;

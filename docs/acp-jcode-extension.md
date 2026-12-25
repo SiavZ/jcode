@@ -137,9 +137,9 @@ On `no_active_turn` the client should send the message as a normal
 
 | `status`        | Meaning |
 |-----------------|---------|
-| `injected`      | The model now sees the message. `point` says where: `A` after the response stream, `B` the response had no tools, `C` between tools, `D` after all tools, `turn_start` it started a turn. |
+| `injected`      | The model now sees the message. `point` says where: `A` after the response stream, `B` the response had no tools, `C` between tools (on the Claude Code runtime, inside its running turn), `D` after all tools, `turn_start` it started a turn. |
 | `followup_turn` | The turn ended before a safe point. jcode ran the message as a follow-up turn inside the same `session/prompt`. The prompt's response comes after that turn ends. |
-| `cancelled`     | `session/cancel`, or a failed turn, ended the prompt before delivery. The model never saw it. |
+| `cancelled`     | `session/cancel`, or a failed turn, ended the prompt before delivery. The model did not see it, with one exception: on the Claude Code runtime, a stop that lands at the moment the CLI starts the steer can report `cancelled` for a message the model already read. |
 
 Every accepted steer gets exactly one `_jcode/steer_update`, and it is sent
 before the `session/prompt` response.
@@ -166,9 +166,21 @@ are delivered. Follow-up turns stream into it as usual.
 
 Backends: native providers get the steer at the next safe point, as above.
 On the Claude Code runtime, Claude Code runs its own tool loop inside one jcode
-step, so jcode can deliver the steer only when Claude Code's current turn ends
-(point `D`). The model then continues with it inside the same `session/prompt`.
-`urgent` has no effect there.
+step, so jcode hands the steer to the running `claude` process:
+
+- The model reads it when the running tool returns. jcode then reports
+  `injected` with point `C`, after that tool's result and before the reply to
+  the steer. A steer does not stop the running tool.
+- With no tool left to run, Claude Code starts the steer as soon as its reply
+  ends. That is still `injected` with point `C`, inside the same
+  `session/prompt`. If the reply ended in an error, that error is only logged,
+  and the steer's own result decides how the prompt ends.
+- `session/cancel` withdraws a steer Claude Code has not started. If Claude
+  Code does not confirm that, jcode restarts it, so the steer cannot run later.
+- An older `claude` that does not report when it starts a message
+  (`command_lifecycle`) gets the steer when its turn ends, at point `D`. So does
+  a steer that Claude Code refuses or does not start.
+- `urgent` has no effect there.
 
 ## 2. Subagents (`subagents`)
 

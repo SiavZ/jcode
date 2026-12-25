@@ -229,3 +229,31 @@ fn native_checkpoint_memory_is_capped_and_overflow_forces_reseeding() {
     assert!(native.tools.is_empty() && native.results.is_empty());
     assert!(std::mem::size_of_val(&native) < 512);
 }
+
+#[test]
+fn a_steer_taken_mid_turn_is_seen_but_an_unanswered_resend_is_new() {
+    let steered = || {
+        let mut native = native_text("before ");
+        native.observe(&StreamEvent::SoftInterruptRelayed {
+            content: "go left".into(),
+            display_role: Some("user".into()),
+            client_ids: vec![],
+        });
+        native.observe(&StreamEvent::TextDelta("after".into()));
+        SeenHistory::new(&[Message::user("first")], native)
+    };
+    let mut messages = vec![
+        Message::user("first"),
+        Message::assistant_text("before "),
+        Message::user("[2026-12-25T10:00:00.000Z] go left"),
+        Message::assistant_text("after"),
+        Message::user("go left"),
+    ];
+    // The same words typed again later are a new prompt.
+    assert_eq!(steered().missing_start(&messages), Ok(4));
+    // A stop hid the injection from jcode and the user sent it again.
+    messages.truncate(1);
+    messages.push(Message::assistant_text("before after"));
+    messages.push(Message::user("go left"));
+    assert_eq!(steered().missing_start(&messages), Ok(2));
+}

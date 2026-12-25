@@ -65,7 +65,11 @@ impl Fake {
             if !wrapper.exists() {
                 std::fs::write(&wrapper, bytes).unwrap();
             }
-            for name in ["fake_claude.py", "fake_claude_startup.py"] {
+            for name in [
+                "fake_claude.py",
+                "fake_claude_startup.py",
+                "fake_claude_steer.py",
+            ] {
                 std::fs::copy(script.with_file_name(name), root.join(name)).unwrap();
             }
         }

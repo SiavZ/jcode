@@ -39,6 +39,7 @@ impl Agent {
         answered_before_interrupt: &mut Vec<String>,
         print_output: bool,
     ) -> Result<BlockingOutcome> {
+        answered_before_interrupt.append(&mut round.answered_before_steer);
         let api_elapsed = usage.log_complete(
             self,
             api_start,

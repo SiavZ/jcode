@@ -267,7 +267,12 @@ impl Agent {
                 display_role,
                 client_ids,
             } => {
-                let event = self.record_relayed_soft_interrupt(content, display_role, client_ids);
+                let event = self.record_relayed_soft_interrupt(
+                    &mut round.text_content,
+                    content,
+                    display_role,
+                    client_ids,
+                );
                 send_turn_event(event_tx, event);
             }
             StreamEvent::ConnectionPhase { phase } => {

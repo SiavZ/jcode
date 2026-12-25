@@ -95,6 +95,26 @@ fn is_reminder(message: &Message) -> bool {
         ))
 }
 
+/// A message the user typed, as opposed to tool results and reminders.
+fn is_prompt(message: &Message) -> bool {
+    message.role == Role::User
+        && !is_reminder(message)
+        && !message
+            .content
+            .iter()
+            .any(|b| matches!(b, ContentBlock::ToolResult { .. }))
+        && message
+            .content
+            .iter()
+            .any(|b| matches!(b, ContentBlock::Text { .. } | ContentBlock::Image { .. }))
+}
+
+/// Without the "[...] " jcode's message_timestamps prepends.
+fn unstamped(text: &str) -> Option<&str> {
+    let (_, rest) = text.strip_prefix('[')?.split_once("] ")?;
+    Some(rest)
+}
+
 fn prefix(messages: &[Message]) -> Fingerprint {
     let mut out = Fingerprint::default();
     for message in messages.iter().filter(|message| !is_reminder(message)) {
@@ -121,6 +141,9 @@ pub(crate) struct NativeHistory {
     text: Fingerprint,
     tools: HashSet<u64>,
     results: HashSet<u64>,
+    /// Steers the CLI took in mid-turn, in order. jcode records each as a user
+    /// message, which must not be sent again as new input.
+    steers: Vec<u64>,
     pending_tool: Option<(String, String, String)>,
     overflow: bool,
 }
@@ -130,6 +153,9 @@ impl NativeHistory {
         match event {
             StreamEvent::TextDelta(text) => {
                 let _ = self.text.write_all(text.as_bytes());
+            }
+            StreamEvent::SoftInterruptRelayed { content, .. } => {
+                self.steers.push(fingerprint(content).digest());
             }
             StreamEvent::ToolUseStart { id, name } => {
                 if id.len() + name.len() > MAX_TOOL_INPUT_BYTES {
@@ -174,12 +200,50 @@ impl NativeHistory {
         }
     }
 
+    /// Index of the first prompt the CLI has not taken in as a steer. A steer
+    /// with no reply after it counts as unseen: it may be the user's resend
+    /// after a stop, and reading one twice beats losing it.
+    fn unseen(&self, messages: &[Message]) -> usize {
+        let mut steers = self.steers.iter();
+        let answered = messages
+            .iter()
+            .rposition(|message| message.role == Role::Assistant)
+            .unwrap_or(0);
+        messages
+            .iter()
+            .enumerate()
+            .position(|(index, message)| {
+                if !is_prompt(message) {
+                    return false;
+                }
+                let text = message
+                    .content
+                    .iter()
+                    .find_map(|block| match block {
+                        ContentBlock::Text { text, .. } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .unwrap_or("");
+                let steered = index < answered
+                    && steers.next().is_some_and(|steer| {
+                        let is = |text: &str| fingerprint(&text).digest() == *steer;
+                        is(text) || unstamped(text).is_some_and(is)
+                    });
+                !steered
+            })
+            .unwrap_or(messages.len())
+    }
+
     fn recognizes(&self, messages: &[Message]) -> bool {
         if self.overflow {
             return false;
         }
         let mut text = Fingerprint::default();
-        for message in messages.iter().filter(|message| !is_reminder(message)) {
+        // The only prompts in this range are steers `unseen` already matched.
+        for message in messages
+            .iter()
+            .filter(|message| !is_reminder(message) && !is_prompt(message))
+        {
             for block in &message.content {
                 match block {
                     ContentBlock::Text { text: value, .. } if message.role == Role::Assistant => {
@@ -206,12 +270,7 @@ impl NativeHistory {
                                     .digest(),
                             )
                         };
-                        // jcode's message_timestamps prepends "[...] " to results.
-                        let unstamped = content
-                            .strip_prefix('[')
-                            .and_then(|rest| rest.split_once("] "))
-                            .map(|(_, rest)| rest);
-                        if !seen(content) && !unstamped.is_some_and(seen) {
+                        if !seen(content) && !unstamped(content).is_some_and(seen) {
                             return false;
                         }
                     }
@@ -261,20 +320,7 @@ impl SeenHistory {
         if !self.prefix.matches(&prefix(&messages[..prefix_end])) {
             return Err(());
         }
-        let end = messages[prefix_end..]
-            .iter()
-            .position(|message| {
-                message.role == Role::User
-                    && !is_reminder(message)
-                    && !message
-                        .content
-                        .iter()
-                        .any(|b| matches!(b, ContentBlock::ToolResult { .. }))
-                    && message.content.iter().any(|b| {
-                        matches!(b, ContentBlock::Text { .. } | ContentBlock::Image { .. })
-                    })
-            })
-            .map_or(messages.len(), |offset| prefix_end + offset);
+        let end = prefix_end + self.native.unseen(&messages[prefix_end..]);
         self.native
             .recognizes(&messages[prefix_end..end])
             .then_some(end)

@@ -98,6 +98,88 @@ async fn interleave_roles_survive_both_agent_loops() {
     }
 }
 
+/// Claude Code's CLI starts a steer that jcode still holds in its queue.
+#[tokio::test]
+async fn steer_the_cli_started_is_recorded_in_place_and_leaves_the_queue() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let steer = |id: &str| StreamEvent::SoftInterruptRelayed {
+        content: format!("steer {id}"),
+        display_role: Some("user".into()),
+        client_ids: vec![id.into()],
+    };
+    for streaming in [true, false] {
+        let (mut agent, provider, _) = setup_with(None, true).await;
+        for id in ["s1", "s2"] {
+            agent.queue_soft_interrupt_with_id(
+                format!("steer {id}"),
+                vec![("image/png".into(), "AAAA".into())],
+                false,
+                jcode_agent_runtime::SoftInterruptSource::User,
+                Some(id.into()),
+            );
+        }
+        for event in [
+            start("t1"),
+            delta("t1", "{}"),
+            end("t1"),
+            StreamEvent::ToolResult {
+                tool_use_id: "t1".into(),
+                content: "tool output".into(),
+                is_error: false,
+            },
+            steer("s1"),
+            StreamEvent::TextDelta("one".into()),
+            steer("s2"),
+            StreamEvent::TextDelta("two".into()),
+            finish(),
+        ] {
+            provider.send(Ok(event)).await.unwrap();
+        }
+        drop(provider);
+        if streaming {
+            let (tx, mut rx) = tokio_mpsc::unbounded_channel();
+            agent.run_turn_streaming_mpsc(tx).await.unwrap();
+            let mut seen = Vec::new();
+            while let Ok(event) = rx.try_recv() {
+                match event {
+                    ServerEvent::ToolDone { .. } => seen.push("tool done".to_owned()),
+                    ServerEvent::TextDelta { text } => seen.push(text),
+                    ServerEvent::SoftInterruptInjected {
+                        point, client_ids, ..
+                    } => seen.push(format!("{point} {client_ids:?}")),
+                    _ => {}
+                }
+            }
+            assert_eq!(
+                seen,
+                ["tool done", "C [\"s1\"]", "one", "C [\"s2\"]", "two"]
+            );
+        } else {
+            // The caller still gets the reply written before the second steer.
+            assert_eq!(agent.run_turn(false).await.unwrap(), "one\n\ntwo");
+        }
+        assert!(!agent.has_soft_interrupts());
+        let tail = &agent.session.messages[agent.session.messages.len() - 5..];
+        assert!(matches!(
+            tail[0].content[0],
+            ContentBlock::ToolResult { .. }
+        ));
+        for (index, id) in [(1, "s1"), (3, "s2")] {
+            assert_eq!(tail[index].role, Role::User);
+            assert!(
+                matches!(&tail[index].content[..], [ContentBlock::Image { .. }, ContentBlock::Text { text, .. }]
+                if *text == format!("steer {id}"))
+            );
+        }
+        for (index, reply) in [(2, "one"), (4, "two")] {
+            assert_eq!(tail[index].role, Role::Assistant);
+            assert!(
+                matches!(&tail[index].content[..], [ContentBlock::Text { text, .. }] if text == reply)
+            );
+        }
+    }
+}
+
 async fn check_swarm_parallelism_delivery(streaming: bool) {
     let (mut agent, provider_tx, _) = setup().await;
     agent

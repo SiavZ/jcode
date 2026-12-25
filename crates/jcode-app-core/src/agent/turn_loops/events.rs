@@ -299,7 +299,16 @@ impl Agent {
                 display_role,
                 client_ids,
             } => {
-                let event = self.record_relayed_soft_interrupt(content, display_role, client_ids);
+                let before = round.text_content.clone();
+                let event = self.record_relayed_soft_interrupt(
+                    &mut round.text_content,
+                    content,
+                    display_role,
+                    client_ids,
+                );
+                if round.text_content.is_empty() {
+                    round.answered_before_steer.push(before);
+                }
                 if print_output
                     && let ServerEvent::SoftInterruptInjected {
                         content,

@@ -349,7 +349,9 @@ A queued send waits for the next turn and does not trigger handoff.
 
 1. **Multiple soft interrupts**: Combine into single message with `\n\n` separator
 2. **Soft interrupt during text-only response**: Inject at Point B, continue loop
-3. **Provider handles tools internally** (Claude CLI): Still works, injection happens in our loop
+3. **Provider handles tools internally** (Claude Code): user messages are handed to the running
+   `claude` process, which reads them at its next tool boundary. They stay in the queue until it
+   reports them started. Notices, and anything it never starts, are injected by our loop at Point D
 4. **Urgent interrupt with no tools**: Treated as normal (nothing to skip)
 5. **Stream error**: Clear soft interrupt queue, report error normally
 

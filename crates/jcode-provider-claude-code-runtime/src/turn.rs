@@ -2,6 +2,7 @@
 // Invariants: Correlate results to the current turn and prevent pending tool calls from outliving it.
 // Outbound module/file tree:
 // crates/jcode-provider-claude-code-runtime/src/turn.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/control.rs
@@ -12,6 +13,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/translate/events.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/translate/limits.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/turn/steer.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── external: anyhow [runtime]
 // ├── external: serde_json [runtime]
@@ -25,10 +27,12 @@
 //! One user turn against a live `claude` child.
 
 mod protocol;
+mod steer;
 use protocol::{
     LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, handle_control, names_turn,
     refuse_pending_tools, result_is_ours,
 };
+use steer::Steers;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -97,6 +101,8 @@ pub struct TurnRequest<'a> {
     pub account: String,
     pub out: &'a mpsc::Sender<Result<StreamEvent>>,
     pub results: &'a mut mpsc::Receiver<NativeToolResult>,
+    /// Messages the user sends mid-turn; the CLI reads them at a tool boundary.
+    pub steer_queue: Option<jcode_agent_runtime::SoftInterruptQueue>,
     pub on_rate_limits: &'a (dyn Fn(ClaudeCodeRateLimits) + Send + Sync),
 }
 
@@ -106,7 +112,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let TurnRequest {
         child,
         user_line,
-        turn_uuid,
+        mut turn_uuid,
         tools,
         permission_mode,
         approver,
@@ -115,6 +121,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         account,
         out,
         results,
+        steer_queue,
         on_rate_limits,
     } = req;
 
@@ -122,8 +129,6 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     child.set_tools(tools);
     let self_started = child.attach_turn(line_tx);
     let adopt_only = user_line.is_none();
-    // The prompt whose result ends this turn; an adopting turn takes any.
-    let owner = (!adopt_only).then_some(turn_uuid.as_str());
     // Drop results left over from an earlier, cancelled turn.
     while results.try_recv().is_ok() {}
 
@@ -199,8 +204,13 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut heartbeat = tokio::time::interval(Duration::from_secs(10));
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last_activity = Instant::now();
+    let mut steer_poll = tokio::time::interval(steer::POLL);
+    steer_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut steers = Steers::new(steer_queue);
+    // The turn's end, held back while the CLI still has a steer to run.
+    let mut held: Option<(Vec<StreamEvent>, Instant)> = None;
 
-    let end = loop {
+    let mut end = loop {
         tokio::select! {
             biased;
             _ = out.closed() => break TurnEnd::Cancelled,
@@ -220,11 +230,29 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     queued = line["state"] == "queued";
                     continue;
                 }
+                if line["type"] == "command_lifecycle"
+                    && let Some(injected) = steers.observe(&line)
+                {
+                    // Started after the turn's end, the steer is the CLI's
+                    // next command: its result now ends this turn.
+                    if held.take().is_some()
+                        && !adopt_only
+                        && let Some(uuid) = line["command_uuid"].as_str()
+                    {
+                        turn_uuid = uuid.to_string();
+                        translator.turn_uuid = Some(turn_uuid.clone());
+                    }
+                    if !emit_all(out, vec![injected], &mut native_history).await {
+                        break TurnEnd::Cancelled;
+                    }
+                    continue;
+                }
                 // That turn's work is shown and its tool requests answered,
                 // but its end is not ours unless this turn only adopts it. A
                 // result that names our prompt is ours whatever its tag.
                 let foreign = (queued || !acknowledged || (self_started_line && !adopt_only))
                     && !names_turn(&line, &turn_uuid);
+                let owner = (!adopt_only).then_some(turn_uuid.as_str());
                 if line["type"] == "result" && (foreign || !result_is_ours(child, &line, owner)) {
                     continue;
                 }
@@ -267,6 +295,20 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 if has_text {
                     after_foreign_text = foreign;
                 }
+                let finished = outcome.turn_finished && !foreign;
+                if finished && steers.pending() {
+                    // The CLI runs the steer next by itself, so this stream
+                    // stays open for it. An error here is not final either:
+                    // the steer's own result reports one that persists.
+                    let (end, shown): (Vec<_>, Vec<_>) = events.into_iter().partition(|event| {
+                        matches!(event, StreamEvent::MessageEnd { .. } | StreamEvent::Error { .. })
+                    });
+                    events = shown;
+                    jcode_base::logging::info(&format!(
+                        "Claude Code: turn end held for an unstarted steer: {end:?}"
+                    ));
+                    held = Some((end, Instant::now()));
+                }
                 if !emit_all(out, events, &mut native_history).await {
                     break TurnEnd::Cancelled;
                 }
@@ -275,13 +317,25 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 if outcome.rate_limit_rejected && !foreign {
                     break TurnEnd::RateLimited;
                 }
-                if outcome.turn_finished && !foreign {
+                if finished && held.is_none() {
                     break TurnEnd::Finished;
                 }
             }
             Some(result) = results.recv() => {
                 last_activity = Instant::now();
                 answer_tool_call(child, &mut pending_tools, result).await;
+            }
+            _ = steer_poll.tick() => {
+                // Only a CLI that reports `command_lifecycle` says when a steer
+                // starts, and one sent before the prompt runs would join it.
+                if acknowledged && !queued && child.acknowledges_prompts() {
+                    steers.sync(child).await;
+                }
+                if held.as_ref().is_some_and(|(_, since)| {
+                    !steers.pending() || since.elapsed() >= steer::START_WAIT
+                }) {
+                    break TurnEnd::Finished;
+                }
             }
             _ = heartbeat.tick() => {
                 if last_activity.elapsed() >= HEARTBEAT_AFTER {
@@ -297,9 +351,17 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     };
 
     let mut child_usable = !matches!(end, TurnEnd::Exited(_));
+    if !child_usable && held.is_some() {
+        // The prompt had its result; only the steer's run died with the CLI.
+        end = TurnEnd::Finished;
+    }
     // A prompt still waiting behind Claude Code's own turn owns only a result
     // that names it; the unnamed one belongs to that turn.
+    let owner = (!adopt_only).then_some(turn_uuid.as_str());
     let waiting = owner.is_some() && (queued || !acknowledged);
+    // An interrupt leaves queued messages behind and the CLI then runs them, so
+    // take unstarted steers back first. They are still in jcode's queue.
+    let withdrawn = !child_usable || steers.withdraw_all(child).await;
     if end == TurnEnd::RateLimited {
         // Claude Code ends a rejected turn itself. An interrupt would put a
         // false "[Request interrupted by user]" in its transcript, which the
@@ -327,7 +389,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 .await
             }
         };
-    } else if end == TurnEnd::Cancelled {
+    } else if end == TurnEnd::Cancelled && held.is_none() {
         child_usable = interrupt(
             child,
             &mut line_rx,
@@ -337,6 +399,20 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             waiting,
         )
         .await;
+    }
+    if child_usable && !withdrawn {
+        jcode_base::logging::warn(
+            "Claude Code: a steer could not be withdrawn; restarting the CLI",
+        );
+        child.shutdown().await;
+        child_usable = false;
+    }
+    // Only now: at the end jcode delivers what is still in its queue, so the
+    // CLI must not hold it too. A consumer that left changes nothing.
+    if end == TurnEnd::Finished
+        && let Some((events, _)) = held
+    {
+        emit_all(out, events, &mut native_history).await;
     }
     // A background subagent's jcode tool call can still be open when the
     // turn ends. Late results are dropped by the next turn, so answer every

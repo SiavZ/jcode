@@ -89,13 +89,27 @@ impl Provider for ClaudeCodeProvider {
         let append_system_prompt = prompt::append_system_prompt(system);
         let (tx, rx) = mpsc::channel(256);
         let this = self.fork_shared();
+        // Taken: a later request made without a queue must not swallow steers.
+        let steer_queue = self
+            .steer_queue
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
         let messages = messages.to_vec();
         let tools = tools.to_vec();
         let resume = resume_session_id.map(str::to_string);
         // The turn may start the child, which must get the requesting client's lane env.
         tokio::spawn(jcode_base::hooks::inherit_client_terminal_env(async move {
-            this.run_turn(messages, tools, cwd, resume, append_system_prompt, tx)
-                .await;
+            this.run_turn(
+                messages,
+                tools,
+                cwd,
+                resume,
+                append_system_prompt,
+                steer_queue,
+                tx,
+            )
+            .await;
         }));
         Ok(Box::pin(ReceiverStream::new(rx)))
     }
@@ -269,6 +283,10 @@ impl Provider for ClaudeCodeProvider {
             .session_context
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = context.clone();
+    }
+
+    fn set_soft_interrupt_queue(&self, queue: jcode_agent_runtime::SoftInterruptQueue) {
+        *self.steer_queue.lock().unwrap_or_else(|p| p.into_inner()) = Some(queue);
     }
 
     fn bind_tool_approval(&self, binding: jcode_provider_core::ToolApprovalBinding) {
@@ -460,6 +478,7 @@ impl ClaudeCodeProvider {
             host_tool_executor: self.host_tool_executor.clone(),
             session_context: self.session_context.clone(),
             tool_approval: self.tool_approval.clone(),
+            steer_queue: self.steer_queue.clone(),
         }
     }
 }

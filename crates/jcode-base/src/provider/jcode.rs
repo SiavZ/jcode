@@ -326,6 +326,10 @@ impl Provider for JcodeProvider {
         self.inner.bind_session_context(context)
     }
 
+    fn set_soft_interrupt_queue(&self, queue: jcode_agent_runtime::SoftInterruptQueue) {
+        self.inner.set_soft_interrupt_queue(queue)
+    }
+
     fn bind_tool_approval(&self, binding: jcode_provider_core::ToolApprovalBinding) {
         self.inner.bind_tool_approval(binding)
     }

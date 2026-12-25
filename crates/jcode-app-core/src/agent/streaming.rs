@@ -378,6 +378,8 @@ pub(super) struct ContinuationCounts {
 #[derive(Default)]
 pub(super) struct StreamRound {
     pub(super) text_content: String,
+    /// Reply text a mid-turn steer moved into history; a headless caller still gets it.
+    pub(super) answered_before_steer: Vec<String>,
     pub(super) tool_calls: Vec<ToolCall>,
     pub(super) current_tool: Option<String>,
     pub(super) streaming_tools: HashMap<String, (ToolCall, String)>,

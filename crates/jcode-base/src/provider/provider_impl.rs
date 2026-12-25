@@ -439,6 +439,12 @@ impl Provider for MultiProvider {
         }
     }
 
+    fn set_soft_interrupt_queue(&self, queue: jcode_agent_runtime::SoftInterruptQueue) {
+        if let Some(provider) = self.claude_code_provider() {
+            provider.set_soft_interrupt_queue(queue);
+        }
+    }
+
     fn bind_tool_approval(&self, binding: jcode_provider_core::ToolApprovalBinding) {
         if let Some(provider) = self.claude_code_provider() {
             provider.bind_tool_approval(binding);

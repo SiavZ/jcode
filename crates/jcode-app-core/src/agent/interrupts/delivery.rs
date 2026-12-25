@@ -91,14 +91,20 @@ impl Agent {
         };
         // A wake whose output a turn already showed, or one this provider
         // cannot adopt, would only be read as a prompt.
-        let messages: Vec<SoftInterruptMessage> = messages
+        let messages = messages
             .into_iter()
             .filter(|message| {
                 !(matches!(message.source, SoftInterruptSource::BackgroundTask)
                     && self.provider.is_stale_wake(&message.content))
             })
             .collect();
+        self.inject_messages(messages)
+    }
 
+    fn inject_messages(
+        &mut self,
+        messages: Vec<SoftInterruptMessage>,
+    ) -> Vec<InjectedSoftInterrupt> {
         let mut injected = Vec::new();
         let mut current_source: Option<SoftInterruptSource> = None;
         let mut current_parts: Vec<String> = Vec::new();
@@ -244,10 +250,34 @@ impl Agent {
         }
     }
 
-    /// Record a message a remote agent loop injected mid-turn, as if the
-    /// local loop had injected it, and return the client notification.
+    /// Take a steer Claude Code's CLI has started off the queue. It stays there
+    /// until now so that one the CLI never starts is delivered at point D.
+    fn take_started_steer(
+        &self,
+        content: &str,
+        client_ids: &[String],
+    ) -> Option<SoftInterruptMessage> {
+        let mut queue = self
+            .soft_interrupt_queue
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let index = queue.iter().position(|message| {
+            matches!(
+                message.source,
+                SoftInterruptSource::User | SoftInterruptSource::JarvisUser
+            ) && message.content == content
+                && message.client_id.as_ref() == client_ids.first()
+        })?;
+        Some(queue.remove(index))
+    }
+
+    /// Record a message another agent loop (a remote one, or Claude Code's CLI)
+    /// injected mid-turn, as if the local loop had injected it, and return the
+    /// client notification. `text` is the reply streamed since the last
+    /// recorded message.
     pub(in crate::agent) fn record_relayed_soft_interrupt(
         &mut self,
+        text: &mut String,
         content: String,
         display_role: Option<String>,
         client_ids: Vec<String>,
@@ -258,6 +288,26 @@ impl Agent {
             content.len(),
             client_ids.len()
         ));
+        // A gateway takes the message off the queue itself, before it sends it.
+        if !self.provider.relays_remote_agent_activity() {
+            // The reply so far came before the steer.
+            if !text.trim().is_empty() {
+                self.add_message(
+                    Role::Assistant,
+                    vec![ContentBlock::Text {
+                        text: std::mem::take(text),
+                        cache_control: None,
+                    }],
+                );
+            }
+            if let Some(message) = self.take_started_steer(&content, &client_ids) {
+                let injected = self.inject_messages(vec![message]);
+                let events = Self::build_soft_interrupt_events(injected, "C", None);
+                if let Some(event) = events.into_iter().next() {
+                    return event;
+                }
+            }
+        }
         let role = Self::relayed_display_role(&content, display_role.as_deref(), &client_ids);
         if matches!(role, None | Some(StoredDisplayRole::JarvisUser)) {
             self.auto_poke_guard = Default::default();
