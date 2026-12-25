@@ -14,6 +14,10 @@
 // └── src/cli/commands_tests.rs
 use super::*;
 
+/// How long a wait must go on. The tests also read what it did meanwhile, so a
+/// busy machine needs the time.
+const STILL_WAITING: std::time::Duration = std::time::Duration::from_secs(1);
+
 #[tokio::test]
 async fn user_auth_cli_pauses_only_that_todo_and_keeps_peers_actionable() {
     let temp = tempfile::tempdir().unwrap();
@@ -111,7 +115,7 @@ async fn run_await_dependency_waits_without_poking_and_resumes_on_terminal_or_ti
             true
         ));
         assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(30), &mut followup)
+            tokio::time::timeout(STILL_WAITING, &mut followup)
                 .await
                 .is_err()
         );
@@ -128,7 +132,7 @@ async fn run_await_dependency_waits_without_poking_and_resumes_on_terminal_or_ti
         }
         crate::storage::write_json_fast(&path, &state).unwrap();
         let (actionable, resumed) =
-            tokio::time::timeout(std::time::Duration::from_secs(2), &mut followup)
+            tokio::time::timeout(std::time::Duration::from_secs(30), &mut followup)
                 .await
                 .unwrap();
         assert_eq!(actionable.len(), 1);
@@ -227,7 +231,7 @@ async fn run_dependency_all_waits_resume_with_terminal_status_and_output() {
             true
         ));
         assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(30), &mut followup)
+            tokio::time::timeout(STILL_WAITING, &mut followup)
                 .await
                 .is_err(),
             "all-wait work must not poke the model or enter completion gates"
@@ -235,7 +239,7 @@ async fn run_dependency_all_waits_resume_with_terminal_status_and_output() {
         assert!(!manager.status(&task.task_id).await.unwrap().wake);
         finish.send(()).unwrap();
         let (actionable, resumed) =
-            tokio::time::timeout(std::time::Duration::from_secs(3), &mut followup)
+            tokio::time::timeout(std::time::Duration::from_secs(30), &mut followup)
                 .await
                 .unwrap();
         assert_eq!(actionable.len(), 1);
@@ -270,19 +274,19 @@ async fn run_dependency_waits_any_but_does_not_resume_still_blocked_todo() {
     let todos = vec![dependency_todo("both", &[&a.task_id, &b.task_id])];
     let mut followup = std::pin::pin!(prepare_run_todo_follow_up(&manager, "cli", &todos, true));
     assert!(
-        tokio::time::timeout(std::time::Duration::from_millis(30), &mut followup)
+        tokio::time::timeout(STILL_WAITING, &mut followup)
             .await
             .is_err()
     );
     finish_b.send(()).unwrap();
     assert!(
-        tokio::time::timeout(std::time::Duration::from_millis(30), &mut followup)
+        tokio::time::timeout(STILL_WAITING, &mut followup)
             .await
             .is_err(),
         "one finished dependency does not unblock a todo with another running dependency"
     );
     finish_a.send(()).unwrap();
-    let (_, resumed) = tokio::time::timeout(std::time::Duration::from_secs(3), &mut followup)
+    let (_, resumed) = tokio::time::timeout(std::time::Duration::from_secs(30), &mut followup)
         .await
         .unwrap();
     let message = resumed.unwrap();
@@ -340,12 +344,12 @@ async fn run_dependency_unknown_stale_and_cancelled_do_not_wait_forever() {
     let todos = vec![dependency_todo("cancelled", &[&task.task_id])];
     let mut followup = std::pin::pin!(prepare_run_todo_follow_up(&manager, "cli", &todos, true));
     assert!(
-        tokio::time::timeout(std::time::Duration::from_millis(30), &mut followup)
+        tokio::time::timeout(STILL_WAITING, &mut followup)
             .await
             .is_err()
     );
     manager.cancel(&task.task_id).await.unwrap();
-    let (_, resumed) = tokio::time::timeout(std::time::Duration::from_secs(3), &mut followup)
+    let (_, resumed) = tokio::time::timeout(std::time::Duration::from_secs(30), &mut followup)
         .await
         .unwrap();
     assert!(resumed.unwrap().to_lowercase().contains("cancel"));
