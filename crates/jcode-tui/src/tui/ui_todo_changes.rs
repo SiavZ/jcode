@@ -187,7 +187,7 @@ fn compute_diff(prev: Option<&[TodoItem]>, next: &[TodoItem]) -> TodoDiff {
                 });
             }
             Some(prev_item) => {
-                if prev_item.status != item.status || blocker_changed {
+                if prev_item.status != item.status {
                     diff.status_changes += 1;
                     match item.status.as_str() {
                         "completed" => diff.to_completed += 1,
@@ -202,7 +202,7 @@ fn compute_diff(prev: Option<&[TodoItem]>, next: &[TodoItem]) -> TodoDiff {
                         },
                         content: item.content.clone(),
                     });
-                } else if prev_item.content != item.content {
+                } else if prev_item.content != item.content || blocker_changed {
                     diff.edited += 1;
                     diff.changes.push(TodoChange {
                         kind: TodoChangeKind::ContentEdited {
@@ -578,6 +578,25 @@ mod tests {
         assert!(!diff.is_substantive());
         let lines = render_todo_change_lines(Some(&prev), &next, 80);
         assert_eq!(lines.len(), 1);
+    }
+
+    #[test]
+    fn clearing_a_login_blocker_is_an_edit_not_a_status_change() {
+        for status in ["pending", "in_progress"] {
+            let next = todo("1", "A", status);
+            let mut prev = next.clone();
+            prev.requires_user_auth = Some(crate::todo::TodoUserAuth {
+                reason: "Only the owner can approve".into(),
+            });
+            let diff = compute_diff(Some(&[prev]), &[next]);
+            assert_eq!(diff.edited, 1, "{status}");
+            assert_eq!(
+                (diff.status_changes, diff.reopened, diff.to_in_progress),
+                (0, 0, 0),
+                "{status}"
+            );
+            assert_eq!(diff.changes.len(), 1, "{status}");
+        }
     }
 
     #[test]
