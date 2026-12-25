@@ -409,6 +409,7 @@ fn auth_never_again_a_failover_keeps_the_assigned_account() {
 /// the backup's CLI process still runs background work: leaving would end it.
 #[tokio::test]
 async fn a_reset_account_is_taken_back_only_when_the_backup_is_idle() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let provider = ClaudeCodeInstances {
         instance: Arc::new(StdMutex::new("backup".into())),
         ids: ["default", "backup"],
