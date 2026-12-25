@@ -139,8 +139,12 @@ async fn spawn_reserved_live_turn(
         system_reminder,
         display_role,
         status_detail,
-        delivery,
+        mut delivery,
     } = input;
+    // No client sends this input again, so a failed save must not lose it.
+    if !message.trim().is_empty() || !images.is_empty() {
+        delivery.get_or_insert_with(crate::soft_interrupt_store::new_delivery_id);
+    }
     if swarm
         .members
         .read()
@@ -212,6 +216,7 @@ async fn spawn_reserved_live_turn(
         let resume_reminder = system_reminder.clone();
         let pending_queue = agent.soft_interrupt_queue();
         let signal = agent.graceful_shutdown_signal();
+        let kept = unsaved::input_to_keep(delivery.clone(), &message, &images, display_role);
         agent.turn_delivery = delivery;
         let (result, stop_reason) = catch_live_turn_panic(async {
             publication
@@ -245,7 +250,11 @@ async fn spawn_reserved_live_turn(
                 .unwrap_or(Ok(()))
         })
         .await;
-        // A turn that failed before it saved its input leaves the copy on disk.
+        if let (Some(kept), Err(error)) = (kept, &result) {
+            keep_unsaved(&mut agent, kept, error);
+        }
+        // Any other turn that failed before it saved its input leaves the copy
+        // on disk.
         agent.turn_delivery = None;
         let completion_report = result
             .is_ok()
@@ -372,9 +381,9 @@ pub(in crate::server) fn run_stranded_background_completions(
 }
 
 /// Returns true when a queued message could not start a turn and was kept.
-fn run_stranded_locked(
+pub(super) fn run_stranded_locked(
     session_id: String,
-    agent: tokio::sync::OwnedMutexGuard<Agent>,
+    mut agent: tokio::sync::OwnedMutexGuard<Agent>,
     swarm: LiveTurnSwarmContext,
 ) -> futures::future::BoxFuture<'static, bool> {
     use jcode_agent_runtime::SoftInterruptSource;
@@ -398,17 +407,26 @@ fn run_stranded_locked(
         {
             return false;
         }
+        let starts_turn = |message: &SoftInterruptMessage| {
+            crate::soft_interrupt_store::is_restored_prompt(message)
+                || matches!(
+                    message.source,
+                    SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
+                )
+        };
+        let waits = queue
+            .lock()
+            .is_ok_and(|queue| queue.iter().any(starts_turn));
+        // On a disk that takes no save the turn would only fail again.
+        if waits && let Some(delay) = agent.disk_retry_delay() {
+            unsaved::retry_later(session_id, &mut agent, swarm, delay);
+            return false;
+        }
         let stranded = {
             let Ok(mut pending) = queue.lock() else {
                 return false;
             };
-            let Some(index) = pending.iter().position(|message| {
-                crate::soft_interrupt_store::is_restored_prompt(message)
-                    || matches!(
-                        message.source,
-                        SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
-                    )
-            }) else {
+            let Some(index) = pending.iter().position(starts_turn) else {
                 return false;
             };
             // The new turn drains the rest at its next safe point, keeping

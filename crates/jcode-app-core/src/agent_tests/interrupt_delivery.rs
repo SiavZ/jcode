@@ -368,8 +368,13 @@ async fn a_queued_message_stays_on_disk_until_its_transcript_is_saved() {
     let sessions = crate::storage::jcode_dir().unwrap().join("sessions");
     let allow = |mode| std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(mode));
     allow(0o000).unwrap();
-    let _ = agent.inject_soft_interrupts();
+    let ended = agent.inject_soft_interrupts();
     allow(0o700).unwrap();
+    let error = ended.err().expect("the turn must end");
+    assert!(crate::session::SessionSaveError::is(&error), "{error:#}");
+    let queue = agent.soft_interrupt_queue();
+    assert_eq!(queue.lock().unwrap()[0].content, done, "put back");
+    assert!(!transcript_texts(&agent).iter().any(|t| t.contains(done)));
     assert!(stored_file(&agent).exists(), "nothing else holds it");
 
     // The daemon ends without a clean close.

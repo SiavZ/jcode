@@ -224,9 +224,11 @@ impl Agent {
             ));
         }
 
+        let start = self.session.messages.len();
+        let usage_turn = self.session.model_usage_turn_id.clone();
         let starts_turn = !continues_turn && (blocks.len() > 1 || !user_message.trim().is_empty());
         let mut input_id = self.add_message_with_display_role(Role::User, blocks, display_role);
-        let delivery = self.turn_delivery.take();
+        let delivery = self.turn_delivery.clone();
         self.name_delivery(delivery.as_deref());
         if let Some(message) = self.session.messages.last() {
             input_id.clone_from(&message.id);
@@ -234,8 +236,18 @@ impl Agent {
         if starts_turn {
             self.begin_model_usage_turn(&input_id);
         }
-        self.session.save()?;
-        self.forget_soft_interrupts(delivery.into_iter().collect());
-        Ok(())
+        let Some(delivery) = delivery else {
+            return self.commit_deliveries(Vec::new()).map(drop);
+        };
+        let saved = self.commit_deliveries(vec![delivery]);
+        if matches!(saved, Ok(true)) {
+            self.turn_delivery = None;
+            return Ok(());
+        }
+        // `turn_delivery` stays set: the caller queues the message again.
+        self.take_back_input(start);
+        self.session.model_usage_turn_id = usage_turn;
+        saved?;
+        anyhow::bail!("Session is not runnable here: it moved to another machine")
     }
 }

@@ -134,6 +134,9 @@ mod credential_route_tests;
 #[path = "agent_tests_additional_tests.rs"]
 mod additional_working_directory_moves_preserve_first_active_session_origin;
 
+#[cfg(unix)]
+#[path = "agent_tests/delivery_commit.rs"]
+mod delivery_commit;
 #[path = "agent_tests/guardrail_recovery.rs"]
 mod guardrail_recovery;
 #[path = "agent_tests/interrupt_delivery.rs"]

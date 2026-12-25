@@ -112,6 +112,7 @@ pub(super) use eligibility::{
 };
 mod execution;
 mod prompts;
+mod unsaved;
 mod wake;
 pub(super) use execution::{
     run_stranded_background_completions, spawn_stranded_background_completions_after_release,
@@ -119,6 +120,7 @@ pub(super) use execution::{
     spawn_tracked_live_turn_with_publication,
 };
 pub(super) use prompts::{lock_between_turns, start_prompt, take_back_unread_prompt};
+pub(super) use unsaved::keep_unsaved;
 use wake::tell_unread_wakes;
 pub(super) use wake::{
     run_detached_system_turn_if_idle, run_live_system_turn_if_idle, run_live_turn_if_idle,

@@ -273,3 +273,7 @@ fn a_reload_completion_survives_a_kill_during_its_handoff() {
     assert_eq!(runs(&cli, "tests pass"), 1, "{:?}", cli.sent());
     assert!(!store_of(&id).exists());
 }
+
+#[cfg(unix)]
+#[path = "unsaved_input.rs"]
+mod unsaved_input;
