@@ -2522,6 +2522,13 @@
           "evidence": "persist_swarm_state_for"
         },
         {
+          "target": "crates/jcode-app-core/src/server/live_turn/unsaved.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod unsaved",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/server/headless_durable_recovery_tests.rs",
           "kind": "declaration",
           "usage": "test",

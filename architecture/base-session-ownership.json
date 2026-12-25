@@ -1598,6 +1598,7 @@
         {"target": "crates/jcode-base/src/session/persistence/save.rs", "kind": "static", "usage": "test", "evidence": "Session::save"},
         {"target": "crates/jcode-base/src/session/provider_cache.rs", "kind": "static", "usage": "test", "evidence": "Session::provider_messages, Session::provider_message_prefix_hashes, Session::messages_for_provider_uncached"},
         {"target": "crates/jcode-base/src/session/streaming.rs", "kind": "conditional", "usage": "test", "evidence": "StreamingGuard"},
+        {"target": "crates/jcode-base/src/session_tests/cases/save_outcome.rs", "kind": "declaration", "usage": "test", "evidence": "mod save_outcome", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/session_tests/cases/display_roles.rs", "kind": "declaration", "usage": "test", "evidence": "mod display_roles", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/session_tests/cases/history_window.rs", "kind": "declaration", "usage": "test", "evidence": "mod history_window", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/session_tests/cases/images.rs", "kind": "declaration", "usage": "test", "evidence": "mod images", "relation": "module-declaration"},

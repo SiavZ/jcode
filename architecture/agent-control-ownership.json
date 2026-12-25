@@ -456,6 +456,13 @@
           "evidence": "tool_definitions in agent_tests"
         },
         {
+          "target": "crates/jcode-app-core/src/agent_tests/delivery_commit.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod delivery_commit",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/agent_tests/cache_session_affinity.rs",
           "kind": "declaration",
           "usage": "test",

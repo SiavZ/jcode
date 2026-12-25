@@ -4,6 +4,7 @@
 // crates/jcode-app-core/src/agent/interrupts.rs
 // ├── crates/jcode-agent-runtime/src/lib.rs
 // ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/interrupts/commit.rs
 // ├── crates/jcode-app-core/src/agent/interrupts/delivery.rs
 // ├── crates/jcode-app-core/src/agent/session_access.rs
 // ├── crates/jcode-app-core/src/agent/turn_ownership.rs

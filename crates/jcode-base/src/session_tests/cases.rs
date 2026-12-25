@@ -20,6 +20,7 @@
 // ├── crates/jcode-base/src/session_tests/cases/journal_recovery.rs
 // ├── crates/jcode-base/src/session_tests/cases/metadata.rs
 // ├── crates/jcode-base/src/session_tests/cases/rewind.rs
+// ├── crates/jcode-base/src/session_tests/cases/save_outcome.rs
 // ├── crates/jcode-base/src/session_tests/cases/snapshots.rs
 // ├── crates/jcode-base/src/session_tests/cases/startup.rs
 // ├── crates/jcode-base/src/session_tests/cases_additional_tests.rs

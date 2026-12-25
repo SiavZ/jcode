@@ -11,6 +11,7 @@
 // ├── crates/jcode-app-core/src/agent_tests/concurrency.rs
 // ├── crates/jcode-app-core/src/agent_tests/concurrency_construction.rs
 // ├── crates/jcode-app-core/src/agent_tests/deferred_tools.rs
+// ├── crates/jcode-app-core/src/agent_tests/delivery_commit.rs
 // ├── crates/jcode-app-core/src/agent_tests/desktop_selfdev.rs
 // ├── crates/jcode-app-core/src/agent_tests/guardrail_recovery.rs
 // ├── crates/jcode-app-core/src/agent_tests/interrupt_delivery.rs

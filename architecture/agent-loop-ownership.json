@@ -386,6 +386,7 @@
       "outbound": [
         {"target": "crates/jcode-agent-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_agent_runtime::, InterruptSignal, SoftInterruptMessage, SoftInterruptQueue"},
         {"target": "crates/jcode-app-core/src/agent.rs", "kind": "static", "usage": "runtime", "evidence": "Agent"},
+        {"target": "crates/jcode-app-core/src/agent/interrupts/commit.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod commit", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/agent/interrupts/delivery.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod delivery", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/agent/session_access.rs", "kind": "static", "usage": "runtime", "evidence": "self.session_id"},
         {"target": "crates/jcode-app-core/src/agent/turn_ownership.rs", "kind": "static", "usage": "runtime", "evidence": "use super::turn_ownership::SwarmNudge"},
