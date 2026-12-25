@@ -288,15 +288,14 @@ async fn closing_an_unloaded_session_ends_its_kept_wait() {
     };
     let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
     runtime.stdout = Arc::new(Mutex::new(Box::new(tokio::io::sink())));
-    let close = || {
+    let close = |id: &str| {
         runtime.handle_session_close(JsonRpcMessage {
             id: Some(json!(2)),
             method: Some("session/close".into()),
-            params: json!({"sessionId":"closed"}),
+            params: json!({"sessionId":id}),
         })
     };
-    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
-    let daemon = async {
+    let daemon = async |listener: tokio::net::UnixListener, reply: Value| {
         let (stream, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
             .await
             .expect("the daemon was not asked")
@@ -304,19 +303,18 @@ async fn closing_an_unloaded_session_ends_its_kept_wait() {
         let (read, mut write) = stream.into_split();
         let mut line = String::new();
         BufReader::new(read).read_line(&mut line).await.unwrap();
-        write
-            .write_all(b"{\"type\":\"done\",\"id\":1}\n")
-            .await
-            .unwrap();
+        let reply = format!("{reply}\n");
+        write.write_all(reply.as_bytes()).await.unwrap();
         serde_json::from_str::<Value>(&line).unwrap()
     };
-    let (closed, request) = tokio::join!(close(), daemon);
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let done = daemon(listener, json!({"type":"done","id":1}));
+    let (closed, request) = tokio::join!(close("closed"), done);
     closed.unwrap();
     assert_eq!(request, json!({"type":"cancel","id":1,"close":"closed"}));
     assert!(record("closed").exists(), "the daemon decides");
     assert!(still_owed("closed"), "the daemon decides");
-    drop(listener);
-    close().await.unwrap();
+    close("closed").await.unwrap();
     assert!(
         !still_owed("closed"),
         "the closed session's prompt is run again"
@@ -324,6 +322,12 @@ async fn closing_an_unloaded_session_ends_its_kept_wait() {
     assert!(still_owed("other"));
     assert!(!record("closed").exists(), "a later attach would resume it");
     assert!(record("other").exists());
+    // A daemon that runs and refuses the close still owes the continuation.
+    std::fs::remove_file(&socket).unwrap();
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let refused = daemon(listener, json!({"type":"error","id":1,"message":"no"}));
+    tokio::join!(close("other"), refused).0.unwrap();
+    assert!(still_owed("other"), "the refused close ended it");
 }
 
 /// A prompt's message and a large daemon reply (the model catalog) once
