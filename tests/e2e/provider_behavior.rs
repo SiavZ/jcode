@@ -589,13 +589,7 @@ async fn test_subscribe_selfdev_hint_marks_canary() -> Result<()> {
         .subscribe_with_info(None, Some(true), None, false, false)
         .await?;
 
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < deadline {
-        let event = tokio::time::timeout(Duration::from_secs(1), client.read_event()).await??;
-        if matches!(event, ServerEvent::Done { id } if id == subscribe_id) {
-            break;
-        }
-    }
+    collect_until_done_unix(&mut client, subscribe_id).await?;
 
     let history_event = client.get_history_event().await?;
     match history_event {
@@ -652,13 +646,7 @@ async fn test_subscribe_working_dir_without_selfdev_hint_stays_normal() -> Resul
         )
         .await?;
 
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < deadline {
-        let event = tokio::time::timeout(Duration::from_secs(1), client.read_event()).await??;
-        if matches!(event, ServerEvent::Done { id } if id == subscribe_id) {
-            break;
-        }
-    }
+    collect_until_done_unix(&mut client, subscribe_id).await?;
 
     let history_event = client.get_history_event().await?;
     match history_event {
