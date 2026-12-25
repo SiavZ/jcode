@@ -27,6 +27,19 @@ mod sidecar_refresh;
 #[path = "background_tests/uploads.rs"]
 mod uploads;
 
+/// Another test's child process holds a copy of a released lock file from its
+/// fork to its exec, so a peer may need a second try, as on a later tick.
+fn claims_soon(daemon: &mut PeriodicSync, home: &Path) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !daemon.try_claim(home).unwrap() {
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    true
+}
+
 #[test]
 fn staggered_daemons_have_one_sticky_owner_per_home() {
     let home = tempfile::tempdir().unwrap();
@@ -40,7 +53,7 @@ fn staggered_daemons_have_one_sticky_owner_per_home() {
     assert!(daemons[1].try_claim(other.path()).unwrap());
     // A home change releases the old lock, even when the new home is busy.
     assert!(!daemons[0].try_claim(other.path()).unwrap());
-    assert!(daemons[2].try_claim(home.path()).unwrap());
+    assert!(claims_soon(&mut daemons[2], home.path()));
 }
 
 async fn request(listener: &TcpListener, expected: &str) -> TcpStream {
@@ -167,7 +180,7 @@ async fn entitlement_is_owner_only_and_signed_out_daemon_yields() {
     let client = reqwest::Client::new();
     let mut owner = PeriodicSync::default();
     let mut peer = PeriodicSync::default();
-    timeout(Duration::from_secs(3), async {
+    timeout(Duration::from_secs(60), async {
         let (result, ()) = tokio::join!(owner.tick(&client), async {
             let check = request(&listener, "GET /me").await;
             respond(check, "503 Unavailable", "{}").await;
@@ -179,7 +192,7 @@ async fn entitlement_is_owner_only_and_signed_out_daemon_yields() {
         owner.tick(&client).await.unwrap();
         let _signed_out = EnvVarGuard::remove("JCODE_API_KEY");
         owner.tick(&client).await.unwrap();
-        assert!(peer.try_claim(home.path()).unwrap());
+        assert!(claims_soon(&mut peer, home.path()));
     })
     .await
     .unwrap();

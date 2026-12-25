@@ -94,8 +94,11 @@ async fn cancellation_kills_owned_group() {
         tokio::spawn(
             async move { run(command, &vec![0; 1024 * 1024], Duration::from_secs(30)).await },
         );
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
-    while !temp.path().join("descendant").exists() {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    // The shell creates the file before it writes the pid.
+    while !std::fs::read_to_string(temp.path().join("descendant"))
+        .is_ok_and(|pid| pid.ends_with('\n'))
+    {
         assert!(tokio::time::Instant::now() < deadline);
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
