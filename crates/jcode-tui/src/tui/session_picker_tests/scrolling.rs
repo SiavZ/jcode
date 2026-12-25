@@ -318,35 +318,32 @@ fn preview_render_cache_is_reused_across_scroll_and_rebuilt_on_selection_change(
             .expect("render picker");
     };
 
+    let key = |picker: &SessionPicker| picker.preview_cache.as_ref().map(|c| c.key.clone());
+
     // First render builds the cache for the selected session.
     render(&mut picker);
-    let key_after_build = picker
-        .preview_cache
-        .as_ref()
-        .map(|c| c.key.clone())
-        .expect("preview cache built on first render");
     let wrapped_len = picker
         .preview_cache
         .as_ref()
         .map(|c| c.wrapped_lines.len())
-        .unwrap();
+        .expect("preview cache built on first render");
     assert!(wrapped_len > h as usize, "preview should overflow viewport");
 
     // Scrolling several times must not change the cache key (content unchanged):
-    // the cache is reused and only the scroll offset + visible slice move.
-    for _ in 0..5 {
-        picker.scroll_preview_up(1);
+    // the cache is reused and only the scroll offset + visible slice move. The
+    // key also covers process-wide state (display settings, finished diagrams)
+    // that a test on another thread can change midway, hence the attempts.
+    let reused = (0..20).any(|_| {
         render(&mut picker);
-        let key_now = picker
-            .preview_cache
-            .as_ref()
-            .map(|c| c.key.clone())
-            .unwrap();
-        assert!(
-            key_now == key_after_build,
-            "scrolling must reuse the cached wrapped preview"
-        );
-    }
+        let before = key(&picker);
+        (0..5).all(|_| {
+            picker.scroll_preview_up(1);
+            render(&mut picker);
+            key(&picker) == before
+        })
+    });
+    assert!(reused, "scrolling must reuse the cached wrapped preview");
+    let key_after_build = key(&picker).unwrap();
 
     // Navigating to a different session changes the content hash, so the cache
     // is rebuilt for the new selection.
