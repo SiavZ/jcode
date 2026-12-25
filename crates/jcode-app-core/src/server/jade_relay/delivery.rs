@@ -20,7 +20,9 @@
 // └── crates/jcode-app-core/src/server/jade_relay/listener.rs
 use super::super::client_lifecycle::process_reserved_message_streaming_mpsc;
 use super::super::live_turn::{lock_between_turns, take_back_unread_prompt};
-use super::super::state::{TurnEventChannel, put_back};
+use super::super::state::{
+    TurnEventChannel, put_back, queue_soft_interrupt_with_images_for_session,
+};
 use super::*;
 
 pub(in crate::server) async fn deliver_to_session(
@@ -45,11 +47,14 @@ pub(in crate::server) async fn deliver_to_session(
         .is_some_and(|observer| observer.snapshot().1.is_some());
     if turn_active {
         let content = format!("[jade relay message from user]\n{text}");
-        let queued = queue_soft_interrupt_for_session(
+        let delivery = crate::soft_interrupt_store::new_delivery_id();
+        let queued = queue_soft_interrupt_with_images_for_session(
             session_id,
-            content.clone(),
+            content,
+            Vec::new(),
             false,
             SoftInterruptSource::User,
+            Some(delivery.clone()),
             soft_interrupt_queues,
             sessions,
         )
@@ -57,8 +62,8 @@ pub(in crate::server) async fn deliver_to_session(
         if queued {
             let (session_id, sessions) = (session_id.to_string(), sessions.clone());
             tokio::spawn(async move {
-                let Some((guard, message)) =
-                    take_back_unread_prompt(&session_id, &sessions, &agent, &content).await
+                let Some((mut guard, message)) =
+                    take_back_unread_prompt(&session_id, &sessions, &agent, &delivery).await
                 else {
                     return;
                 };
@@ -68,15 +73,20 @@ pub(in crate::server) async fn deliver_to_session(
                         crate::logging::warn(&format!(
                             "Relay message for {session_id} stays queued: {error:#}"
                         ));
-                        put_back(&session_id, &guard.soft_interrupt_queue(), message);
+                        put_back(&guard.soft_interrupt_queue(), message);
                         return;
                     }
                 };
-                // The text as it was queued, so that a restore finds it in the
-                // transcript. Attached clients saw the turn's error.
-                if let Err(error) =
-                    run_reserved_relay_turn(guard, lease, &session_id, &content, swarm_members)
-                        .await
+                guard.turn_delivery = message.client_id;
+                // Attached clients saw the turn's error.
+                if let Err(error) = run_reserved_relay_turn(
+                    guard,
+                    lease,
+                    &session_id,
+                    &message.content,
+                    swarm_members,
+                )
+                .await
                 {
                     crate::logging::warn(&format!("Relay turn failed for {session_id}: {error:#}"));
                 }
@@ -145,6 +155,7 @@ async fn run_reserved_relay_turn(
         ),
     )
     .await;
+    agent.turn_delivery = None;
     let reply = agent.latest_assistant_text_after(start_message_index);
     let terminal = match &result {
         Ok(()) => crate::protocol::ServerEvent::Done { id: 0 },

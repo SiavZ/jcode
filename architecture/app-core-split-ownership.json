@@ -297,7 +297,7 @@
     },
     "crates/jcode-app-core/src/agent/interrupts/delivery.rs": {
       "build_identity": "jcode-app-core",
-      "invariants": "A cancelled turn leaves queued prompts undelivered, and each follow-up keeps its own model message, rewind checkpoint and delivery event.",
+      "invariants": "A cancelled turn or a failed save leaves prompts queued, and each follow-up keeps its own model message, rewind checkpoint and delivery event.",
       "kind": "first-party",
       "outbound": [
         {

@@ -504,8 +504,8 @@
       "build_identity": "jcode-base",
       "reusable": true,
       "purpose": "Reconcile persisted tasks on startup and reads, drain resumed completions and await progress or settlement.",
-      "invariants": "Skip known terminal files during sweeps, bound waits and retain other sessions when draining completions.",
-      "public_api": ["reconcile_orphaned_tasks_once", "reconcile_orphaned_tasks", "sweep", "has_live_session_tasks", "list", "status", "output", "wait", "take_reload_pending_completions"],
+      "invariants": "Skip known terminal files during sweeps, bound waits and keep each reload completion until its receiver has stored it.",
+      "public_api": ["reconcile_orphaned_tasks_once", "reconcile_orphaned_tasks", "sweep", "has_live_session_tasks", "list", "status", "output", "wait", "hand_over_reload_completions", "take_reload_pending_completions"],
       "tests": ["crates/jcode-base/src/background/adopted_output_tests.rs", "crates/jcode-base/src/background/claim_tests.rs", "crates/jcode-base/src/background/handoff_exit_tests.rs", "crates/jcode-base/src/background/live_output_tests.rs", "crates/jcode-base/src/background/reload/tests.rs", "crates/jcode-base/src/background/responsiveness_tests.rs", "crates/jcode-base/src/background/tests.rs", "crates/jcode-base/src/background/tests/cancellation.rs", "crates/jcode-base/src/background/tests/progress.rs", "crates/jcode-base/src/background/tests/recovery.rs", "crates/jcode-base/src/background/transaction_tests.rs"],
       "registrations": ["background.rs mod status"],
       "outbound": [

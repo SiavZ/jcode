@@ -76,8 +76,8 @@ use super::{
     register_session_interrupt_queue, remove_background_tool_signal, remove_plan_participant,
     remove_session_channel_subscriptions, remove_session_from_swarm,
     remove_session_interrupt_queue, rename_background_tool_signal, rename_plan_participant,
-    rename_session_interrupt_queue, send_swarm_plan_to_session, swarm_id_for_session,
-    unregister_session_event_sender, update_member_status,
+    send_swarm_plan_to_session, swarm_id_for_session, unregister_session_event_sender,
+    update_member_status,
 };
 use crate::agent::Agent;
 use crate::message::ContentBlock;

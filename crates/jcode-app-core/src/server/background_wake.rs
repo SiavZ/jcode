@@ -340,7 +340,7 @@ pub(in crate::server) async fn queue_wake(
     true
 }
 
-pub(super) async fn emit_external_wake(
+pub(in crate::server) async fn emit_external_wake(
     session_id: &str,
     reason: &str,
     notification: &str,

@@ -245,7 +245,7 @@ async fn queued_jarvis_input_preempts_empty_post_tool_retry() {
             .unwrap()
     );
     assert_eq!(attempts, 0);
-    assert_eq!(agent.inject_soft_interrupts().len(), 1);
+    assert_eq!(agent.inject_soft_interrupts().unwrap().len(), 1);
     assert!(
         agent
             .maybe_retry_streaming_empty_post_tool_response(true, true, None, &mut attempts)

@@ -1,5 +1,5 @@
 // Purpose: Inject queued soft interrupts into the conversation as separate messages, relay remote injections and build client delivery events.
-// Invariants: A cancelled turn leaves queued prompts undelivered, and each follow-up keeps its own model message, rewind checkpoint and delivery event.
+// Invariants: A cancelled turn or a failed save leaves prompts queued, and each follow-up keeps its own model message, rewind checkpoint and delivery event.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/agent/interrupts/delivery.rs
 // ├── crates/jcode-app-core/src/agent/interrupts.rs
@@ -44,10 +44,60 @@ fn soft_interrupt_protocol_display_role(role: Option<StoredDisplayRole>) -> Opti
     })
 }
 
+/// Whether a stored message has the text and the files of a queued one.
+pub(super) fn is_input(
+    stored: &crate::session::StoredMessage,
+    queued: &SoftInterruptMessage,
+) -> bool {
+    let (texts, files): (Vec<_>, Vec<_>) = stored
+        .content
+        .iter()
+        .partition(|block| matches!(block, ContentBlock::Text { .. }));
+    let texts = texts.into_iter().filter_map(|block| match block {
+        ContentBlock::Text { text, .. } => Some(text.as_str()),
+        _ => None,
+    });
+    let queued_files = queued.images.iter().cloned();
+    texts.collect::<String>() == queued.content
+        && files
+            .into_iter()
+            .cloned()
+            .eq(queued_files.map(|(media_type, data)| ContentBlock::attachment(media_type, data)))
+}
+
 impl Agent {
+    /// Drop the disk copies of messages that the saved transcript holds, or that
+    /// have nothing to run.
+    pub(crate) fn forget_soft_interrupts(&self, client_ids: Vec<String>) {
+        if client_ids.is_empty() {
+            return;
+        }
+        if let Err(error) =
+            crate::soft_interrupt_store::remove_by_client_ids(self.session_id(), &client_ids)
+        {
+            logging::warn(&format!(
+                "Failed to drop delivered messages of {}: {error:#}",
+                self.session_id()
+            ));
+        }
+    }
+
+    /// Name the input just added to the transcript after the queued message it
+    /// delivers, so that a restore finds it.
+    pub(in crate::agent) fn name_delivery(&mut self, client_id: Option<&str>) {
+        if let Some(id) = client_id.and_then(crate::soft_interrupt_store::delivery_id)
+            && let Some(message) = self.session.messages.last_mut()
+        {
+            message.id = id.to_string();
+        }
+    }
+
     /// Inject all pending soft interrupt messages into the conversation.
-    /// Returns the combined message content and clears the queue.
-    pub(in crate::agent) fn inject_soft_interrupts(&mut self) -> Vec<InjectedSoftInterrupt> {
+    /// Clears the queue and returns what a client may show. After a failed save
+    /// the messages are queued again and the turn must end.
+    pub(in crate::agent) fn inject_soft_interrupts(
+        &mut self,
+    ) -> Result<Vec<InjectedSoftInterrupt>> {
         // A cancelled turn never makes another request. Injecting now would
         // put the user's next prompt into history with no reply, and the
         // client would treat it as delivered. Esc after typing a follow-up
@@ -61,7 +111,7 @@ impl Agent {
                     self.soft_interrupt_count()
                 ));
             }
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let messages: Vec<SoftInterruptMessage> = {
             let mut queue = match self.soft_interrupt_queue.lock() {
@@ -71,11 +121,11 @@ impl Agent {
                         "AGENT_SOFT_INTERRUPT_INJECT_LOCK_FAILED session={}",
                         self.session_id()
                     ));
-                    return Vec::new();
+                    return Ok(Vec::new());
                 }
             };
             if queue.is_empty() {
-                return Vec::new();
+                return Ok(Vec::new());
             }
             logging::info(&format!(
                 "AGENT_SOFT_INTERRUPT_INJECT_DRAIN session={} pending_count={} urgent_count={} total_content_bytes={}",
@@ -89,39 +139,30 @@ impl Agent {
             ));
             queue.drain(..).collect()
         };
-        let messages: Vec<SoftInterruptMessage> = messages
+        let (spent, messages): (Vec<_>, Vec<_>) = messages
             .into_iter()
-            .filter(|message| !self.is_spent_wake(message))
-            .collect();
+            .partition(|message| self.is_spent_wake(message));
+        let ids = |messages: &[SoftInterruptMessage]| -> Vec<String> {
+            let ids = messages.iter().filter_map(|m| m.client_id.clone());
+            ids.collect()
+        };
+        self.forget_soft_interrupts(ids(&spent));
 
+        let start = self.session.messages.len();
         let mut injected = Vec::new();
-        let mut current_source: Option<SoftInterruptSource> = None;
-        let mut current_parts: Vec<String> = Vec::new();
-        let mut current_images: Vec<(String, String)> = Vec::new();
-        let mut current_ids: Vec<String> = Vec::new();
-
-        let flush_group = |agent: &mut Self,
-                           injected: &mut Vec<InjectedSoftInterrupt>,
-                           source: SoftInterruptSource,
-                           parts: &mut Vec<String>,
-                           images: &mut Vec<(String, String)>,
-                           ids: &mut Vec<String>| {
-            if parts.is_empty() && images.is_empty() {
-                ids.clear();
-                return;
-            }
-            let content = parts.join("\n\n");
-            parts.clear();
-            let checkpoint = agent.checkpoint_user_input(
-                &content,
-                !images.is_empty(),
-                !matches!(
-                    source,
-                    SoftInterruptSource::User | SoftInterruptSource::JarvisUser
-                ),
+        // Every message gets its own model message: each user follow-up
+        // keeps its own rewind checkpoint, and notifications keep their
+        // own delivery events and transcript entries.
+        for message in &messages {
+            let (content, source) = (message.content.clone(), message.source);
+            let from_person = matches!(
+                source,
+                SoftInterruptSource::User | SoftInterruptSource::JarvisUser
             );
-            let mut blocks: Vec<ContentBlock> = std::mem::take(images)
-                .into_iter()
+            let checkpoint =
+                self.checkpoint_user_input(&content, !message.images.is_empty(), !from_person);
+            let files = message.images.iter().cloned();
+            let mut blocks: Vec<ContentBlock> = files
                 .map(|(media_type, data)| ContentBlock::attachment(media_type, data))
                 .collect();
             if !content.is_empty() {
@@ -130,63 +171,39 @@ impl Agent {
                     cache_control: None,
                 });
             }
-            if matches!(
-                source,
-                SoftInterruptSource::User | SoftInterruptSource::JarvisUser
-            ) {
-                agent.auto_poke_guard = Default::default();
+            if from_person {
+                self.auto_poke_guard = Default::default();
             }
-            agent.add_message_with_display_role(
+            self.add_message_with_display_role(
                 Role::User,
                 blocks,
                 soft_interrupt_session_display_role(source),
             );
-            if let Err(error) = agent.bind_user_checkpoint(checkpoint) {
+            self.name_delivery(message.client_id.as_deref());
+            if let Err(error) = self.bind_user_checkpoint(checkpoint) {
                 logging::warn(&format!("Steering checkpoint binding failed: {error:#}"));
             }
+            // A client matches its own input by id. A notice has no sender.
+            let shown = |id: &&String| {
+                from_person || crate::soft_interrupt_store::delivery_id(id).is_none()
+            };
             injected.push(InjectedSoftInterrupt {
                 content,
                 source,
-                client_ids: std::mem::take(ids),
+                client_ids: message.client_id.iter().filter(shown).cloned().collect(),
             });
-        };
-
-        for message in messages {
-            // Every message gets its own model message: each user follow-up
-            // keeps its own rewind checkpoint, and notifications keep their
-            // own delivery events and transcript entries.
-            match current_source {
-                Some(source) => {
-                    flush_group(
-                        self,
-                        &mut injected,
-                        source,
-                        &mut current_parts,
-                        &mut current_images,
-                        &mut current_ids,
-                    );
-                    current_source = Some(message.source);
-                }
-                None => current_source = Some(message.source),
-            }
-            current_parts.push(message.content);
-            current_images.extend(message.images);
-            current_ids.extend(message.client_id);
         }
 
-        if let Some(source) = current_source {
-            flush_group(
-                self,
-                &mut injected,
-                source,
-                &mut current_parts,
-                &mut current_images,
-                &mut current_ids,
-            );
+        if let Err(error) = self.session.save() {
+            // Nothing read them yet: they stay queued and on disk.
+            self.session.truncate_messages(start);
+            self.soft_interrupt_queue
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .splice(0..0, messages);
+            return Err(error.context("Could not save the queued messages"));
         }
-
-        self.persist_session_best_effort("soft interrupt injection");
-        self.settle_soft_interrupts();
+        self.forget_soft_interrupts(ids(&messages));
         logging::info(&format!(
             "AGENT_SOFT_INTERRUPT_INJECT_COMMIT session={} groups={} total_content_bytes={}",
             self.session_id(),
@@ -196,7 +213,7 @@ impl Agent {
                 .map(|interrupt| interrupt.content.len())
                 .sum::<usize>()
         ));
-        injected
+        Ok(injected)
     }
 
     pub(in crate::agent) fn handle_streaming_no_tool_calls(
@@ -211,7 +228,7 @@ impl Agent {
             return Ok(NoToolCallOutcome::ContinueWithoutEvent);
         }
         logging::info("Turn complete - no tool calls");
-        let injected = self.inject_soft_interrupts();
+        let injected = self.inject_soft_interrupts()?;
         if !injected.is_empty() {
             return Ok(NoToolCallOutcome::ContinueWithSoftInterrupt {
                 injected,
@@ -266,7 +283,14 @@ impl Agent {
             }],
             role,
         );
-        self.persist_session_best_effort("relayed soft interrupt");
+        self.name_delivery(client_ids.first().map(String::as_str));
+        match self.session.save() {
+            Ok(()) => self.forget_soft_interrupts(client_ids.clone()),
+            Err(error) => logging::warn(&format!(
+                "Failed to persist relayed soft interrupt for {}: {error:#}",
+                self.session_id()
+            )),
+        }
         ServerEvent::SoftInterruptInjected {
             content,
             display_role: soft_interrupt_protocol_display_role(role),
@@ -339,18 +363,17 @@ impl Agent {
         &mut self,
         swarm_nudge: &SwarmNudge,
         tools: &[ToolDefinition],
-    ) -> PostToolInterruptOutcome {
+    ) -> Result<PostToolInterruptOutcome> {
         self.maybe_queue_todo_adoption_nudge();
         self.maybe_queue_swarm_nudge(swarm_nudge, tools);
-        let injected = self.inject_soft_interrupts();
-        if !injected.is_empty() {
-            PostToolInterruptOutcome::SoftInterrupt {
-                injected,
-                point: "D",
-            }
-        } else {
-            PostToolInterruptOutcome::NoInterrupt
+        let injected = self.inject_soft_interrupts()?;
+        if injected.is_empty() {
+            return Ok(PostToolInterruptOutcome::NoInterrupt);
         }
+        Ok(PostToolInterruptOutcome::SoftInterrupt {
+            injected,
+            point: "D",
+        })
     }
 
     pub(in crate::agent) fn build_soft_interrupt_events(

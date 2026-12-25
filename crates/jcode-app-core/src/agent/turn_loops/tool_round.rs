@@ -243,7 +243,7 @@ impl Agent {
 
         // Check for soft interrupts (e.g. Telegram messages) and inject them for the next turn
         self.maybe_queue_swarm_nudge(&lease.swarm_nudge, tools);
-        let injected = self.inject_soft_interrupts();
+        let injected = self.inject_soft_interrupts()?;
         if print_output {
             for item in &injected {
                 if let Some(summary) = crate::todo::auto_poke_display_summary(&item.content) {

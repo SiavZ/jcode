@@ -232,6 +232,8 @@ impl AmbientRunnerHandle {
         {
             self.nudge();
         }
+        let ids = unread.into_iter().filter_map(|message| message.client_id);
+        agent.forget_soft_interrupts(ids.collect());
     }
 
     pub async fn trigger(&self) -> anyhow::Result<()> {

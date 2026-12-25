@@ -383,6 +383,7 @@ pub(in crate::server) async fn spawn_swarm_agent(
                     system_reminder: None,
                     display_role: Some(crate::session::StoredDisplayRole::System),
                     status_detail: detail,
+                    delivery: None,
                 },
                 swarm,
                 publication,

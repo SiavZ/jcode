@@ -57,7 +57,7 @@ impl Agent {
                     );
                 }
                 let tools_remaining = tool_count - tool_index;
-                let injected = self.inject_soft_interrupts();
+                let injected = self.inject_soft_interrupts()?;
                 if !injected.is_empty() {
                     for event in
                         Self::build_soft_interrupt_events(injected, "C", Some(tools_remaining))

@@ -183,7 +183,7 @@ impl Agent {
             }
             // A completion that arrived during the final response would be
             // lost when a one-shot run exits; answer it in this turn.
-            let injected = self.inject_soft_interrupts();
+            let injected = self.inject_soft_interrupts()?;
             if !injected.is_empty() {
                 logging::info(&format!(
                     "Soft interrupt arrived with the final response; continuing headless turn ({} message(s))",

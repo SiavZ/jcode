@@ -221,7 +221,7 @@ async fn queued_human_steering_captures_separate_boundaries_and_keeps_prior_edit
         false,
         SoftInterruptSource::System,
     );
-    let injected = agent.inject_soft_interrupts();
+    let injected = agent.inject_soft_interrupts().unwrap();
     assert_eq!(injected.len(), 3);
     assert_eq!(injected[0].client_ids, vec!["human-one"]);
     assert_eq!(injected[1].client_ids, vec!["human-two"]);

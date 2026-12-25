@@ -62,11 +62,11 @@ impl Agent {
         // Prepared blank sessions also have externally visible IDs. Ordinary
         // save intentionally skips these until the first user message.
         self.session.save_prepared()?;
-        let pending = self
+        let mut pending = self
             .soft_interrupt_queue
             .try_lock()
             .map_err(|_| anyhow::anyhow!("queued input is busy or poisoned"))?;
-        crate::soft_interrupt_store::snapshot(self.session_id(), &pending)?;
+        crate::soft_interrupt_store::snapshot(self.session_id(), &mut pending)?;
         Ok(())
     }
 

@@ -62,10 +62,11 @@ fn append_take_and_clear_round_trip() {
     )
     .expect("append peer message");
 
-    let taken = restore(session_id, |_, _| false, |_| false).expect("take interrupts");
+    let taken = restore(session_id, false, |_, _| false, |_| false).expect("take interrupts");
     assert_eq!(taken.len(), 3);
     assert_eq!(taken[2].source, SoftInterruptSource::PeerMessage);
-    settle(session_id, &[]).expect("settle delivered interrupts");
+    let ids: Vec<_> = taken.into_iter().filter_map(|m| m.client_id).collect();
+    assert_eq!(remove_by_client_ids(session_id, &ids).unwrap().len(), 3);
     assert!(load(session_id).expect("reload after take").is_empty());
 
     append(
@@ -101,7 +102,7 @@ fn append_take_and_clear_round_trip() {
     let left = load(session_id).expect("load after remove");
     assert_eq!(left.len(), 2);
     assert_eq!(left[0].client_id.as_deref(), Some("f1"));
-    assert_eq!(left[1].client_id, None);
+    assert!(delivery_id(left[1].client_id.as_deref().unwrap()).is_some());
     clear(session_id).expect("clear interrupts");
 
     if let Some(prev_home) = prev_home {
@@ -173,119 +174,101 @@ fn corrupt_primary_keeps_existing_backup_recovery() {
     assert_eq!(recovered[0].client_id.as_deref(), Some("recoverable-id"));
 }
 
-/// Another process's entry, and one no live queue holds, wait for a restore.
-#[test]
-fn settle_and_snapshot_only_touch_what_this_process_queued() {
-    let _env = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
-    let session = "owned-entries";
-    let message = |content: &str| SoftInterruptMessage {
+fn message(content: &str, source: SoftInterruptSource) -> SoftInterruptMessage {
+    SoftInterruptMessage {
         content: content.into(),
         images: Vec::new(),
         urgent: false,
-        source: SoftInterruptSource::BackgroundTask,
+        source,
         client_id: None,
-    };
-    let left = || -> Vec<String> {
-        let entries = load(session).unwrap();
-        entries.into_iter().map(|entry| entry.content).collect()
-    };
-    append(session, message("deferred")).unwrap();
+    }
+}
+
+fn texts(messages: &[SoftInterruptMessage]) -> Vec<&str> {
+    messages.iter().map(|m| m.content.as_str()).collect()
+}
+
+/// A snapshot keeps what left the queue and was not saved, and a late restore
+/// leaves what this process holds.
+#[test]
+fn a_snapshot_and_a_late_restore_leave_the_entries_of_others() {
+    let _env = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let session = "owned-entries";
+    let wake = |content: &str| message(content, SoftInterruptSource::BackgroundTask);
+    append(session, wake("deferred")).unwrap();
     update(session, |entries| {
-        let mut dead = PersistedSoftInterrupt::from(message("dead process"));
+        let mut dead = PersistedSoftInterrupt::from(wake("dead process"));
         dead.owner = Some("gone".into());
         entries.push(dead);
         true
     })
     .unwrap();
-    for text in ["same", "same", "task bg-7 done"] {
-        add(session, &message(text));
-    }
-    settle(session, &[message("same"), message("task bg-7 done")]).unwrap();
-    assert_eq!(
-        left(),
-        ["deferred", "dead process", "same", "task bg-7 done"]
-    );
-    snapshot(session, &[message("new")]).unwrap();
-    assert_eq!(left(), ["new", "deferred", "dead process"]);
+    let mut queue = [wake("same"), wake("same")];
+    queue.iter_mut().for_each(|message| add(session, message));
+    assert_ne!(queue[0].client_id, queue[1].client_id);
+    let mut live = [queue[1].clone(), wake("new")];
+    snapshot(session, &mut live).unwrap();
+    assert!(live[1].client_id.is_some(), "its delivery can be dropped");
+    let left = load(session).unwrap();
+    let all = ["same", "new", "deferred", "dead process", "same"];
+    assert_eq!(texts(&left), all);
 
-    // One delivery accounts for one of two equal messages.
-    append(session, message("deferred")).unwrap();
-    let mut delivered = vec!["deferred"];
-    let restored = restore(
-        session,
-        |text, _| match delivered.iter().position(|seen| *seen == text) {
-            Some(index) => delivered.remove(index) == text,
-            None => false,
-        },
-        |_| false,
-    )
-    .unwrap();
-    assert_eq!(restored.len(), 3);
-    assert_eq!(left(), ["new", "dead process", "deferred"]);
-    settle(session, &[]).unwrap();
-    assert!(left().is_empty());
-
-    let queued = [message("task bg-7 done")];
-    assert!(holds_completion(&queued, "bg-7") && !holds_completion(&queued, "bg-8"));
+    let late = || restore(session, true, |_, _| false, |_| false).unwrap();
+    assert_eq!(texts(&late()), ["deferred", "dead process"]);
+    assert!(late().is_empty(), "they are held now");
+    let mut again = left[2].clone();
+    again
+        .client_id
+        .clone_from(&load(session).unwrap()[2].client_id);
+    append(session, again).unwrap();
+    assert_eq!(texts(&load(session).unwrap()), all, "one copy per delivery");
 }
 
-/// Only a prompt that no client keeps may start a turn after a restore, and a
-/// message put back into the queue has exactly one copy.
+/// Only a prompt that no client keeps may start a turn after a restore. It
+/// keeps its delivery id, also over a second restore.
 #[test]
-fn restore_marks_prompts_only_the_daemon_held_and_keep_adds_no_second_copy() {
+fn restore_marks_prompts_only_the_daemon_held() {
     let _env = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let session = "held-prompts";
-    let message = |content: &str, urgent, source| SoftInterruptMessage {
-        content: content.into(),
-        images: Vec::new(),
-        urgent,
-        source,
-        client_id: None,
-    };
-    let phone = message("phone", false, SoftInterruptSource::User);
-    let steer = message("steer without id", false, SoftInterruptSource::User);
-    add(session, &phone);
+    let user = SoftInterruptSource::User;
+    let mut phone = message("phone", user);
+    add(session, &mut phone);
+    let mut cancel = message("cancel notice", user);
+    cancel.urgent = true;
+    add(session, &mut cancel);
     add(
         session,
-        &message("cancel notice", true, SoftInterruptSource::User),
-    );
-    add(
-        session,
-        &message("wake", false, SoftInterruptSource::BackgroundTask),
+        &mut message("wake", SoftInterruptSource::BackgroundTask),
     );
     // A client's steer reaches the disk only when the session closes.
     let mut queue = load(session).unwrap();
-    queue.push(steer.clone());
-    snapshot(session, &queue).unwrap();
-    let marked = |queue: &[SoftInterruptMessage]| -> Vec<String> {
-        let marked = queue.iter().filter(|m| m.client_id.is_some());
-        marked.map(|m| m.content.clone()).collect()
-    };
-    let restored = restore(session, |_, _| false, |_| false).unwrap();
-    assert_eq!(restored.len(), 4);
-    assert_eq!(marked(&restored), ["phone"]);
-
-    keep(session, &restored[0], &restored);
-    assert_eq!(load(session).unwrap().len(), 4, "its copy is still there");
-    settle(session, &restored[1..]).unwrap();
-    keep(session, &restored[0], &restored);
-    assert_eq!(marked(&load(session).unwrap()), ["phone"]);
-    assert_eq!(load(session).unwrap().len(), 4);
+    queue.push(message("steer without id", user));
+    snapshot(session, &mut queue).unwrap();
+    // What an older version marked has no id.
+    update(session, |entries| {
+        let mut older = PersistedSoftInterrupt::held(&message("older", user));
+        older.client_id = Some(RESTORED_PROMPT.into());
+        entries.push(older);
+        true
+    })
+    .unwrap();
+    for _ in 0..2 {
+        let mut restored = restore(session, false, |_, _| false, |_| false).unwrap();
+        assert_eq!(restored.len(), 5);
+        let id = restored[0].client_id.as_deref().and_then(delivery_id);
+        assert_eq!(id, phone.client_id.as_deref());
+        restored.retain(is_restored_prompt);
+        assert_eq!(texts(&restored), ["phone", "older"]);
+    }
 }
 
 #[test]
 fn a_queued_message_is_synced_to_the_disk() {
     let _env = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let synced = || crate::storage::SYNCED_WRITES.get();
-    let message = SoftInterruptMessage {
-        content: "wake".into(),
-        images: Vec::new(),
-        urgent: false,
-        source: SoftInterruptSource::BackgroundTask,
-        client_id: None,
-    };
+    let wake = message("wake", SoftInterruptSource::BackgroundTask);
     let before = synced();
-    add("synced", &message);
-    append("synced", message).unwrap();
+    add("synced", &mut wake.clone());
+    append("synced", wake).unwrap();
     assert_eq!(synced() - before, 2);
 }

@@ -104,6 +104,7 @@ fn after_restart(
             system_reminder: None,
             display_role: None,
             status_detail: None,
+            delivery: None,
         };
         let swarm = context(&server);
         let turn = spawn_tracked_live_turn_with_images(&id, agent.unwrap(), input, swarm).await;

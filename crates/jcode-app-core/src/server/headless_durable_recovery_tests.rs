@@ -4,6 +4,7 @@
 // crates/jcode-app-core/src/server/headless_durable_recovery_tests.rs
 // ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/server/client_resume_all.rs
+// ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests/queued_messages.rs
 // ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests/resume_and_cancel.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/state/swarm.rs
@@ -440,5 +441,7 @@ async fn stop_after_startup_exposes_runtime_cancels_normal_continuation() -> Res
     stop_during_capture(false).await
 }
 
+#[path = "headless_durable_recovery_tests/queued_messages.rs"]
+mod queued_messages;
 #[path = "headless_durable_recovery_tests/resume_and_cancel.rs"]
 mod resume_and_cancel;

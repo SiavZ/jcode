@@ -82,7 +82,7 @@ pub(super) async fn admit_runtime_delivery(
     Some(activity)
 }
 
-use wake::emit_external_wake;
+pub(super) use wake::emit_external_wake;
 
 #[expect(
     clippy::too_many_arguments,

@@ -64,18 +64,26 @@ rejection. Code: `crates/jcode-app-core/src/server/background_wake.rs`.
 A message the daemon queues for a busy or parked session (a background
 completion, a peer or swarm message, a system note, a phone or relay prompt) is
 first written to `pending-soft-interrupts/<session>.json` and synced to the
-disk. The copy goes away once the saved transcript holds the message. Code:
+disk. It gets a delivery id there, which is also its id in the transcript. The
+copy goes away once the saved transcript holds that id, or when a person cancels
+the message or rewinds past it. If the transcript cannot be saved, the turn ends
+with an error and the message stays queued. Code:
 `crates/jcode-base/src/soft_interrupt_store.rs`.
 
-- After a daemon stop, a kill or a power loss, the next attach or worker revival
-  queues what the file holds, except messages the transcript already has from
-  after they were queued. So a message runs once. It still waits for a parked
-  turn to end.
+- After a daemon stop, a kill or a power loss, the next attach, worker revival or
+  startup recovery of a headless worker queues what the file holds, except
+  messages whose delivery id the transcript already has. So a message runs once,
+  also next to another one with the same text. It still waits for a parked turn
+  to end. Entries of an older version have no id: their text, files and time are
+  compared.
+- A message that arrives while a session is being attached is queued for the
+  agent that is being attached.
 - A phone or relay prompt restored this way gets a turn of its own. No client
   will send it again.
 - A background task that finishes while the daemon reloads wakes its session
   once, whether the queue, the reload record or both hold the result, and
-  whichever way the client attaches.
+  whichever way the client attaches. The result leaves the reload record only
+  after the queue file has it. A queued stall notice does not count as the result.
 - A Claude Code wake cannot run after a restart, because the Claude Code process
   that held its output is gone. The next attached client reads one notice that
   the result was not read. The entry stays on disk until a client got it.

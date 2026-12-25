@@ -119,6 +119,7 @@ pub(in crate::server) async fn handle_resume_all_sessions(
                 system_reminder: Some(reminder),
                 display_role: Some(crate::session::StoredDisplayRole::System),
                 status_detail: Some("resuming interrupted session".to_string()),
+                delivery: None,
             },
             swarm,
             publication,

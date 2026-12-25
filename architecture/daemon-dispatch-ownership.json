@@ -225,7 +225,7 @@
         {"target":"crates/jcode-app-core/src/server/client_processing.rs","kind":"static","usage":"runtime","evidence":"send_pending_account_notices and try_available_models_snapshot"},
         {"target":"crates/jcode-app-core/src/server/request_watchdog.rs","kind":"static","usage":"runtime","evidence":"reject_if_agent_busy_for_request"},
         {"target":"crates/jcode-app-core/src/server.rs","kind":"static","usage":"runtime","evidence":"set_live_session_env and SwarmState"},
-        {"target":"crates/jcode-base/src/background.rs","kind":"static","usage":"runtime","evidence":"take_reload_pending_completions"},
+        {"target":"crates/jcode-base/src/background.rs","kind":"static","usage":"runtime","evidence":"hand_over_reload_completions"},
         {"target":"crates/jcode-base/src/bus.rs","kind":"static","usage":"runtime","evidence":"publish BackgroundTaskCompleted"},
         {"target":"crates/jcode-base/src/util.rs","kind":"static","usage":"runtime","evidence":"format_error_chain"},
         {"target":"crates/jcode-base/src/logging.rs","kind":"static","usage":"runtime","evidence":"control delivery diagnostics"},

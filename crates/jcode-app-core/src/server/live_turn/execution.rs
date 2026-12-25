@@ -72,6 +72,7 @@ pub(in crate::server) async fn spawn_tracked_live_turn(
             // bypass this wrapper and already fan out a PeerUserMessage.
             display_role: Some(display_role.unwrap_or(crate::session::StoredDisplayRole::System)),
             status_detail,
+            delivery: None,
         },
         swarm,
     )
@@ -135,6 +136,7 @@ async fn spawn_reserved_live_turn(
         system_reminder,
         display_role,
         status_detail,
+        delivery,
     } = input;
     if swarm
         .members
@@ -207,6 +209,7 @@ async fn spawn_reserved_live_turn(
         let resume_reminder = system_reminder.clone();
         let pending_queue = agent.soft_interrupt_queue();
         let signal = agent.graceful_shutdown_signal();
+        agent.turn_delivery = delivery;
         let (result, stop_reason) = catch_live_turn_panic(async {
             publication
                 .run(signal, async {
@@ -239,6 +242,8 @@ async fn spawn_reserved_live_turn(
                 .unwrap_or(Ok(()))
         })
         .await;
+        // A turn that failed before it saved its input leaves the copy on disk.
+        agent.turn_delivery = None;
         let completion_report = result
             .is_ok()
             .then(|| agent.latest_assistant_text_after(start_message_index))
@@ -374,10 +379,9 @@ fn run_stranded_locked(
         let queue = agent.soft_interrupt_queue();
         // A wake whose output a turn already showed has nothing to run.
         if let Ok(mut pending) = queue.lock() {
-            pending.retain(|message| !agent.is_spent_wake(message));
+            let spent = pending.extract_if(.., |message| agent.is_spent_wake(message));
+            agent.forget_soft_interrupts(spent.filter_map(|message| message.client_id).collect());
         }
-        // No turn runs, so whatever else left the queue is in the transcript.
-        agent.settle_soft_interrupts();
         // A session refusing automatic turns (e.g. a pending usage-limit
         // resume), or one that moved elsewhere or is a stale copy, keeps them
         // queued for whichever copy can run them.
@@ -396,7 +400,7 @@ fn run_stranded_locked(
                 return false;
             };
             let Some(index) = pending.iter().position(|message| {
-                is_restored_prompt(message)
+                crate::soft_interrupt_store::is_restored_prompt(message)
                     || matches!(
                         message.source,
                         SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
@@ -408,29 +412,28 @@ fn run_stranded_locked(
             // each peer's envelope and display entry separate.
             pending.remove(index)
         };
-        let started = if is_restored_prompt(&stranded) {
-            let input = LiveTurnInput::prompt(&stranded.content, stranded.images.clone(), false);
+        let started = if crate::soft_interrupt_store::is_restored_prompt(&stranded) {
+            let input = LiveTurnInput::queued(&stranded, false);
             start_prompt(&session_id, agent, input, &swarm).await
         } else {
-            let message = stranded.content.clone();
-            let detail = Some(truncate_detail(&message, 120)).filter(|detail| !detail.is_empty());
-            spawn_tracked_live_turn(
-                &session_id,
-                agent,
-                message,
-                Some(
+            let detail =
+                Some(truncate_detail(&stranded.content, 120)).filter(|detail| !detail.is_empty());
+            let input = LiveTurnInput {
+                system_reminder: Some(
                     "Queued context arrived as the previous turn finished. Review the message and continue if useful."
                         .to_string(),
                 ),
-                None,
-                detail,
-                swarm,
-            )
-            .await
+                display_role: Some(crate::session::StoredDisplayRole::System),
+                status_detail: detail,
+                ..LiveTurnInput::queued(&stranded, false)
+            };
+            spawn_tracked_live_turn_with_images(&session_id, agent, input, swarm)
+                .await
+                .is_some()
         };
         if !started {
             // Not runnable now: keep them queued, ahead of anything newer.
-            crate::server::state::put_back(&session_id, &queue, stranded);
+            crate::server::state::put_back(&queue, stranded);
         }
         !started
     })
