@@ -29,8 +29,8 @@
 mod protocol;
 mod steer;
 use protocol::{
-    LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, handle_control, names_turn,
-    refuse_pending_tools, result_is_ours,
+    LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, await_result, handle_control, interrupt,
+    names_turn, refuse_pending_tools, result_is_ours,
 };
 use steer::Steers;
 
@@ -41,12 +41,11 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use jcode_message_types::{StreamEvent, ToolDefinition};
 use jcode_provider_core::NativeToolResult;
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::sync::mpsc;
 
-use crate::control;
 use crate::history::NativeHistory;
-use crate::process::{self, ChildEvent, ChildHandle, INTERRUPT_GRACE};
+use crate::process::{self, ChildEvent, ChildHandle};
 use crate::translate::{ClaudeCodeRateLimits, Translator};
 
 /// Emit a status heartbeat after this much silence so long tool runs do not
@@ -451,123 +450,4 @@ async fn emit_all(
         }
     }
     true
-}
-
-/// Stop the running turn. Returns whether the child can be reused.
-async fn interrupt(
-    child: &Arc<ChildHandle>,
-    line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
-    pending_tools: &mut PendingTools,
-    permission_mode: &str,
-    owner: Option<&str>,
-    waiting: bool,
-) -> bool {
-    // Unblock tool calls jcode will no longer answer.
-    refuse_pending_tools(child, pending_tools, "Cancelled by the user.").await;
-    let request_id = format!("jcode-interrupt-{}", uuid::Uuid::new_v4());
-    if child
-        .send(&control::control_request(
-            &request_id,
-            json!({"subtype": "interrupt"}),
-        ))
-        .await
-        .is_err()
-    {
-        child.shutdown().await;
-        return false;
-    }
-    match await_result(
-        child,
-        line_rx,
-        permission_mode,
-        owner,
-        waiting,
-        INTERRUPT_GRACE,
-    )
-    .await
-    {
-        Some(usable) => usable,
-        None => {
-            jcode_base::logging::warn(
-                "Claude Code: turn did not stop after interrupt; restarting the CLI",
-            );
-            child.shutdown().await;
-            false
-        }
-    }
-}
-
-/// Wait up to `grace` for the `result` of `owner`'s turn (any turn's when
-/// `None`), refusing new requests meanwhile. While `waiting` (the prompt is
-/// queued or unacknowledged), only a result naming it counts. `Some(usable)`
-/// when the turn ended or the child exited, `None` on timeout.
-async fn await_result(
-    child: &Arc<ChildHandle>,
-    line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
-    permission_mode: &str,
-    owner: Option<&str>,
-    mut waiting: bool,
-    grace: Duration,
-) -> Option<bool> {
-    let deadline = tokio::time::Instant::now() + grace;
-    loop {
-        match tokio::time::timeout_at(deadline, line_rx.recv()).await {
-            // A held self-started turn's result is not a prompt's.
-            Ok(Some(ChildEvent::SelfStarted(line)))
-                if owner.is_some() && line["type"] == "result" => {}
-            Ok(Some(ChildEvent::Line(line) | ChildEvent::SelfStarted(line))) => {
-                match line.get("type").and_then(Value::as_str) {
-                    Some("result")
-                        if result_is_ours(child, &line, owner)
-                            && (!waiting || owner.is_some_and(|uuid| names_turn(&line, uuid))) =>
-                    {
-                        return Some(true);
-                    }
-                    Some("command_lifecycle")
-                        if owner.is_some_and(|uuid| line["command_uuid"] == uuid)
-                            && (line["state"] == "started" || line["state"] == "queued") =>
-                    {
-                        child.note_prompt_acknowledged();
-                        waiting = line["state"] == "queued";
-                    }
-                    // A prompt still queued behind Claude Code's own turn may
-                    // be dropped with no result of its own.
-                    Some("command_lifecycle")
-                        if owner.is_some_and(|uuid| line["command_uuid"] == uuid)
-                            && line["state"] == "cancelled" =>
-                    {
-                        return Some(true);
-                    }
-                    Some("control_request") => {
-                        // Deny anything new while the turn winds down.
-                        let mut ignored = HashMap::new();
-                        let request = line.get("request").cloned().unwrap_or(Value::Null);
-                        if request.get("subtype").and_then(Value::as_str) == Some("can_use_tool") {
-                            let request_id =
-                                line.get("request_id").and_then(Value::as_str).unwrap_or("");
-                            let _ = child
-                                .send(&control::control_success(
-                                    request_id,
-                                    json!({"behavior": "deny", "message": "Cancelled by the user."}),
-                                ))
-                                .await;
-                        } else {
-                            let _ = handle_control(
-                                child,
-                                &line,
-                                &[],
-                                permission_mode,
-                                None,
-                                &mut ignored,
-                            )
-                            .await;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            Ok(Some(ChildEvent::Exited(_))) | Ok(None) => return Some(false),
-            Err(_) => return None,
-        }
-    }
 }

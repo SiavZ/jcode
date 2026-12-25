@@ -1720,6 +1720,8 @@
       "registrations": ["lib.rs mod turn"],
       "outbound": [
         {"target": "crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "mod protocol and handle_control"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/turn/steer.rs", "kind": "static", "usage": "runtime", "evidence": "mod steer and Steers"},
+        {"target": "crates/jcode-agent-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_agent_runtime::SoftInterruptQueue"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "ChildHandle"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/process/launch.rs", "kind": "static", "usage": "runtime", "evidence": "detach_turn"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/control.rs", "kind": "static", "usage": "runtime", "evidence": "control_request"},
@@ -2031,7 +2033,8 @@
         {"target": "external: threading", "kind": "static", "usage": "test", "evidence": "import:threading"},
         {"target": "external: time", "kind": "static", "usage": "test", "evidence": "import:time"},
         {"target": "external: uuid", "kind": "static", "usage": "test", "evidence": "import:uuid"},
-        {"target": "crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py", "kind": "static", "usage": "test", "evidence": "import:fake_claude_startup"}
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py", "kind": "static", "usage": "test", "evidence": "import:fake_claude_startup"},
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/fake_claude_steer.py", "kind": "static", "usage": "test", "evidence": "import:fake_claude_steer"}
       ]
     },
     "crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py": {
@@ -2049,7 +2052,8 @@
         {"target": "external: json", "kind": "static", "usage": "test", "evidence": "import:json"},
         {"target": "external: os", "kind": "static", "usage": "test", "evidence": "import:os"},
         {"target": "external: sys", "kind": "static", "usage": "test", "evidence": "import:sys"},
-        {"target": "external: uuid", "kind": "static", "usage": "test", "evidence": "import:uuid"}
+        {"target": "external: uuid", "kind": "static", "usage": "test", "evidence": "import:uuid"},
+        {"target": "external: threading", "kind": "static", "usage": "test", "evidence": "import:threading"}
       ]
     },
     "crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs": {
@@ -2069,6 +2073,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs", "kind": "declaration", "usage": "test", "evidence": "mod file_routing", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/follow_up.rs", "kind": "static", "usage": "test", "evidence": "mod follow_up and adopt"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs", "kind": "static", "usage": "test", "evidence": "mod harness and Fake"},
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/steer.rs", "kind": "static", "usage": "test", "evidence": "mod steer"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod native_cases_1", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod native_cases_2", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs", "kind": "declaration", "usage": "test", "evidence": "mod profile_sources", "relation": "module-declaration"},

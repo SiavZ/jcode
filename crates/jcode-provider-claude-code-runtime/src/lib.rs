@@ -2,7 +2,6 @@
 // Invariants: Independent forks copy account and model selection while starting with no child or resume cursor.
 // Outbound module/file tree:
 // crates/jcode-provider-claude-code-runtime/src/lib.rs
-// ├── crates/jcode-agent-runtime/src/lib.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/account_refresh.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/background.rs

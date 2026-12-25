@@ -55,21 +55,12 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from fake_claude_startup import initialize, mcp_handshake, start, usage
+from fake_claude_startup import initialize, mcp_handshake, send, start, usage
 from fake_claude_steer import Steps
 
 log_path = os.environ.get("FAKE_CLAUDE_LOG")
 state_dir = os.environ.get("FAKE_CLAUDE_STATE", "/tmp")
 session_id, resume, model, expose_mcp = start(sys.argv[1:], log_path, state_dir)
-
-
-send_lock = threading.Lock()
-
-
-def send(obj):
-    with send_lock:
-        sys.stdout.write(json.dumps(obj) + "\n")
-        sys.stdout.flush()
 
 
 counter = [0]

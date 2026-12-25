@@ -5,6 +5,7 @@
 # ├── external: json [test]
 # ├── external: os [test]
 # ├── external: sys [test]
+# ├── external: threading [test]
 # └── external: uuid [test]
 # Inbound consuming file tree:
 # crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py
@@ -13,7 +14,16 @@
 import json
 import os
 import sys
+import threading
 import uuid
+
+send_lock = threading.Lock()
+
+
+def send(obj):
+    with send_lock:
+        sys.stdout.write(json.dumps(obj) + "\n")
+        sys.stdout.flush()
 
 
 def start(argv, log_path, state_dir):
