@@ -1,4 +1,4 @@
-// Purpose: Prove work a provider ran without a tool start is never repeated after a restart, and a short second wait stays short.
+// Purpose: Prove work a provider ran without a tool start is never repeated, by the retry timer or after a restart, and a short second wait stays short.
 // Invariants: The bash tool, the server driver and the restart are real; only the provider is a fake.
 use super::parked_wait_attach::real_daemon;
 use super::*;
@@ -15,7 +15,7 @@ struct Native {
     /// The command appends one line here each time it runs.
     effect: std::path::PathBuf,
     calls: Arc<StdMutex<usize>>,
-    results: Arc<StdMutex<Option<mpsc::Receiver<NativeToolResult>>>>,
+    results: Arc<Mutex<mpsc::Receiver<NativeToolResult>>>,
     results_tx: mpsc::Sender<NativeToolResult>,
 }
 
@@ -27,7 +27,7 @@ impl Native {
             script,
             effect: crate::storage::jcode_dir().unwrap().join("effect.txt"),
             calls: Arc::default(),
-            results: Arc::new(StdMutex::new(Some(results))),
+            results: Arc::new(Mutex::new(results)),
             results_tx,
         })
     }
@@ -35,7 +35,7 @@ impl Native {
     fn restarted(&self) -> Arc<Self> {
         let (results_tx, results) = mpsc::channel(8);
         Arc::new(Self {
-            results: Arc::new(StdMutex::new(Some(results))),
+            results: Arc::new(Mutex::new(results)),
             results_tx,
             ..self.clone()
         })
@@ -95,8 +95,7 @@ impl Provider for Native {
                 yield Ok(work);
             }
             if matches!(kind, 'C' | 'O') {
-                let mut results = results.lock().unwrap().take().unwrap();
-                results.recv().await.unwrap();
+                results.lock().await.recv().await.unwrap();
             }
             match kind {
                 'A' => {
@@ -118,6 +117,10 @@ impl Provider for Native {
         self.name
     }
 
+    fn handles_tools_internally(&self) -> bool {
+        self.name == "cursor"
+    }
+
     fn native_result_sender(&self) -> Option<NativeToolResultSender> {
         Some(self.results_tx.clone())
     }
@@ -127,15 +130,53 @@ impl Provider for Native {
     }
 }
 
-/// Park a server turn in real time, because a real tool runs, then die.
+/// Start a server turn in real time, because a real tool runs, and return the
+/// message and retry time of its first error once nothing waits any more.
+fn fail_native(provider: &Arc<Native>) -> (String, String, Option<u64>) {
+    let id = idle_session();
+    real_daemon(provider, move |server| async move {
+        let mut client = start_native(&server, &id).await;
+        let told = StdMutex::new(None);
+        let failed = client.until(|event| match event {
+            ServerEvent::Error {
+                message,
+                retry_after_secs,
+                ..
+            } => {
+                *told.lock().unwrap() = Some((message.clone(), *retry_after_secs));
+                true
+            }
+            _ => false,
+        });
+        let failed = tokio::time::timeout(Duration::from_secs(60), failed);
+        failed.await.expect("the turn fails");
+        // A short wait gets the time to send its request.
+        for _ in 0..300 {
+            if !usage_limit_resume::has_pending_resume(&id) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        std::mem::forget(client);
+        let (message, retry_after) = told.into_inner().unwrap().unwrap();
+        (id, message, retry_after)
+    })
+}
+
+async fn start_native(server: &Server, id: &str) -> Client {
+    let mut client = Client::connect(server, id, &[]).await;
+    client.until(attached).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let swarm = context(server);
+    assert!(run_live_turn_if_idle(id, "deploy", None, &server.sessions, swarm).await);
+    client
+}
+
+/// Park a server turn in real time, then die.
 fn park_native(provider: &Arc<Native>) -> String {
     let id = idle_session();
     real_daemon(provider, move |server| async move {
-        let mut client = Client::connect(&server, &id, &[]).await;
-        client.until(attached).await;
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        let swarm = context(&server);
-        assert!(run_live_turn_if_idle(&id, "deploy", None, &server.sessions, swarm).await);
+        let mut client = start_native(&server, &id).await;
         let wait = tokio::time::timeout(Duration::from_secs(60), client.until(parked));
         wait.await.expect("the turn parks");
         std::mem::forget(client); // A client that leaves before the daemon dies ends the wait.
@@ -143,61 +184,73 @@ fn park_native(provider: &Arc<Native>) -> String {
     })
 }
 
-/// F1a: committed work marks the turn whichever event reports it. A hosted
-/// web search only reads, so its turn is still retried.
+/// Attach to a restarted daemon: every line that ends a turn, over half a day.
+fn after_native_restart(provider: &Arc<Native>, id: String) -> Vec<String> {
+    daemon(&provider.restarted(), move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        let lines = lines(&mut client, DAY / 2).await;
+        let ended = lines.into_iter().filter(|(_, resumes)| !resumes);
+        ended.map(|(message, _)| message).collect()
+    })
+}
+
+/// Work that only the failed request knows of is never sent again: not by the
+/// retry timer (`O` has a 15 s one) and not after a restart. The turn ends with
+/// its error and no retry time.
 #[test]
-fn b8d3_1_committed_work_then_limit() {
+fn work_the_transcript_does_not_hold_is_never_sent_again() {
     let mut wrong = Vec::new();
-    for (case, name, script, asked) in [
-        ("b8d3_1a", "cursor", "C", 1),
-        ("b8d3_1d", "openai", "G", 1),
-        ("b8d3_1e", "claude", "P", 1),
-        ("search", "claude", "W", 2),
+    for (case, name, script) in [
+        ("command, overload", "cursor", "OO"),
+        ("command, limit", "cursor", "C"),
+        ("generated image", "openai", "G"),
+        ("hosted code execution", "claude", "P"),
     ] {
         let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let provider = Native::new(name, script);
-        let id = park_native(&provider);
-        assert_eq!(provider.effects(), usize::from(script == "C"), "{case}");
-        let told: Vec<String> = daemon(&provider.restarted(), move |server| async move {
-            let mut client = Client::connect(&server, &id, &[]).await;
-            let lines = lines(&mut client, DAY / 2).await;
-            let ended = lines.into_iter().filter(|(_, resumes)| !resumes);
-            ended.map(|(message, _)| message).collect()
-        });
-        eprintln!("{case}: {} requests, told {told:?}", provider.calls());
-        let refused = told == [NOT_CONTINUED];
-        if provider.calls() != asked || refused != (asked == 1) {
+        let (id, message, retry_after) = fail_native(&provider);
+        let live = (provider.calls(), provider.effects());
+        let told = after_native_restart(&provider, id);
+        let calls = provider.calls();
+        eprintln!(
+            "{case}: (requests, effects) {live:?}, {calls} requests after the restart, {message:?} {retry_after:?} {told:?}"
+        );
+        let effects = usize::from(name == "cursor");
+        let terminal = message.contains(crate::network_retry::INFERENCE_NO_REPLAY);
+        if (live, calls, retry_after, terminal) != ((1, effects), 1, None, true) || !told.is_empty()
+        {
             wrong.push(case);
         }
     }
     assert_eq!(wrong, Vec::<&str>::new());
 }
 
-/// F1a: the command a Cursor turn ran does not run again after the restart.
+/// A hosted web search only reads, so its turn is still retried.
 #[test]
-fn b8d3_1g_cursor_effect_twice() {
+fn a_hosted_search_is_retried_after_a_restart() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
-    let provider = Native::new("cursor", "OO");
+    let provider = Native::new("claude", "W");
     let id = park_native(&provider);
-    assert_eq!(provider.effects(), 1);
-    let seen = provider.clone();
-    daemon(&provider.restarted(), move |server| async move {
-        let mut client = Client::connect(&server, &id, &[]).await;
-        client.until(attached).await;
-        let start = tokio::time::Instant::now();
-        while seen.calls() < 2 && start.elapsed() < Duration::from_secs(600) {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        // A resent prompt runs its command in real time: keep the paused clock
-        // still until the command had its chance.
-        let real = Instant::now();
-        while seen.calls() > 1 && seen.effects() < 2 && real.elapsed() < Duration::from_secs(10) {
-            std::thread::sleep(Duration::from_millis(1));
-            tokio::task::yield_now().await;
-        }
+    assert_eq!(after_native_restart(&provider, id), [""; 0]);
+    assert_eq!(provider.calls(), 2);
+}
+
+/// The harmless control: an overload before any command is retried by the timer.
+#[test]
+fn a_cursor_overload_before_any_command_is_retried() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let provider = Native::new("cursor", "V");
+    let id = idle_session();
+    daemon(&provider, move |server| async move {
+        let mut client = start_native(&server, &id).await;
+        client.until(parked).await;
+        client
+            .until(|event| matches!(event, ServerEvent::TextDelta { .. }))
+            .await;
+        pass(Duration::from_secs(60)).await;
+        assert!(!usage_limit_resume::has_pending_resume(&id));
     });
-    assert_eq!(provider.effects(), 1, "the command ran again");
-    assert_eq!(provider.calls(), 1);
+    assert_eq!(provider.calls(), 2);
 }
 
 /// F3a: the margin belongs to the attach, so a later short wait keeps its time.

@@ -17,7 +17,7 @@
 // └── external: tokio_util [runtime]
 use super::{Agent, ResumeState, durable};
 use futures::FutureExt;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -130,7 +130,16 @@ pub fn cancel_pending_resume(session_id: &str) -> bool {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let removed = pending.remove(session_id);
-    let durable_removed = match durable::clear(session_id, None) {
+    let kept = KEPT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(session_id);
+    let record = if kept {
+        durable::rotate(session_id)
+    } else {
+        durable::clear(session_id, None)
+    };
+    let durable_removed = match record {
         Ok(removed) => removed,
         Err(error) => {
             crate::logging::error(&format!(
@@ -151,31 +160,26 @@ pub fn cancel_pending_resume(session_id: &str) -> bool {
     }
 }
 
-/// Writes a provider wait back once the session that owned it is unloaded, as a
-/// daemon restart would have left it.
-pub(in crate::server) struct KeptWait(ResumeState);
+/// Sessions being unloaded that nobody stopped.
+static KEPT: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
+/// While held, the first [`cancel_pending_resume`] of the session ends only the
+/// runner. The record never leaves the disk, so a kill meanwhile loses nothing.
+pub(in crate::server) struct KeptWait(String);
 
 /// Hold this while unloading a session nobody stopped.
-pub(in crate::server) fn keep_wait_for_next_attach(session_id: &str) -> Option<KeptWait> {
-    let mut state = pending_state(session_id).unwrap_or_else(|error| {
-        crate::logging::error(&format!(
-            "Could not read the provider wait of {session_id}: {error:#}"
-        ));
-        None
-    })?;
-    // The cancelled runner still clears the record under its own generation.
-    state.generation = uuid::Uuid::new_v4().to_string();
-    Some(KeptWait(state))
+pub(in crate::server) fn keep_wait_for_next_attach(session_id: &str) -> KeptWait {
+    KEPT.lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(session_id.to_string());
+    KeptWait(session_id.to_string())
 }
 
 impl Drop for KeptWait {
     fn drop(&mut self) {
-        if let Err(error) = durable::save(&self.0, None) {
-            crate::logging::error(&format!(
-                "Could not keep the provider wait of {}: {error:#}",
-                self.0.session_id
-            ));
-        }
+        KEPT.lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&self.0);
     }
 }
 

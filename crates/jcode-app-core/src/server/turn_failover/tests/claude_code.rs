@@ -47,9 +47,13 @@ enum BeforeLimit {
     FollowUp,
     /// The same, while its process still runs a background task.
     BusyFollowUp,
-    /// The same, and that task ends while the follow-up waits for the reset.
+    /// The same, queued, and that task ends while the follow-up waits for the reset.
     ParkedFollowUp,
+    /// The same, for a follow-up that was queued: a reminder follows the wake.
+    BusyQueuedFollowUp,
 }
+
+const QUEUED: &str = "Queued context arrived as the previous turn finished.";
 
 fn running_task() -> jcode_provider_core::ProviderTask {
     jcode_provider_core::ProviderTask {
@@ -276,13 +280,18 @@ fn claude_code_spent_account_turn(
                 task: Arc::new(StdMutex::new(
                     matches!(
                         before_limit,
-                        BeforeLimit::BusyFollowUp | BeforeLimit::ParkedFollowUp
+                        BeforeLimit::BusyFollowUp
+                            | BeforeLimit::BusyQueuedFollowUp
+                            | BeforeLimit::ParkedFollowUp
                     )
                     .then(running_task),
                 )),
             };
             let content = match before_limit {
-                BeforeLimit::FollowUp | BeforeLimit::BusyFollowUp | BeforeLimit::ParkedFollowUp => {
+                BeforeLimit::FollowUp
+                | BeforeLimit::BusyFollowUp
+                | BeforeLimit::BusyQueuedFollowUp
+                | BeforeLimit::ParkedFollowUp => {
                     format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE)
                 }
                 _ => "hello".into(),
@@ -302,7 +311,11 @@ fn claude_code_spent_account_turn(
                 Arc::clone(&agent),
                 &content,
                 Vec::new(),
-                None,
+                matches!(
+                    before_limit,
+                    BeforeLimit::BusyQueuedFollowUp | BeforeLimit::ParkedFollowUp
+                )
+                .then(|| QUEUED.into()),
                 tx.clone(),
                 true,
             )
@@ -392,6 +405,11 @@ fn a_limited_follow_up_goes_on_on_another_claude_code_account() {
     for (ids, before_limit, asked) in [
         (["cc-spent-h", "cc-ready-h"], BeforeLimit::FollowUp, 2),
         (["cc-spent-i", "cc-ready-i"], BeforeLimit::BusyFollowUp, 1),
+        (
+            ["cc-spent-k", "cc-ready-k"],
+            BeforeLimit::BusyQueuedFollowUp,
+            1,
+        ),
     ] {
         let (result, calls, ..) =
             claude_code_spent_account_turn(ids, Default::default(), before_limit);
@@ -417,51 +435,6 @@ fn auth_never_again_a_failover_keeps_the_assigned_account() {
     assert!(!assigned.counted_as_user_choice);
 }
 
-/// Once the assigned account reset, the session goes back to it, but not while
-/// the backup's CLI process still runs background work: leaving would end it.
-#[tokio::test]
-async fn a_reset_account_is_taken_back_only_when_the_backup_is_idle() {
-    let provider = ClaudeCodeInstances {
-        instance: Arc::new(StdMutex::new("backup".into())),
-        ids: ["default", "backup"],
-        spent: "none",
-        before_limit: BeforeLimit::Nothing,
-        calls: Default::default(),
-        home: Default::default(),
-        task: Arc::new(StdMutex::new(Some(running_task()))),
-    };
-    let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
-    let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
-    let mut session =
-        crate::session::Session::create_with_id("session_cc_return_home".into(), None, None);
-    let home = crate::provider::AccountPin::new("default", None);
-    session.route_api_method = Some("claude-code:backup".into());
-    session
-        .account_failover_home
-        .insert("claude-code".into(), home.clone());
-    let agent = Arc::new(Mutex::new(Agent::new_with_session(
-        provider_dyn,
-        registry,
-        session,
-        None,
-    )));
-    *provider.home.lock().unwrap() = Some(home);
-    for _ in 0..2 {
-        let (tx, _rx) = mpsc::unbounded_channel();
-        process_message_with_server_failover(Arc::clone(&agent), "hello", vec![], None, tx, true)
-            .await
-            .unwrap();
-        *provider.task.lock().unwrap() = None;
-    }
-    assert_eq!(*provider.calls.lock().unwrap(), ["backup", "default"]);
-    let agent = agent.lock().await;
-    assert_eq!(
-        agent.session_for_split().route_api_method.as_deref(),
-        Some("claude-code"),
-        "a restart restores the account the session is back on"
-    );
-}
-
 /// An account taken out of the automatic pool is a manual choice: the
 /// turn keeps its error, and the error names that account.
 #[test]
@@ -484,3 +457,4 @@ fn auth_never_again_claude_code_manual_account_keeps_its_named_error() {
 #[path = "../../turn_failover_instance_tests.rs"]
 mod prepared;
 mod replayed_work;
+mod return_home;

@@ -120,42 +120,41 @@ impl Agent {
         self.session.messages.last().map(|m| m.role.clone())
     }
 
-    /// Whether the input after the last assistant message, reminders aside,
-    /// is only provider wakes, so the pending turn has no prompt of its own.
-    /// Any other block (an image, a tool result) is real input.
-    pub fn pending_input_has_wake(&self) -> bool {
-        let mut wake = false;
-        for block in self
-            .session
+    /// The input after the last assistant message, newest first and reminders
+    /// aside. `None` stands for a block that is not text.
+    fn pending_input(&self) -> impl Iterator<Item = Option<&str>> {
+        self.session
             .messages
             .iter()
             .rev()
             .take_while(|message| message.role == Role::User)
-            .flat_map(|message| &message.content)
-        {
-            match block {
-                ContentBlock::Text { text, .. }
-                    if text.trim_start().starts_with("<system-reminder>") => {}
-                ContentBlock::Text { text, .. } if jcode_message_types::is_provider_wake(text) => {
-                    wake = true;
-                }
-                _ => return false,
-            }
-        }
-        wake
+            .flat_map(|message| message.content.iter().rev())
+            .map(|block| match block {
+                ContentBlock::Text { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .filter(|text| {
+                !text.is_some_and(|text| text.trim_start().starts_with("<system-reminder>"))
+            })
     }
 
-    /// Get the text content of the last message (first Text block)
-    pub fn last_message_text(&self) -> Option<&str> {
-        self.session.messages.last().and_then(|m| {
-            m.content.iter().find_map(|block| {
-                if let ContentBlock::Text { text, .. } = block {
-                    Some(text.as_str())
-                } else {
-                    None
-                }
-            })
-        })
+    /// The provider wakes the pending turn shows, if it has no prompt of its
+    /// own. Any other block (an image, a tool result) is real input.
+    pub fn pending_wakes(&self) -> Vec<&str> {
+        self.pending_input()
+            .map(|text| text.filter(|text| jcode_message_types::is_provider_wake(text)))
+            .collect::<Option<_>>()
+            .unwrap_or(vec![])
+    }
+
+    pub fn pending_input_has_wake(&self) -> bool {
+        !self.pending_wakes().is_empty()
+    }
+
+    /// Whether the pending turn collects what the provider's process holds.
+    pub fn newest_input_is_wake(&self) -> bool {
+        let newest = self.pending_input().next().flatten();
+        newest.is_some_and(jcode_message_types::is_provider_wake)
     }
 
     /// A failed login or first prompt has no conversation to extract. The

@@ -419,10 +419,7 @@ impl Agent {
         // runs background work, or holds the reply this turn is about to collect.
         if on_claude_code
             && self.provider.account_failover_home(kind).is_some()
-            && (self
-                .last_message_text()
-                .is_some_and(jcode_message_types::is_provider_wake)
-                || self.provider_work_runs().await)
+            && (self.newest_input_is_wake() || self.provider_work_runs().await)
         {
             return;
         }

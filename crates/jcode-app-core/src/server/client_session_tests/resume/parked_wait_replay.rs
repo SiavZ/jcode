@@ -17,6 +17,8 @@ struct Cli {
     holds_wakes: Arc<std::sync::atomic::AtomicBool>,
     /// Whether it can go on with a follow-up of an earlier process.
     takes_back: bool,
+    /// What jcode asked it to take back.
+    taken: Arc<StdMutex<Vec<String>>>,
     sent: Arc<StdMutex<Vec<String>>>,
 }
 
@@ -26,6 +28,7 @@ impl Cli {
             script,
             holds_wakes: Arc::new(true.into()),
             takes_back: false,
+            taken: Arc::default(),
             sent: Arc::default(),
         })
     }
@@ -128,8 +131,10 @@ impl Provider for Cli {
         !self.holds_wakes.load(SeqCst) && jcode_message_types::is_provider_wake(text)
     }
 
-    fn take_back_wake(&self, _: &str) {
-        self.holds_wakes.store(self.takes_back, SeqCst);
+    fn take_back_wake(&self, text: &str) {
+        self.taken.lock().unwrap().push(text.into());
+        let known = self.takes_back && jcode_message_types::is_provider_wake(text);
+        self.holds_wakes.store(known, SeqCst);
     }
 }
 
@@ -242,6 +247,90 @@ fn a_limited_follow_up_goes_on_after_a_restart() {
         assert_eq!(reattach(&cli, &id), told, "{script}");
         assert_eq!(cli.sent().len(), asked, "{script} went on twice");
     }
+}
+
+/// A: the same for a follow-up that was queued behind a held agent, whose turn
+/// gets a reminder after the wake. The very wake is taken back, not the reminder.
+#[test]
+fn a_queued_limited_follow_up_goes_on_after_a_restart() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut cli = (*Cli::new("L")).clone();
+    cli.takes_back = true;
+    let (cli, id) = (Arc::new(cli), idle_session());
+    let session = id.clone();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(attached).await;
+        let agent = server.sessions.read().await[&session].clone();
+        let held = agent.lock().await;
+        crate::server::background_tasks::dispatch_provider_turn_started(
+            &crate::bus::ProviderTurnStarted {
+                session_id: session.clone(),
+                message: wake(),
+            },
+            &server.sessions,
+            &server.soft_interrupt_queues,
+            context(&server),
+        )
+        .await;
+        drop(held);
+        client.until(parked).await;
+        let agent = agent.lock().await;
+        let last = format!("{:?}", agent.messages().last().unwrap().content);
+        assert!(last.contains("Queued context arrived"), "{last}");
+    });
+    assert_eq!(reattach(&cli, &id), [""; 0]);
+    assert_eq!(*cli.taken.lock().unwrap(), [wake()]);
+    assert_eq!(cli.sent().len(), 2);
+    assert_eq!(reattach(&cli, &id), [""; 0]);
+    assert_eq!(cli.sent().len(), 2, "went on twice");
+}
+
+/// The daemon is killed while it unloads a parked session whose last client
+/// left. Nobody pressed Stop, so the next attach finds the wait as it was.
+#[test]
+fn a_kill_while_the_last_client_leaves_keeps_the_wait() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let (cli, id) = (Cli::new("L"), idle_session());
+    let session = id.clone();
+    let (before, at_kill) = daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(attached).await;
+        // As T3 does. Its waits stay for the next attach.
+        let gate = json!({"type":"set_tool_approval","id":7,"enabled":true});
+        client.send(&gate.to_string()).await;
+        client
+            .until(|event| matches!(event, ServerEvent::ToolApprovalState { id: 7, .. }))
+            .await;
+        let swarm = context(&server);
+        assert!(run_live_turn_if_idle(&session, "deploy", None, &server.sessions, swarm).await);
+        client.until(parked).await;
+        pass(Duration::from_secs(1)).await;
+        let before = usage_limit_resume::pending_state(&session)
+            .unwrap()
+            .unwrap();
+        let agent = server.sessions.read().await[&session].clone();
+        let _held = agent.lock().await; // The unload waits for it.
+        drop((client.reader, client.writer));
+        while server.sessions.read().await.contains_key(&session) {
+            pass(Duration::from_millis(1)).await;
+        }
+        assert!(!client.served.is_finished(), "the unload still runs");
+        (before, std::fs::read(record(&session)).ok())
+    });
+    // A kill runs no destructor, so the disk is as it was at that moment.
+    match at_kill {
+        Some(bytes) => std::fs::write(record(&id), bytes).unwrap(),
+        None => std::fs::remove_file(record(&id)).unwrap_or_default(),
+    }
+    let kept = usage_limit_resume::pending_state(&id).unwrap();
+    let kept = kept.expect("the wait is lost");
+    assert_eq!(kept.resume_at, before.resume_at);
+    assert_eq!(kept.quota_resumes_used, before.quota_resumes_used);
+    assert_eq!(reattach(&cli, &id), [""; 0]);
+    assert_eq!(cli.sent().len(), 2);
+    assert_eq!(reattach(&cli, &id), [""; 0]);
+    assert_eq!(cli.sent().len(), 2, "sent twice");
 }
 
 /// B: a turn that ran a tool, jcode's or Claude Code's own, is never asked again.

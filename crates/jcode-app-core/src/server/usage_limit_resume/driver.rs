@@ -139,6 +139,13 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
     if !margin.is_zero() && restored.as_ref().is_some_and(|s| s.in_flight) {
         return stop(held);
     }
+    let refused = held
+        .as_deref()
+        .zip(restored.as_ref())
+        .is_some_and(|(agent, state)| parked_after_unsaved_work(agent, state));
+    if refused {
+        error = anyhow::anyhow!(text);
+    }
     loop {
         let wait_started = Utc::now().timestamp_millis();
         // Work the provider reports only with its failure.
@@ -148,7 +155,10 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         {
             lease.ran_tools.store(true, Ordering::Relaxed);
         }
-        let decision = if let Some(state) = restored.take() {
+        let unsaved = turn_lease.is_some_and(|l| l.unsaved_work.load(Ordering::Relaxed));
+        let decision = if refused || unsaved {
+            UsageLimitDecision::NotUsageLimit
+        } else if let Some(state) = restored.take() {
             restored_decision(&state, Utc::now())
         } else if held
             .as_deref()
@@ -336,11 +346,10 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         }
         // The process that held the wake's follow-up is gone, and the follow-up
         // did nothing before the limit: have its session go on with it.
-        if std::mem::take(&mut from_earlier_daemon)
-            && guard.pending_input_has_wake()
-            && let Some(wake) = guard.last_message_text()
-        {
-            guard.provider_handle().take_back_wake(wake);
+        if std::mem::take(&mut from_earlier_daemon) {
+            for wake in guard.pending_wakes() {
+                guard.provider_handle().take_back_wake(wake);
+            }
         }
         match plan.kind {
             ResumeKind::UsageLimit => quota_used += 1,

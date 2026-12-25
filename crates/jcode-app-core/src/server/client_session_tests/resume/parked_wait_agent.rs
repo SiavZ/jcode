@@ -111,10 +111,28 @@ fn after_restart(
         if !parks {
             return lines(&mut client, DAY / 2).await;
         }
+        let told = StdMutex::new(vec![]);
         for _ in 0..waits {
-            client.until(parked).await;
+            client
+                .until(|event| match event {
+                    ServerEvent::Error {
+                        message,
+                        server_resumes,
+                        ..
+                    } => {
+                        told.lock()
+                            .unwrap()
+                            .push((message.clone(), *server_resumes));
+                        true
+                    }
+                    _ => false,
+                })
+                .await;
+            if told.lock().unwrap().iter().any(|(_, resumes)| !resumes) {
+                break; // Nothing is parked.
+            }
         }
-        vec![]
+        told.into_inner().unwrap()
     });
     told.extend(daemon(&provider, move |server| async move {
         let mut client = Client::connect(&server, &parked_id, &[]).await;
@@ -166,9 +184,9 @@ fn limit_before_antigravity_got_the_prompt_waits_and_sends_it_once() {
     );
 }
 
-/// The mark never goes back: work in one request, a clean failure in the next.
+/// A generated image is work no transcript holds, so no later request follows.
 #[test]
-fn b8d4_1c_mark_survives_later_clean_requests() {
+fn b8d4_1c_generated_image_is_never_sent_again() {
     let image = StreamEvent::GeneratedImage {
         id: "i1".into(),
         path: "image.png".into(),
@@ -183,17 +201,17 @@ fn b8d4_1c_mark_survives_later_clean_requests() {
         vec![text, image],
     ] {
         let turns = vec![(first, AGY_503), (vec![], AGY_LIMIT)];
-        let (calls, told) = after_restart("openai", (false, false), turns);
-        assert_eq!((calls, told), (2, vec![NOT_CONTINUED.to_string()]));
+        let seen = after_restart("openai", (false, false), turns);
+        assert_eq!(seen, told_once(AGY_503));
     }
 }
 
 /// ChatGPT web names sandbox work only in the failure that follows it.
 #[test]
-fn failure_that_names_earlier_work_is_not_resent_after_restart() {
+fn failure_that_names_earlier_work_is_never_resent() {
     let failure = "inference already performed work: ChatGPT web rejected the request: HTTP 503 Service Unavailable";
     let seen = after_restart("openai", (false, false), vec![(vec![], failure)]);
-    assert_eq!(seen, (1, vec![NOT_CONTINUED.to_string()]));
+    assert_eq!(seen, (1, vec![failure.to_string()]));
 }
 
 /// The same events from a provider whose tools Jcode runs: no work was done.

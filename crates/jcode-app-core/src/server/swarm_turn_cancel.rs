@@ -42,11 +42,12 @@ where
         let had_turn = owns_turn
             || !signals.is_empty()
             || super::super::usage_limit_resume::has_pending_resume(session_id);
+        // Before the runner hears of it: it clears a record it still owns.
+        super::super::usage_limit_resume::cancel_pending_resume(session_id);
         if owns_turn {
             *state = TurnPublicationState::Cancelled;
             publication.cancelled.cancel();
         }
-        super::super::usage_limit_resume::cancel_pending_resume(session_id);
         for signal in signals {
             signal.fire();
         }

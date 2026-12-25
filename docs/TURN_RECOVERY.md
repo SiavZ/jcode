@@ -24,6 +24,8 @@ finishes. Jcode calls this a follow-up.
   unknown window do not end the turn.
 - After a daemon restart, a limited follow-up that ran no tool goes on at the
   next attach.
+- A follow-up that waited in the queue behind another turn follows the same
+  rules.
 - If the CLI child is replaced while a follow-up is pending, the work continues
   in the resumed Claude session, or in a new session that is given the
   conversation and told what was lost. After a process died in the middle of a
@@ -92,9 +94,13 @@ daemon waits and sends the request again. Code:
 
 What is parked:
 
-- A turn that already did work (a tool call or visible output) is marked. A
-  marked turn is never sent again; the user sees the error instead. ChatGPT web
-  sandbox use counts as work. Gemini thoughts and tool search do not.
+- A turn whose failed request did work that no saved message tells of is never
+  parked. It ends at once with its error. Such work is a command a Cursor turn
+  ran through Jcode, a generated image, hosted code execution or ChatGPT web
+  sandbox use. Gemini thoughts and tool search are not work.
+- A parked turn that ran a tool earlier is marked. The running daemon still
+  resumes it. After a restart it is not sent again and the user sees the error
+  instead, except that a headless worker goes on from a saved tool result.
 - An agent that runs its own tools and does not report them is marked from the
   start, because Jcode cannot see what it did.
 - An Antigravity turn is parked when it fails before the agent got the prompt
@@ -115,6 +121,8 @@ How a wait ends:
 - It waits for the next attach instead when the session's host answers tool
   approvals (T3 Code does), and after a daemon restart, because the daemon then
   does not know whether a host answers them. A gated call would run unasked.
+  Such a wait is kept also when the daemon is killed while it unloads the
+  session.
 - A parked wait survives a daemon restart. A turn that the daemon restored is
   not offered again to a client that attaches later. A turn the daemon refused
   to restore stays on offer.

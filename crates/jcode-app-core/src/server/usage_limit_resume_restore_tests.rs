@@ -199,6 +199,41 @@ async fn disk_only_wait_restores_deadline_and_original_transcript() {
     assert!(!has_pending_resume(&session_id));
 }
 
+/// The unload of a session takes its wait from the runner once. A Stop that
+/// comes in between still ends the wait.
+#[test]
+fn a_stop_while_the_session_is_unloaded_ends_the_kept_wait() {
+    let _env = crate::storage::lock_test_env();
+    let _home = ResumeTestHome::new();
+    let id = "stopped-unload";
+    let state = ResumeState {
+        session_id: id.into(),
+        generation: "runner".into(),
+        resume_at: Utc::now() + chrono::Duration::hours(2),
+        quota_resumes_used: 2,
+        overload_resumes_used: 0,
+        kind: ResumeKind::UsageLimit,
+        system_reminder: None,
+        in_flight: false,
+        transcript: None,
+        ran_tools: None,
+        margin: Default::default(),
+        terminal: false,
+    };
+    let ticket = register_durable_resume(&state, None).unwrap().unwrap();
+    let kept = keep_wait_for_next_attach(id);
+    assert!(cancel_pending_resume(id));
+    assert!(ticket.token.is_cancelled());
+    assert!(!clear_current_wait(id, "runner").unwrap());
+    let left = pending_state(id).unwrap().unwrap();
+    assert_eq!(left.resume_at, state.resume_at);
+    assert_eq!(left.quota_resumes_used, 2);
+    assert!(cancel_pending_resume(id));
+    assert!(pending_state(id).unwrap().is_none());
+    drop(kept);
+    assert!(!has_pending_resume(id));
+}
+
 #[test]
 fn cancel_disk_only_wait_and_stale_generation_cannot_replace_successor() {
     let _env = crate::storage::lock_test_env();
