@@ -174,6 +174,7 @@ mod shared_store_tests {
         let home = tempfile::tempdir().unwrap();
         let previous = jcode_env::var_os("JCODE_HOME");
         crate::env::set_var("JCODE_HOME", home.path());
+        let _runtime = jcode_env::EnvVarGuard::remove("JCODE_RUNTIME_DIR");
         let project = tempfile::tempdir().unwrap();
         std::fs::create_dir(project.path().join(".git")).unwrap();
         std::fs::write(

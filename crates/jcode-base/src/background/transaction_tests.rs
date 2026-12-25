@@ -49,19 +49,29 @@ fn cancelled_delivery_update_preserves_live_completion_preferences() -> Result<(
                 )
                 .await;
             let mut update = Box::pin(manager.update_delivery(&info.task_id, true, true));
-            // Queue the second blocker behind the initial read before that read may
-            // run, so the status write can only queue behind the blocker.
-            let (release, started, blocker) = hold_blocking_thread();
+            let hold_queue = || {
+                let (release, blocked) = std::sync::mpsc::channel();
+                let (entered, started) = tokio::sync::oneshot::channel();
+                let blocker = tokio::task::spawn_blocking(move || {
+                    entered.send(()).unwrap();
+                    blocked.recv_timeout(Duration::from_secs(5))
+                });
+                (release, started, blocker)
+            };
+            // Finish the initial read, then hold the actual status write in the
+            // queue. The second hold is queued before the read may run, so the
+            // write cannot get ahead of it.
+            let (release_read, started, reading) = hold_queue();
             started.await?;
             assert!(futures::poll!(&mut update).is_pending());
             tokio::task::yield_now().await;
-            let (release_write, write_held, write_blocker) = hold_blocking_thread();
-            release.send(())?;
-            blocker.await??;
-            write_held.await?;
+            let (release_write, started, writing) = hold_queue();
+            release_read.send(())?;
+            reading.await??;
+            started.await?;
             assert!(futures::poll!(&mut update).is_pending());
             tokio::task::yield_now().await;
-            cancel_queued_call(update, release_write, write_blocker).await?;
+            cancel_queued_call(update, release_write, writing).await?;
             let saved = tokio::time::timeout(Duration::from_secs(5), async {
                 loop {
                     let saved = manager.status(&info.task_id).await.unwrap();
@@ -102,27 +112,10 @@ fn cancelled_delivery_update_preserves_live_completion_preferences() -> Result<(
         })
 }
 
-type Blocker = tokio::task::JoinHandle<std::result::Result<(), std::sync::mpsc::RecvTimeoutError>>;
-
-/// Occupies the only blocking thread until released.
-fn hold_blocking_thread() -> (
-    std::sync::mpsc::Sender<()>,
-    tokio::sync::oneshot::Receiver<()>,
-    Blocker,
-) {
-    let (release, blocked) = std::sync::mpsc::channel();
-    let (entered, started) = tokio::sync::oneshot::channel();
-    let blocker = tokio::task::spawn_blocking(move || {
-        entered.send(()).unwrap();
-        blocked.recv_timeout(std::time::Duration::from_secs(5))
-    });
-    (release, started, blocker)
-}
-
 async fn cancel_queued_call<F>(
     future: F,
     release: std::sync::mpsc::Sender<()>,
-    blocker: Blocker,
+    blocker: tokio::task::JoinHandle<std::result::Result<(), std::sync::mpsc::RecvTimeoutError>>,
 ) -> Result<()> {
     drop(future);
     release.send(())?;

@@ -137,7 +137,9 @@ fn observer_dispatch_runs_each_configured_command() {
 
     dispatch_observer(HookEvent::new("session_start").session_id("ses_multi"));
     for _ in 0..100 {
-        if first_record.exists() && second_record.exists() {
+        // The shell creates the file before `printf` fills it.
+        let filled = |path| std::fs::metadata(path).is_ok_and(|file| file.len() > 0);
+        if filled(&first_record) && filled(&second_record) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));

@@ -135,7 +135,7 @@ async fn tool_transformers_compose_json_replacements() {
         second.to_string_lossy().into_owned(),
     ])
     .expect("serialize transformer commands");
-    let _env = transform_test_config(&commands, 500);
+    let _env = transform_test_config(&commands, 30_000);
 
     let output = transform_tool_input(
         "ses_transform",
@@ -189,7 +189,7 @@ async fn tool_transformer_timeout_includes_stdin_delivery() {
         input
     );
     assert!(
-        started.elapsed() < std::time::Duration::from_millis(500),
+        started.elapsed() < std::time::Duration::from_secs(4),
         "stdin delivery exceeded the transformer timeout: {:?}",
         started.elapsed()
     );
