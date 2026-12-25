@@ -411,10 +411,13 @@ impl BackgroundTaskManager {
 
     /// Hand over the completions that a reload interrupted, or that this
     /// process's startup sweep found orphaned, for `session_id`. One leaves the
-    /// file only once `accept` said that it is kept elsewhere.
+    /// record only once `accept` took it. `claim`: nothing can tell a repeated
+    /// wake from the first, so the record stops asking for it before `accept`
+    /// sends it. If that cannot be saved, nothing is handed over.
     pub async fn hand_over_reload_completions(
         &self,
         session_id: &str,
+        claim: bool,
         accept: impl Fn(&BackgroundTaskCompleted) -> futures::future::BoxFuture<'static, bool>,
     ) -> Vec<BackgroundTaskCompleted> {
         self.reconcile_orphaned_tasks_once().await;
@@ -428,6 +431,18 @@ impl BackgroundTaskManager {
                 return Vec::new();
             }
         };
+        let wakes = |entry: &BackgroundTaskCompleted| entry.session_id == session_id && entry.wake;
+        let claim = claim && entries.iter().any(wakes);
+        if claim {
+            let mut claimed = entries.clone();
+            for entry in claimed.iter_mut().filter(|entry| wakes(entry)) {
+                entry.wake = false;
+            }
+            if let Err(error) = write_pending_completions(pending_path.clone(), claimed).await {
+                crate::logging::warn(&format!("Cannot claim reload completions: {error:#}"));
+                return Vec::new();
+            }
+        }
         let (mut matched, mut remaining) = (Vec::new(), Vec::new());
         for entry in entries {
             if entry.session_id == session_id && accept(&entry).await {
@@ -436,8 +451,8 @@ impl BackgroundTaskManager {
                 remaining.push(entry);
             }
         }
-        if matched.is_empty() {
-            return Vec::new();
+        if matched.is_empty() && !claim {
+            return matched;
         }
         let update = if remaining.is_empty() {
             tokio::fs::remove_file(&pending_path)
@@ -447,8 +462,9 @@ impl BackgroundTaskManager {
             write_pending_completions(pending_path.clone(), remaining).await
         };
         if let Err(error) = update {
+            // They were taken all the same. The next hand-over repeats no wake:
+            // it is claimed, or its delivery id is known.
             crate::logging::warn(&format!("Cannot drain reload completions: {error:#}"));
-            return Vec::new();
         }
         matched
     }
@@ -458,7 +474,7 @@ impl BackgroundTaskManager {
         &self,
         session_id: &str,
     ) -> Vec<BackgroundTaskCompleted> {
-        self.hand_over_reload_completions(session_id, |_| Box::pin(async { true }))
+        self.hand_over_reload_completions(session_id, false, |_| Box::pin(async { true }))
             .await
     }
 }

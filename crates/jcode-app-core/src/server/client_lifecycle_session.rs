@@ -16,11 +16,11 @@
 //! └── external: tokio [runtime]
 use super::*;
 use crate::bus::BackgroundTaskCompleted;
-use crate::server::background_tasks::emit_external_wake;
+use crate::server::background_tasks::{completion_delivery, host_starts_turns, wake_attached_host};
 use crate::server::live_turn::{
     LiveTurnSwarmContext, spawn_stranded_background_completions_after_release,
 };
-use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource};
 
 impl Connection<'_> {
     pub(super) async fn dispatch_session(&mut self, request: Request) -> Result<Dispatch> {
@@ -357,10 +357,12 @@ impl Connection<'_> {
 
     /// Show what finished while the daemon reloaded, and wake the session for it.
     /// Each completion moves to the session's queue on disk before it leaves the
-    /// pending file, so a kill loses none. One that also waited in the queue
-    /// already wakes there, once.
+    /// reload record, so a kill loses none. One that also waited in the queue
+    /// already wakes there, once. In external wake mode the record gives up the
+    /// wake before the host is asked, so that no later attach asks again.
     pub(super) fn deliver_reload_completions(&self, queued: Vec<SoftInterruptMessage>) {
         let (session_id, agent) = (self.client_session_id.clone(), Arc::clone(&self.agent));
+        let queues = Arc::clone(self.control.soft_interrupt_queues);
         let swarm = LiveTurnSwarmContext::new(
             self.control.swarm_members,
             self.control.swarms_by_id,
@@ -369,23 +371,29 @@ impl Connection<'_> {
             self.control.swarm_event_tx,
         );
         tokio::spawn(async move {
+            let external = host_starts_turns();
+            let wakes = |completed: &BackgroundTaskCompleted| {
+                completed.wake
+                    && !crate::soft_interrupt_store::holds_completion(&queued, &completed.task_id)
+            };
+            let delivery =
+                |completed: &BackgroundTaskCompleted| completion_delivery(&completed.task_id);
             let accept = |completed: &BackgroundTaskCompleted| {
-                let wakes = completed.wake
-                    && !crate::soft_interrupt_store::holds_completion(&queued, &completed.task_id);
-                let notification =
+                let wakes = wakes(completed);
+                let content =
                     crate::message::format_background_task_notification_markdown(completed);
-                // A second hand-over of the same completion has the same id.
-                let delivery = format!("delivery_done_{}", completed.task_id);
+                let delivery = delivery(completed);
                 let (session_id, members) = (session_id.clone(), Arc::clone(&swarm.members));
                 async move {
-                    let reason = "background_task_completed";
-                    if !wakes
-                        || emit_external_wake(&session_id, reason, &notification, &members).await
-                    {
+                    if !wakes {
                         return true;
                     }
+                    if external {
+                        let reason = "background_task_completed";
+                        return wake_attached_host(&session_id, reason, &content, &members).await;
+                    }
                     let message = SoftInterruptMessage {
-                        content: notification,
+                        content,
                         images: Vec::new(),
                         urgent: false,
                         source: SoftInterruptSource::BackgroundTask,
@@ -400,17 +408,24 @@ impl Connection<'_> {
                 .boxed()
             };
             let handed_over = crate::background::global()
-                .hand_over_reload_completions(&session_id, accept)
+                .hand_over_reload_completions(&session_id, external, accept)
                 .await;
             if handed_over.is_empty() {
                 return;
             }
+            let stored = handed_over.iter().filter(|task| !external && wakes(task));
+            let stored: Vec<String> = stored.map(delivery).collect();
             for mut completed in handed_over {
                 completed.wake = false;
                 crate::bus::Bus::global()
                     .publish(crate::bus::BusEvent::BackgroundTaskCompleted(completed));
             }
-            agent.lock().await.adopt_late_soft_interrupts();
+            let queue = queues.read().await.get(&session_id).cloned();
+            let joined = agent.try_lock().is_err()
+                && queue.is_some_and(|queue| join_running_turn(&session_id, &queue, &stored));
+            if !joined {
+                agent.lock().await.adopt_late_soft_interrupts();
+            }
             spawn_stranded_background_completions_after_release(
                 std::future::ready(()),
                 session_id,
@@ -419,6 +434,43 @@ impl Connection<'_> {
             );
         });
     }
+}
+
+/// Move the `stored` deliveries from the disk to the queue that the running turn
+/// reads. That turn holds the agent, so the saved transcript tells whether one
+/// already ran: a delivery is saved there before its copy leaves the disk.
+/// False when nothing was moved.
+fn join_running_turn(session_id: &str, queue: &SoftInterruptQueue, stored: &[String]) -> bool {
+    if stored.is_empty() {
+        return false;
+    }
+    let load = || crate::session::Session::load(session_id);
+    let moved = crate::server::run_blocking_io(load).and_then(|saved| {
+        let ours = |message: &SoftInterruptMessage| {
+            let id = message.client_id.as_ref();
+            id.is_some_and(|id| stored.contains(id))
+        };
+        let ran = |message: &SoftInterruptMessage| {
+            let id = message.client_id.as_ref();
+            saved.messages.iter().any(|saved| Some(&saved.id) == id)
+        };
+        let mut pending = queue
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // What is not ours stays on disk for the agent to judge.
+        pending.extend(crate::soft_interrupt_store::restore(
+            session_id,
+            true,
+            |message, _| ours(message) && ran(message),
+            |message| !ours(message),
+        )?);
+        Ok(())
+    });
+    moved
+        .inspect_err(|error| {
+            crate::logging::warn(&format!("Completion waits for the turn's end: {error:#}"));
+        })
+        .is_ok()
 }
 
 /// Read this before the attach: its queue delivers, and drops its copies, at once.

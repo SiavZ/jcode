@@ -58,11 +58,14 @@ impl BackgroundTaskManager {
     /// auto-backgrounded tools) mid side effect. Self-dev build/test tasks
     /// are not waited for: the reload is usually triggered by one of them.
     pub async fn abort_live_tasks_for_reload_with_grace(&self, grace: Duration) -> usize {
-        let drained = self.drain_live_tasks_for_reload(grace).await;
+        let mut waited = self.drain_live_tasks_for_reload(grace).await;
         let tasks: Vec<RunningTask> = {
             let mut map = self.tasks.write().await;
             map.drain().map(|(_, task)| task).collect()
         };
+        // One that ended after the last look is in neither list yet.
+        waited.retain(|ended| tasks.iter().all(|task| task.task_id != ended.task_id));
+        self.record_ended_tasks(&mut waited).await;
         let mut finalized = 0;
         let mut pending_completions = Vec::new();
 
@@ -168,7 +171,6 @@ impl BackgroundTaskManager {
             }
         }
 
-        pending_completions.extend(drained);
         if !pending_completions.is_empty() {
             let _status_guard = self.progress_updates.lock().await;
             self.append_pending_completions(pending_completions).await;
@@ -182,7 +184,7 @@ impl BackgroundTaskManager {
     pub(super) async fn append_pending_completions(
         &self,
         completions: Vec<BackgroundTaskCompleted>,
-    ) {
+    ) -> bool {
         let pending_path = self.pending_completions_path();
         let persist = async {
             let mut existing = read_pending_completions(&pending_path).await?;
@@ -196,98 +198,127 @@ impl BackgroundTaskManager {
         .await;
         if let Err(error) = persist {
             crate::logging::warn(&format!("Cannot persist reload completions: {error:#}"));
+            return false;
         }
+        true
     }
 
     pub(super) fn pending_completions_path(&self) -> PathBuf {
         self.output_dir.join("reload-pending-completions.json")
     }
 
-    /// Wait (bounded) for live non-selfdev tasks to finish naturally. Returns
-    /// completions for tasks that finished during the grace window and asked
-    /// for notify/wake, so they are redelivered after reload instead of being
-    /// lost with the shut-down sessions.
-    async fn drain_live_tasks_for_reload(&self, grace: Duration) -> Vec<BackgroundTaskCompleted> {
-        type Snapshot = (
-            String,
-            String,
-            Option<String>,
-            String,
-            PathBuf,
-            (bool, bool),
-        );
-        let snapshot: Vec<Snapshot> = {
-            let map = self.tasks.read().await;
-            map.values()
+    /// Wait (bounded) for live non-selfdev tasks to finish naturally. Each one
+    /// that asked for notify/wake goes to the record as soon as it ended, so it
+    /// is redelivered after the reload instead of being lost with the shut-down
+    /// sessions. Returns those that have not ended.
+    async fn drain_live_tasks_for_reload(&self, grace: Duration) -> Vec<WaitedTask> {
+        if grace.is_zero() {
+            return Vec::new();
+        }
+        let mut waited: Vec<WaitedTask> = {
+            // A task leaves this map and publishes its end under one lock, so
+            // whoever delivers one of these ends finds it in `reload_wakes`.
+            let live = self.tasks.read().await;
+            let mut wakes = lock_ignoring_poison(&self.reload_wakes);
+            live.values()
                 .filter(|task| !task.tool_name.starts_with("selfdev"))
                 .map(|task| {
-                    (
-                        task.task_id.clone(),
-                        task.tool_name.clone(),
-                        task.display_name.clone(),
-                        task.session_id.clone(),
-                        task.status_path.clone(),
-                        *task.delivery_flags.borrow(),
-                    )
+                    let (notify, wake) = *task.delivery_flags.borrow();
+                    wakes.insert(task.task_id.clone(), wake);
+                    WaitedTask {
+                        task_id: task.task_id.clone(),
+                        status_path: task.status_path.clone(),
+                        notify,
+                        wake,
+                    }
                 })
                 .collect()
         };
-        if snapshot.is_empty() || grace.is_zero() {
-            return Vec::new();
-        }
         let deadline = tokio::time::Instant::now() + grace;
         loop {
-            let still_running = {
-                let map = self.tasks.read().await;
-                snapshot.iter().any(|(id, ..)| map.contains_key(id))
-            };
-            if !still_running || tokio::time::Instant::now() >= deadline {
-                break;
+            self.record_ended_tasks(&mut waited).await;
+            if waited.is_empty() || tokio::time::Instant::now() >= deadline {
+                return waited;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+    }
 
+    /// Move those of `waited` that have left the live map to the record.
+    async fn record_ended_tasks(&self, waited: &mut Vec<WaitedTask>) {
+        let ended: Vec<WaitedTask> = {
+            let live = self.tasks.read().await;
+            waited
+                .extract_if(.., |task| !live.contains_key(&task.task_id))
+                .collect()
+        };
+        let _status_guard = self.progress_updates.lock().await;
         let mut completions = Vec::new();
-        let map = self.tasks.read().await;
-        for (task_id, tool_name, display_name, session_id, status_path, (notify, wake)) in snapshot
-        {
-            if map.contains_key(&task_id) || !(notify || wake) {
-                continue;
-            }
-            let Some(status) = self.read_status_file(&status_path).await else {
+        for task in ended.iter().filter(|task| task.notify || task.wake) {
+            let Some(mut status) = self.read_status_file(&task.status_path).await else {
                 continue;
             };
             if status.status == BackgroundTaskStatus::Running {
                 continue;
             }
-            let output_file = self.output_dir.join(format!("{task_id}.output"));
-            let output = match tokio::fs::read_to_string(&output_file).await {
-                Ok(output) => output,
-                Err(error) => {
-                    crate::logging::debug(&format!(
-                        "Reloaded task output unavailable: {}",
-                        error.kind()
-                    ));
-                    String::new()
-                }
-            };
-            let output_preview = status.completion_preview(output);
-            completions.push(BackgroundTaskCompleted {
-                task_id,
-                tool_name,
-                display_name: status.display_name.or(display_name),
-                session_id,
-                status: status.status,
-                exit_code: status.exit_code,
-                output_preview,
-                output_file,
-                duration_secs: status.duration_secs.unwrap_or(0.0),
-                notify,
-                wake,
-            });
+            status.notify = task.notify;
+            let wake = task.wake && self.wakes_after_reload(&task.task_id);
+            completions.push(self.completion_event(&status, wake).await);
         }
-        completions
+        if completions.is_empty() || self.append_pending_completions(completions.clone()).await {
+            return;
+        }
+        // The next daemon will not know of them. A host was not asked yet, since
+        // that was left to the next daemon: let this one ask.
+        let external =
+            crate::config::config().server.wake_mode == crate::config::WakeMode::External;
+        for completion in completions.into_iter().filter(|task| external && task.wake) {
+            lock_ignoring_poison(&self.reload_wakes).insert(completion.task_id.clone(), false);
+            Bus::global().publish(BusEvent::BackgroundTaskCompleted(completion));
+        }
     }
+
+    /// Whether a running reload leaves the wake of this task to the next daemon.
+    pub fn wakes_after_reload(&self, task_id: &str) -> bool {
+        lock_ignoring_poison(&self.reload_wakes).get(task_id) == Some(&true)
+    }
+
+    /// Say whether the next daemon wakes for this task, if a reload records it.
+    /// Take the wake before something else delivers it, and give it back when
+    /// that failed. False when the record holds it and could not be changed.
+    pub async fn set_wake_after_reload(&self, task_id: &str, wake: bool) -> bool {
+        let _status_guard = self.progress_updates.lock().await;
+        let path = self.pending_completions_path();
+        let changed = async {
+            // A record that cannot be read wakes nobody.
+            let mut entries = read_pending_completions(&path).await.unwrap_or_default();
+            let differs = |entry: &&mut BackgroundTaskCompleted| {
+                entry.task_id == task_id && entry.wake != wake
+            };
+            let Some(entry) = entries.iter_mut().find(differs) else {
+                return Ok(());
+            };
+            entry.wake = wake;
+            write_pending_completions(path.clone(), entries).await
+        }
+        .await;
+        if let Err(error) = changed {
+            crate::logging::warn(&format!("Cannot change a reload completion: {error:#}"));
+            return false;
+        }
+        if let Some(wakes) = lock_ignoring_poison(&self.reload_wakes).get_mut(task_id) {
+            *wakes = wake;
+        }
+        true
+    }
+}
+
+/// A task a reload waits for, with the delivery it asked for.
+struct WaitedTask {
+    task_id: String,
+    status_path: PathBuf,
+    notify: bool,
+    wake: bool,
 }
 
 const PENDING_COMPLETIONS_CAP: usize = 256;

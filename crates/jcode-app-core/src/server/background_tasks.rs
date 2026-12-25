@@ -36,11 +36,13 @@
 // ├── crates/jcode-app-core/src/server/t3_delivery_tests.rs
 // ├── crates/jcode-app-core/src/server/tests.rs
 // └── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
-use super::live_turn::{LiveTurnSwarmContext, run_live_turn_if_idle, run_live_turn_if_idle_and};
+use super::live_turn::{
+    LiveTurnInput, LiveTurnSwarmContext, idle_live_agent, run_live_turn_if_idle,
+    run_live_turn_if_idle_and, spawn_tracked_live_turn_with_images,
+};
 use super::state::SwarmEvent;
 use super::{
-    SessionAgents, SessionInterruptQueues, SwarmMember, fanout_session_event,
-    queue_soft_interrupt_for_session,
+    SessionAgents, SessionInterruptQueues, SwarmMember, fanout_session_event, truncate_detail,
 };
 use crate::message::{
     format_background_task_notification_markdown, format_background_task_progress_markdown,
@@ -82,7 +84,8 @@ pub(super) async fn admit_runtime_delivery(
     Some(activity)
 }
 
-pub(super) use wake::emit_external_wake;
+use wake::{emit_external_wake, queue_named_wake};
+pub(super) use wake::{host_starts_turns, wake_attached_host};
 
 #[expect(
     clippy::too_many_arguments,
@@ -145,14 +148,21 @@ pub(super) async fn dispatch_background_task_completion(
     // wakes the session itself only when the post definitely failed;
     // otherwise a re-attaching client would get it twice.
     if !attached && let Some(t3) = crate::session_env::t3_host_env(&task.session_id) {
-        let session_id = task.session_id.clone();
+        let (session_id, task_id) = (task.session_id.clone(), task.task_id.clone());
         let (sessions, queues) = (Arc::clone(sessions), Arc::clone(soft_interrupt_queues));
         let post = tokio::spawn(async move {
+            // The thread's turn delivers it, so a reload must not wake for it too.
+            let tasks = crate::background::global();
+            if !tasks.set_wake_after_reload(&task_id, false).await {
+                return;
+            }
             if super::t3_thread_post::post(&session_id, &t3, &notification).await
                 == super::t3_thread_post::PostOutcome::Failed
             {
+                tasks.set_wake_after_reload(&task_id, true).await;
                 wake_for_background_completion(
                     &session_id,
+                    &task_id,
                     notification,
                     &sessions,
                     &queues,
@@ -172,6 +182,7 @@ pub(super) async fn dispatch_background_task_completion(
     }
     wake_for_background_completion(
         &task.session_id,
+        &task.task_id,
         notification,
         sessions,
         soft_interrupt_queues,
@@ -186,13 +197,25 @@ pub(super) static DETACHED_T3_POSTS: std::sync::LazyLock<
     std::sync::Mutex<HashMap<String, tokio::task::JoinHandle<()>>>,
 > = std::sync::LazyLock::new(Default::default);
 
+/// Names the delivery of a task's completion in the queue and the transcript,
+/// so that a second hand-over of it, by this daemon or the next, is dropped.
+pub(super) fn completion_delivery(task_id: &str) -> String {
+    format!("delivery_done_{task_id}")
+}
+
 async fn wake_for_background_completion(
     session_id: &str,
+    task_id: &str,
     notification: String,
     sessions: &SessionAgents,
     soft_interrupt_queues: &SessionInterruptQueues,
     swarm: LiveTurnSwarmContext,
 ) {
+    // A host names no wake in its answer. The next daemon asks it, so this one,
+    // which is about to end, must not.
+    if host_starts_turns() && crate::background::global().wakes_after_reload(task_id) {
+        return;
+    }
     if emit_external_wake(
         session_id,
         "background_task_completed",
@@ -200,26 +223,34 @@ async fn wake_for_background_completion(
         &swarm.members,
     )
     .await
-        || run_live_turn_if_idle(
-            session_id,
-            &notification,
-            Some(
-                "A background task for this session just finished. Review the completion message and continue if useful."
-                    .to_string(),
-            ),
-            sessions,
-            swarm.clone(),
-        )
-        .await
     {
         return;
     }
+    let delivery = completion_delivery(task_id);
+    if let Some(agent) = idle_live_agent(session_id, sessions, &swarm.members).await {
+        let input = LiveTurnInput {
+            message: notification.clone(),
+            images: Vec::new(),
+            inline_html: false,
+            system_reminder: Some("A background task for this session just finished. Review the completion message and continue if useful.".to_string()),
+            display_role: Some(crate::session::StoredDisplayRole::System),
+            status_detail: Some(truncate_detail(&notification, 120)).filter(|detail| !detail.is_empty()),
+            delivery: Some(delivery.clone()),
+        };
+        if spawn_tracked_live_turn_with_images(session_id, agent, input, swarm.clone())
+            .await
+            .is_some()
+        {
+            return;
+        }
+    }
     // Also covers a turn that let go, and found nothing stranded, before this
     // queued: the queue is taken atomically, so it is delivered once.
-    if !queue_wake(
+    if !queue_named_wake(
         session_id,
         notification,
         SoftInterruptSource::BackgroundTask,
+        Some(delivery),
         sessions,
         soft_interrupt_queues,
         swarm,

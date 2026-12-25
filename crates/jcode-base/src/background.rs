@@ -235,6 +235,8 @@ pub struct BackgroundTaskManager {
     /// finished task never runs again, so the periodic sweep skips them.
     settled: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     held_deliveries: HeldDeliveries,
+    /// Tasks a reload waited for, each with whether its record still wakes.
+    reload_wakes: Arc<std::sync::Mutex<HashMap<String, bool>>>,
     /// The startup orphan sweep, run once per process. A session resume waits
     /// for it, so it cannot drain pending completions before the sweep adds
     /// its own.
@@ -280,6 +282,7 @@ impl BackgroundTaskManager {
             stall_watchdogs: Arc::new(RwLock::new(HashMap::new())),
             settled: Arc::new(Mutex::new(std::collections::HashSet::new())),
             held_deliveries: Arc::default(),
+            reload_wakes: Arc::default(),
             startup_sweep: Arc::default(),
             output_dir,
         }
