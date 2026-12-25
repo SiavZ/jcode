@@ -112,7 +112,8 @@ pub(in crate::server) fn decide_with_jitter(
     resumes_used: u32,
     jitter: Duration,
 ) -> UsageLimitDecision {
-    if hosted_turn_may_have_acted(error) {
+    // A failed session save is the disk's error, whatever its text says.
+    if crate::session::SessionSaveError::is(error) || hosted_turn_may_have_acted(error) {
         return UsageLimitDecision::NotUsageLimit;
     }
     let Some(hint) = usage_limit_hint(error) else {

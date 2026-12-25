@@ -64,6 +64,10 @@ pub(in crate::server) async fn retry_turn_with_server_failover(
         if attempts >= MAX_SERVER_FAILOVERS {
             break;
         }
+        // The disk failed, not the account.
+        if crate::session::SessionSaveError::is(error) {
+            break;
+        }
         let message = crate::util::format_error_chain(error);
         // Only retry a turn whose last persisted message is still the
         // request (user prompt or tool results). Never re-ask after the
