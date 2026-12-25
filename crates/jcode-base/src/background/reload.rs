@@ -290,8 +290,14 @@ impl BackgroundTaskManager {
         let _status_guard = self.progress_updates.lock().await;
         let path = self.pending_completions_path();
         let changed = async {
-            // A record that cannot be read wakes nobody.
-            let mut entries = read_pending_completions(&path).await.unwrap_or_default();
+            let mut entries = match read_pending_completions(&path).await {
+                Ok(entries) => entries,
+                Err(error) => {
+                    // The next daemon cannot read it either, so it wakes nobody.
+                    crate::logging::warn(&format!("Cannot load reload completions: {error:#}"));
+                    return Ok(());
+                }
+            };
             let differs = |entry: &&mut BackgroundTaskCompleted| {
                 entry.task_id == task_id && entry.wake != wake
             };
