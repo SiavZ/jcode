@@ -36,10 +36,15 @@ struct Fixture<P = StreamingMockProvider> {
     session_id: String,
     events: mpsc::UnboundedReceiver<ServerEvent>,
     provider: Arc<P>,
+    /// The disk queue is under `JCODE_HOME`, which other tests change.
+    home: Option<crate::auth::test_sandbox::AuthTestSandbox>,
 }
 
 async fn fixture() -> Fixture {
-    fixture_with(Arc::new(StreamingMockProvider::default())).await
+    let home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut fixture = fixture_with(Arc::new(StreamingMockProvider::default())).await;
+    fixture.home = Some(home);
+    fixture
 }
 
 async fn fixture_with<P: Provider + 'static>(provider: Arc<P>) -> Fixture<P> {
@@ -72,6 +77,7 @@ async fn fixture_with<P: Provider + 'static>(provider: Arc<P>) -> Fixture<P> {
         session_id,
         events,
         provider,
+        home: None,
     }
 }
 
