@@ -26,9 +26,9 @@ impl Connection<'_> {
         self.supports_ask_user
             .store(false, std::sync::atomic::Ordering::Relaxed);
         // A parked turn resumes with no client, like a remote one. Not where a
-        // host answers approvals: its gated calls would run unasked. That wait
-        // is kept for the next attach.
-        let resumes_unattended = !tool::client_approval::routed(&self.client_session_id)
+        // host answers approvals, or did before it left: gated calls would run
+        // unasked. That wait is kept for the next attach.
+        let resumes_unattended = !tool::client_approval::hosted(&self.client_session_id)
             && crate::server::usage_limit_resume::running_wait(&self.client_session_id).is_some()
             && !crate::server::reload_marker_active(
                 crate::server::client_disconnect_cleanup::RELOAD_DISCONNECT_MARKER_MAX_AGE,

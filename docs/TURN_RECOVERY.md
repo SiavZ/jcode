@@ -107,8 +107,8 @@ What is parked:
   ran through Jcode, a generated image, hosted code execution or ChatGPT web
   sandbox use. Gemini thoughts and tool search are not work.
 - A parked turn that ran a tool earlier is marked. The running daemon still
-  resumes it. After a restart it is not sent again and the user sees the error
-  instead, except that a headless worker goes on from a saved tool result.
+  resumes it. After a restart, or once the session was unloaded, it is not sent
+  again and the user sees the error instead, except that a headless worker goes on from a saved tool result.
 - An agent that runs its own tools and does not report them is marked from the
   start, because Jcode cannot see what it did.
 - An Antigravity turn is parked when it fails before the agent got the prompt
@@ -126,11 +126,12 @@ How a wait ends:
 - When the last client's connection drops, the wait goes on, and its request is
   sent once at the reset with no client attached. A client that attaches
   meanwhile is told that the server resumes the turn.
-- It waits for the next attach instead when the session's host answers tool
-  approvals (T3 Code does), and after a daemon restart, because the daemon then
-  does not know whether a host answers them. A gated call would run unasked.
-  Such a wait is kept also when the daemon is killed while it unloads the
-  session.
+- It waits for the next attach instead when a host answers the session's tool
+  approvals (T3 Code does), or did before it left, because a gated call would
+  run unasked. Jcode remembers such a session on disk (`approval-hosts/`), so
+  this also holds after a daemon restart. After a restart every wait stays until
+  a client attaches. The wait is kept also when the daemon is killed while it
+  unloads the session.
 - A parked wait survives a daemon restart. A turn that the daemon restored is
   not offered again to a client that attaches later. A turn the daemon refused
   to restore stays on offer.
@@ -138,7 +139,8 @@ How a wait ends:
   was never shown.
 - `session/close` ends what the closing client started itself, and a wait or
   turn no other client is attached to, whether or not the ACP bridge has the
-  session loaded. A wait another client is attached to stays.
+  session loaded. Like Stop, it also ends the continuation of an interrupted
+  turn. A wait another client is attached to stays.
 
 ## Daemon stop and reload
 
@@ -190,7 +192,10 @@ Code: `src/cli/acp/`.
   neither does a prompt a client sends by itself (loops, pokes, resends), which
   carries `typed: false`. The refusal is on disk (`lost-approvals/` in the Jcode
   folder) and also holds after a daemon restart. An approval that was open when
-  the daemon died counts too.
+  the daemon died counts too, and a phone or relay prompt that was still queued
+  then does not lift the refusal when it runs. After a restart a session that
+  had an approving client refuses in the same way until that client is back,
+  also when nothing was open.
 - A client that will route approvals says so when it attaches. It is asked from
   that moment, also by a queued wake that starts before the attach is done. If it
   leaves before it sent its route, the session refuses as above.
@@ -251,6 +256,9 @@ Code: `src/cli/acp/`.
 
 ## Known limits
 
+- Jcode does not know that a host answered a session's approvals if that host
+  last connected to a version before `approval-hosts/` existed, because nothing
+  was written then. The next connection of the host sets it right.
 - A turn whose outcome Jcode cannot see (unreported tools, an unknown gateway
   outcome) stops at a limit even if it did nothing. Sending it again could run
   a tool twice.

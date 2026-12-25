@@ -117,6 +117,25 @@ async fn a_queued_wake_of_a_terminal_session_still_runs_unasked() {
     turn.task.abort();
 }
 
+/// An earlier daemon had a host for this session, and a terminal attaches first.
+#[tokio::test]
+async fn a_queued_wake_after_a_restart_is_refused_until_the_host_or_a_person_is_back() {
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let session = saved_session();
+    let hosts = crate::storage::jcode_dir().unwrap().join("approval-hosts");
+    crate::storage::write_bytes(&hosts.join(&session), b"").unwrap();
+    queue_wake(&session);
+    let mut turn = cold(home, &session, false).await;
+    turn_end(&mut turn.reader, 0).await;
+    assert_eq!(turn.runs(), 0, "the host is not back yet");
+    let typed = json!({"type":"message","id":8,"content":"go on"});
+    send(&mut turn.writer, typed).await;
+    turn_end(&mut turn.reader, 8).await;
+    assert_eq!(turn.runs(), 1);
+    turn.task.abort();
+}
+
 /// A2-2: nothing was asked yet, and no route will come.
 #[tokio::test]
 async fn a_host_lost_during_its_setup_refuses_until_a_person_types() {

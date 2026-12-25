@@ -271,9 +271,8 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
             )
             .await;
             on_wait(&plan).await;
-            // `server_resumes` tells attached clients the server owns the
-            // resume, so they show when it resumes instead of an error and do
-            // not schedule a resend of their own. Terminal errors never set it.
+            // `server_resumes` tells attached clients to show when the server
+            // resumes and to resend nothing. Terminal errors never set it.
             let _ = event_tx.send(ServerEvent::Error {
                 id: 0,
                 message: crate::util::format_error_chain(&error),
@@ -425,12 +424,11 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
                             event_tx.clone(),
                         )
                         .await;
-                    // The spent account is asked once more, so nothing its
-                    // process began since is cut off; only a second refusal
-                    // moves the follow-up.
+                    // The spent account is asked once more, so nothing its process
+                    // began is cut off; only a second refusal moves the follow-up.
                     if ran_tools
                         || lease.ran_tools.load(Ordering::Relaxed)
-                        || !guard.pending_input_has_wake()
+                        || !guard.newest_input_is_wake()
                     {
                         return result;
                     }

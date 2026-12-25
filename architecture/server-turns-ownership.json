@@ -8585,6 +8585,13 @@
           "relation": "module-declaration"
         },
         {
+          "target": "crates/jcode-app-core/src/server/turn_failover/tests/claude_code/return_home.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod return_home",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/server/turn_failover_helpers_01.rs",
           "kind": "static",
           "usage": "test",

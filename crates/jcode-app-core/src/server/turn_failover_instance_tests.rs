@@ -296,10 +296,15 @@ pub(super) async fn park_until_task_ends(
 /// The spent account is asked first, so what its process does is not cut off.
 #[test]
 fn a_parked_follow_up_moves_when_the_background_task_ends() {
-    let ids = ["cc-spent-h", "cc-ready-h"];
-    let (result, calls, pin, ..) =
-        claude_code_spent_account_turn(ids, Default::default(), BeforeLimit::ParkedFollowUp);
-    assert_eq!(calls, [ids[0], ids[0], ids[1]], "{result:?}");
-    assert!(result.is_ok(), "{result:?}");
-    assert_eq!(pin.as_deref(), Some(ids[1]));
+    for (ids, after_prompt) in [
+        (["cc-spent-h", "cc-ready-h"], false),
+        (["cc-spent-l", "cc-ready-l"], true),
+    ] {
+        let parked = BeforeLimit::ParkedFollowUp { after_prompt };
+        let (result, calls, pin, ..) =
+            claude_code_spent_account_turn(ids, Default::default(), parked);
+        assert_eq!(calls, [ids[0], ids[0], ids[1]], "{result:?}");
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(pin.as_deref(), Some(ids[1]));
+    }
 }

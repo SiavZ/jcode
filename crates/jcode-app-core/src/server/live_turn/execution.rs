@@ -92,8 +92,11 @@ pub(in crate::server) async fn spawn_tracked_live_turn_with_images(
     // terminal Done/Error.
     let reserved = reserve_live_turn(session_id, &agent)?;
     let identity = reserved.1.identity().clone();
-    // Only a prompt a person sent from another device has no display role.
-    if input.display_role.is_none() {
+    // Only a prompt a person sent from another device has no display role. One
+    // a restore kept was sent before the approval was lost.
+    let restored = input.delivery.as_deref();
+    let restored = restored.is_some_and(crate::soft_interrupt_store::is_restored_id);
+    if input.display_role.is_none() && !restored {
         crate::tool::client_approval::turn_starts(session_id);
     }
     // Direct callers can explicitly replace a waiting turn. Automatic wake

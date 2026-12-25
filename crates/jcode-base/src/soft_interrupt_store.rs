@@ -75,8 +75,11 @@ pub fn delivery_id(client_id: &str) -> Option<&str> {
 
 /// A person's prompt that a dead process or an unloaded session left behind.
 pub fn is_restored_prompt(message: &SoftInterruptMessage) -> bool {
-    let id = message.client_id.as_deref();
-    id.is_some_and(|id| id.starts_with(RESTORED_PROMPT))
+    message.client_id.as_deref().is_some_and(is_restored_id)
+}
+
+pub fn is_restored_id(id: &str) -> bool {
+    id.starts_with(RESTORED_PROMPT)
 }
 
 impl PersistedSoftInterrupt {

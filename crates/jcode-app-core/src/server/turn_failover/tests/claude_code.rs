@@ -5,6 +5,7 @@
 // ├── crates/jcode-app-core/src/agent.rs
 // ├── crates/jcode-app-core/src/server/turn_failover/tests.rs
 // ├── crates/jcode-app-core/src/server/turn_failover/tests/claude_code/replayed_work.rs
+// ├── crates/jcode-app-core/src/server/turn_failover/tests/claude_code/return_home.rs
 // ├── crates/jcode-app-core/src/server/turn_failover_helpers_01.rs
 // ├── crates/jcode-app-core/src/server/turn_failover_instance_tests.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
@@ -48,7 +49,10 @@ enum BeforeLimit {
     /// The same, while its process still runs a background task.
     BusyFollowUp,
     /// The same, queued, and that task ends while the follow-up waits for the reset.
-    ParkedFollowUp,
+    /// `after_prompt`: a prompt nobody answered yet comes before the wake.
+    ParkedFollowUp {
+        after_prompt: bool,
+    },
     /// The same, for a follow-up that was queued: a reminder follows the wake.
     BusyQueuedFollowUp,
 }
@@ -282,7 +286,7 @@ fn claude_code_spent_account_turn(
                         before_limit,
                         BeforeLimit::BusyFollowUp
                             | BeforeLimit::BusyQueuedFollowUp
-                            | BeforeLimit::ParkedFollowUp
+                            | BeforeLimit::ParkedFollowUp { .. }
                     )
                     .then(running_task),
                 )),
@@ -291,15 +295,24 @@ fn claude_code_spent_account_turn(
                 BeforeLimit::FollowUp
                 | BeforeLimit::BusyFollowUp
                 | BeforeLimit::BusyQueuedFollowUp
-                | BeforeLimit::ParkedFollowUp => {
+                | BeforeLimit::ParkedFollowUp { .. } => {
                     format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE)
                 }
                 _ => "hello".into(),
             };
             let provider_dyn: Arc<dyn Provider> = Arc::new(provider.clone());
             let registry = crate::tool::Registry::new(Arc::clone(&provider_dyn)).await;
-            let session =
+            let mut session =
                 crate::session::Session::create_with_id(format!("session_{}", ids[0]), None, None);
+            if before_limit == (BeforeLimit::ParkedFollowUp { after_prompt: true }) {
+                let text = "hello".into();
+                let cache_control = None;
+                let prompt = crate::message::ContentBlock::Text {
+                    text,
+                    cache_control,
+                };
+                session.add_message(crate::message::Role::User, vec![prompt]);
+            }
             let agent = Arc::new(Mutex::new(Agent::new_with_session(
                 provider_dyn,
                 registry,
@@ -313,7 +326,7 @@ fn claude_code_spent_account_turn(
                 Vec::new(),
                 matches!(
                     before_limit,
-                    BeforeLimit::BusyQueuedFollowUp | BeforeLimit::ParkedFollowUp
+                    BeforeLimit::BusyQueuedFollowUp | BeforeLimit::ParkedFollowUp { .. }
                 )
                 .then(|| QUEUED.into()),
                 tx.clone(),
@@ -321,7 +334,7 @@ fn claude_code_spent_account_turn(
             )
             .await;
             let result = match result {
-                Err(error) if before_limit == BeforeLimit::ParkedFollowUp => {
+                Err(error) if matches!(before_limit, BeforeLimit::ParkedFollowUp { .. }) => {
                     prepared::park_until_task_ends(&agent, &provider, error, tx).await
                 }
                 result => result,

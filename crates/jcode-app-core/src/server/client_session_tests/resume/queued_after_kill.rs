@@ -77,6 +77,41 @@ fn a_follow_up_queued_behind_a_parked_turn_survives_kills_and_runs_once() {
     assert_eq!(cli.sent().len(), 3, "nothing runs twice: {:?}", cli.sent());
 }
 
+/// The same with no client and no kill: the turn that resumes at the reset
+/// reads the follow-up, and the next attach finds nothing left to run.
+#[test]
+fn a_follow_up_queued_behind_an_unattended_wait_runs_once() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("L");
+    let id = idle_session();
+    let session = id.clone();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(attached).await;
+        let deploy = "deploy the release";
+        let swarm = context(&server);
+        assert!(run_live_turn_if_idle(&session, deploy, None, &server.sessions, swarm).await);
+        client.until(parked).await;
+        drop((client.reader, client.writer));
+        pass(Duration::from_secs(2)).await;
+        let (queues, sessions) = (&server.soft_interrupt_queues, &server.sessions);
+        let source = SoftInterruptSource::BackgroundTask;
+        let done = DONE.to_string();
+        assert!(
+            queue_soft_interrupt_for_session(&session, done, false, source, queues, sessions).await
+        );
+        assert!(store_of(&session).exists());
+        pass(DAY).await;
+        client.served.await.unwrap().unwrap();
+    });
+    for _ in 0..2 {
+        assert_eq!(runs(&cli, "deploy the release"), 2, "{:?}", cli.sent());
+        assert_eq!(runs(&cli, DONE), 1, "{:?}", cli.sent());
+        assert!(!store_of(&id).exists());
+        restart(&cli, &id, DAY / 2);
+    }
+}
+
 #[test]
 fn a_claude_code_wake_the_restart_cut_off_is_shown_once() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
@@ -181,6 +216,28 @@ fn a_phone_prompt_the_kill_caught_in_the_queue_runs_once() {
     assert!(!store_of(&id).exists());
     restart(&cli, &id, DAY / 2);
     assert_eq!(cli.sent().len(), 1, "{:?}", cli.sent());
+}
+
+/// The prompt was written before the daemon died with an approval open, so it
+/// is no answer to that: the calls that need approval stay refused.
+#[test]
+fn a_restored_phone_prompt_does_not_lift_the_refusal_of_a_lost_approval() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    let session = id.clone();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(attached).await;
+        let agent = server.sessions.read().await[&session].clone();
+        let _turn = agent.lock().await;
+        send_from_phone(&server, &session, PHONE).await;
+    });
+    let lost = crate::storage::jcode_dir().unwrap().join("lost-approvals");
+    crate::storage::write_bytes(&lost.join(&id), b"").unwrap();
+    restart(&cli, &id, DAY / 2);
+    assert_eq!(runs(&cli, PHONE), 1, "{:?}", cli.sent());
+    assert!(lost.join(&id).exists(), "gated calls would run unasked");
 }
 
 #[test]

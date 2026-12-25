@@ -25,7 +25,7 @@
 use super::{ClientInputRequest, ToolApprovalInputRequest, ToolContext, ToolExecutionMode};
 use anyhow::Result;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, RwLock};
 use tokio::sync::mpsc::UnboundedSender;
@@ -50,24 +50,34 @@ const ACCESS_WAIT: std::time::Duration = std::time::Duration::from_secs(25);
 /// Session id -> the connection that answers its approvals. Kept apart from
 /// the Agent, whose input channel may belong to another attached client.
 static ROUTES: LazyLock<RwLock<HashMap<String, Route>>> = LazyLock::new(Default::default);
+/// Sessions a host routed, or a person sent a prompt to, in this daemon.
+static KNOWN: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(Default::default);
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
-/// The note that `session_id` has an approval nobody answered, for a daemon
-/// that starts after this one. `ROUTES` rules while it has the session.
-fn note(session_id: &str) -> Result<std::path::PathBuf> {
+/// Notes of a session for a daemon that starts after this one: it has an
+/// approval nobody answered (`ROUTES` rules while it has the session) ...
+const LOST: &str = "lost-approvals";
+/// ... or a host answered its approvals once. That one stays.
+const HOSTED: &str = "approval-hosts";
+
+fn note(kind: &str, session_id: &str) -> Result<std::path::PathBuf> {
     anyhow::ensure!(
         !session_id.contains(['/', '\\']),
         "not a session id: {session_id}"
     );
-    Ok(crate::storage::jcode_dir()?
-        .join("lost-approvals")
-        .join(session_id))
+    Ok(crate::storage::jcode_dir()?.join(kind).join(session_id))
+}
+
+/// Unreadable counts as noted: it is no permission.
+fn noted(kind: &str, session_id: &str) -> bool {
+    let noted = note(kind, session_id).and_then(|path| Ok(path.try_exists()?));
+    noted.unwrap_or(true)
 }
 
 /// Write the note. The caller holds a clone of the route, or its lock, so
 /// `forget` does not cross it.
-fn remember(session_id: &str) {
-    let written = note(session_id).and_then(|path| {
+fn remember(kind: &str, session_id: &str) {
+    let written = note(kind, session_id).and_then(|path| {
         if path.try_exists()? {
             return Ok(());
         }
@@ -75,13 +85,24 @@ fn remember(session_id: &str) {
     });
     if let Err(error) = written {
         crate::logging::warn(&format!(
-            "A restart will forget the open approval of {session_id}: {error:#}"
+            "Could not note {session_id} under {kind}: {error:#}"
         ));
     }
 }
 
+fn known(session_id: &str) {
+    let mut known = KNOWN.write().unwrap_or_else(|e| e.into_inner());
+    known.insert(session_id.to_string());
+}
+
+/// An earlier daemon left an open approval, or a host that is not back yet.
+fn left_by_earlier_daemon(session_id: &str) -> bool {
+    let known = KNOWN.read().unwrap_or_else(|e| e.into_inner());
+    noted(LOST, session_id) || (!known.contains(session_id) && noted(HOSTED, session_id))
+}
+
 fn forget(session_id: &str) {
-    let removed = note(session_id).and_then(|path| match std::fs::remove_file(path) {
+    let removed = note(LOST, session_id).and_then(|path| match std::fs::remove_file(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
         _ => Ok(()),
     });
@@ -98,6 +119,8 @@ fn forget(session_id: &str) {
 #[must_use]
 pub fn route_during_setup(session_id: &str, client: Client) -> Arc<()> {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
+    remember(HOSTED, session_id);
+    known(session_id);
     let route = routes
         .entry(session_id.to_string())
         .and_modify(|route| route.3.push((client.clone(), None)))
@@ -108,6 +131,8 @@ pub fn route_during_setup(session_id: &str, client: Client) -> Arc<()> {
 /// Route this session's approvals to `client` (`set_tool_approval`).
 pub fn route(session_id: &str, client: Client, full_access: Option<bool>) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
+    remember(HOSTED, session_id);
+    known(session_id);
     let (open, mut older) = match routes.remove(session_id) {
         Some((host, access, open, mut older)) => {
             older.push((host, access));
@@ -132,7 +157,7 @@ pub fn unroute(session_id: &str, client: &Client) {
     if route.0.same_channel(client) {
         if Arc::strong_count(&route.2) > 1 {
             refuse(route);
-            remember(session_id);
+            remember(LOST, session_id);
             prune(&mut routes, MAX_REFUSALS, |id| {
                 crate::session::session_path(id).is_ok_and(|p| matches!(p.try_exists(), Ok(false)))
             });
@@ -196,16 +221,17 @@ fn answered(session_id: &str, asked: Route) {
 
 /// A person's prompt starts a turn: that lifts the refusal.
 pub fn turn_starts(session_id: &str) {
+    known(session_id);
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
     if routes.get(session_id).is_none_or(|r| r.0.is_closed()) {
         fall_back(&mut routes, session_id);
     }
 }
 
-/// Whether a host answers this session's approvals. Its gated calls would run
-/// unasked once that host is gone.
-pub(crate) fn routed(session_id: &str) -> bool {
-    client(session_id).is_some()
+/// Whether a host answers this session's approvals, or did before it left. With
+/// no client attached the session's gated calls would run unasked.
+pub(crate) fn hosted(session_id: &str) -> bool {
+    client(session_id).is_some() || noted(HOSTED, session_id)
 }
 
 fn client(session_id: &str) -> Option<Route> {
@@ -215,9 +241,7 @@ fn client(session_id: &str) -> Option<Route> {
         .get(session_id)
         .cloned()
         .or_else(|| {
-            // Left by an earlier daemon. Unreadable is no permission.
-            let lost = note(session_id).and_then(|path| Ok(path.try_exists()?));
-            lost.unwrap_or(true).then(|| {
+            left_by_earlier_daemon(session_id).then(|| {
                 let closed = tokio::sync::mpsc::unbounded_channel().0;
                 (closed, None, Arc::default(), vec![])
             })
@@ -232,7 +256,7 @@ async fn ask(
     input: Value,
 ) -> Option<bool> {
     let client = route.0.clone();
-    remember(session_id);
+    remember(LOST, session_id);
     let (response_tx, response) = tokio::sync::oneshot::channel();
     let request = ToolApprovalInputRequest {
         request_id: format!(
@@ -315,7 +339,7 @@ pub(super) async fn admit(
     // An agent told only "not allowed" cannot tell the user how to go on.
     anyhow::ensure!(
         answer != Some(false) || !client.is_closed(),
-        "This {name} call was not allowed: the app that approves this session's tool calls left while a request was open. Calls that need approval stay refused until the user sends a new message or that app connects again."
+        "This {name} call was not allowed: the app that approves this session's tool calls left while a request was open, or has not come back since Jcode restarted. Calls that need approval stay refused until the user sends a new message or that app connects again."
     );
     anyhow::ensure!(answer != Some(false), "This {name} call was not allowed.");
     Ok(())

@@ -88,6 +88,7 @@ pub(super) async fn dispatch(
                 .values()
                 .any(|info| info.session_id == session_id);
             if !attached {
+                crate::server::reload_recovery::recovery_turns::stopped(&session_id, false);
                 crate::server::swarm::cancel_session_turn(&session_id).await;
             }
             if client_event_tx.send(ServerEvent::Done { id }).is_err() {

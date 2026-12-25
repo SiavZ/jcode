@@ -325,7 +325,7 @@ async fn a_note_on_disk_refuses_what_the_map_no_longer_has() {
     let home = tempfile::tempdir().unwrap();
     let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
     let session = "client-approval-note";
-    let noted = || note(session).unwrap().exists();
+    let noted = || note(LOST, session).unwrap().exists();
     // What a restart does to the map.
     let restart = || ROUTES.write().unwrap().remove(session);
     let ctx = ctx(session);
@@ -348,7 +348,7 @@ async fn a_note_on_disk_refuses_what_the_map_no_longer_has() {
     assert!(!noted(), "every question was answered");
 
     for typed in [true, false] {
-        remember(session);
+        remember(LOST, session);
         restart();
         let refused = call(ctx.clone()).await.unwrap_err().to_string();
         assert!(refused.contains("sends a new message"), "{refused}");

@@ -29,7 +29,7 @@ pub(in crate::server) async fn wait_until_follow_up_can_move(
 ) {
     let stays = {
         let agent = agent.lock().await;
-        agent.pending_input_has_wake() && agent.on_claude_code() && agent.provider_work_runs().await
+        agent.newest_input_is_wake() && agent.on_claude_code() && agent.provider_work_runs().await
     };
     let message = crate::util::format_error_chain(error);
     if !stays {
