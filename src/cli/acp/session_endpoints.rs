@@ -369,12 +369,7 @@ impl AcpRuntime {
         if let Some(session) = self.sessions.lock().await.remove(&session_id) {
             session.cancel_requested.store(true, Ordering::SeqCst);
             session.cancel_notify.notify_waiters();
-            let cancel = Request::Cancel {
-                id: session.next_id(),
-                turn: None,
-                close: Some(session_id.clone()),
-                retry: false,
-            };
+            let cancel = session_close::close_request(session.next_id(), &session_id);
             if let Err(error) = session.send(&cancel).await {
                 self.client.cancel_session(&session_id);
                 // Beside the dispatcher: the other sessions must not wait.
@@ -389,25 +384,10 @@ impl AcpRuntime {
                 });
                 return Ok(());
             }
-        } else {
-            // Not attached from here, but the daemon may still run it, for
-            // another client or for none.
-            let request = Request::Cancel {
-                id: 1,
-                turn: None,
-                retry: false,
-                close: Some(session_id.clone()),
-            };
-            let asked = jcode_ext::one_shot_request(&request, |event| match event {
-                ServerEvent::Done { .. } => Some(Ok(())),
-                ServerEvent::Error { message, .. } => Some(Err(anyhow::anyhow!(message))),
-                _ => None,
-            });
-            if let Err(error) = asked.await {
-                crate::logging::debug(&format!("No daemon to close {session_id}: {error:#}"));
-                // A kept wait would send the closed session's request again.
-                crate::server::cancel_pending_resume(&session_id);
-            }
+        } else if let Err(error) = session_close::close_unattached(&session_id).await {
+            crate::logging::warn(&format!("ACP close of {session_id} failed: {error:#}"));
+            // A kept wait would send the closed session's request again.
+            crate::server::cancel_pending_resume(&session_id);
         }
         self.client.cancel_session(&session_id);
         self.write_result(id, json!({})).await?;
@@ -433,6 +413,13 @@ impl AcpRuntime {
                 break;
             }
             result = session.send(&cancel).await;
+        }
+        // That daemon is gone. The next one, or its files, may still have the turn.
+        if let Err(error) = &result
+            && daemon_events::daemon_connection_lost(error)
+            && !self.sessions.lock().await.contains_key(&session_id)
+        {
+            result = session_close::close_unattached(&session_id).await;
         }
         let Err(error) = result else {
             return self.write_result(id, json!({})).await;

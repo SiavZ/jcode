@@ -152,7 +152,11 @@ How a wait ends:
 - `session/close` ends what the closing client started itself, and a wait or
   turn no other client is attached to, whether or not the ACP bridge has the
   session loaded. Like Stop, it also ends the continuation of an interrupted
-  turn. A wait another client is attached to stays.
+  turn, also one that nothing has started yet. This holds when no daemon runs at
+  that moment, and when the bridge is just attaching to the next daemon. A wait
+  or a continuation another client is attached to stays. A close that a running
+  daemon did not carry out ends no continuation.
+- Stopping a swarm worker ends its continuation in the same way.
 
 ## Daemon stop and reload
 
@@ -179,7 +183,9 @@ Each interrupted turn has one continuation
 - Once a continuation ran to its end or the user stopped it, no client can run it
   again, also not with the terminal's retry text in front. After a failure the
   same client text without the retry text is refused and the retry runs. The next
-  daemon keeps that knowledge for one more start.
+  daemon keeps that knowledge for one more start. For a session that was closed
+  it is kept until a later turn has saved its input, because until then the
+  transcript still ends in the interrupted turn.
 - Other hidden text that a client joined to a refused continuation still runs.
 - A client that attaches while another one runs the continuation, or after it
   ran, is told so (`accepted`). The ACP bridge then reports the end of that turn;

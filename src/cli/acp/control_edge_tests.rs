@@ -245,6 +245,14 @@ async fn session_close_wakes_catalog_prompt_and_releases_reader() {
     assert!(!runtime.sessions.lock().await.contains_key("fixture"));
 }
 
+/// What a daemon stop leaves for a session whose prompt it cut.
+fn cut_prompt(id: &str) -> Value {
+    json!({"reload_id":"shutdown-1","session_id":id,"role":"interrupted_peer",
+        "status":"pending","reason":"attached turn running at daemon shutdown",
+        "directive":{"reconnect_notice":null,"continuation_message":"continue"},
+        "created_at":chrono::Utc::now().to_rfc3339()})
+}
+
 /// The bridge restarted since the session's turn parked, so it is not loaded.
 /// The daemon knows who else is attached; with no daemon the wait has no owner.
 #[cfg(unix)]
@@ -268,6 +276,16 @@ async fn closing_an_unloaded_session_ends_its_kept_wait() {
             "system_reminder":null});
         std::fs::write(record(id), state.to_string()).unwrap();
     }
+    // A daemon stop cut both sessions' prompts and nothing continued them yet.
+    let owed = home.path().join("reload-recovery");
+    std::fs::create_dir(&owed).unwrap();
+    for id in ["closed", "other"] {
+        std::fs::write(owed.join(format!("{id}.json")), cut_prompt(id).to_string()).unwrap();
+    }
+    let still_owed = |id: &str| {
+        let intent = std::fs::read(owed.join(format!("{id}.json"))).unwrap();
+        serde_json::from_slice::<Value>(&intent).unwrap()["status"] == "pending"
+    };
     let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
     runtime.stdout = Arc::new(Mutex::new(Box::new(tokio::io::sink())));
     let close = || {
@@ -296,8 +314,14 @@ async fn closing_an_unloaded_session_ends_its_kept_wait() {
     closed.unwrap();
     assert_eq!(request, json!({"type":"cancel","id":1,"close":"closed"}));
     assert!(record("closed").exists(), "the daemon decides");
+    assert!(still_owed("closed"), "the daemon decides");
     drop(listener);
     close().await.unwrap();
+    assert!(
+        !still_owed("closed"),
+        "the closed session's prompt is run again"
+    );
+    assert!(still_owed("other"));
     assert!(!record("closed").exists(), "a later attach would resume it");
     assert!(record("other").exists());
 }
@@ -416,6 +440,30 @@ async fn a_close_on_a_busy_wire_still_stops_the_turn_or_says_it_did_not() {
     runtime.handle_session_close(close()).await.unwrap();
     assert!(next(&mut replies).await["error"].is_object());
     assert!(runtime.sessions.lock().await.contains_key("fixture"));
+}
+
+/// R3D-4: the daemon stopped and cut the thread's prompt. The user closes the
+/// thread before the bridge is attached again: nothing may run the prompt later.
+#[cfg(unix)]
+#[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
+async fn a_close_after_the_daemon_stopped_ends_the_cut_prompt() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _env = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let _socket = jcode_env::EnvVarGuard::set("JCODE_SOCKET", home.path().join("daemon.sock"));
+    let owed = home.path().join("reload-recovery");
+    std::fs::create_dir(&owed).unwrap();
+    let owed = owed.join("fixture.json");
+    std::fs::write(&owed, cut_prompt("fixture").to_string()).unwrap();
+    let (session, runtime, requests, mut replies) = busy_session().await;
+    drop(requests);
+    session.writer.lock().await.shutdown().await.unwrap();
+    runtime.handle_session_close(close()).await.unwrap();
+    assert_eq!(next(&mut replies).await["result"], json!({}));
+    assert!(runtime.sessions.lock().await.is_empty());
+    let left: Value = serde_json::from_slice(&std::fs::read(&owed).unwrap()).unwrap();
+    assert_eq!(left["status"], "delivered", "run again later: {left}");
 }
 
 /// F-B9-3: the tool waited for this answer until Stop, with no card left.

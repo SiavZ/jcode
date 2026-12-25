@@ -20,6 +20,7 @@ mod control;
 mod control_routes;
 use control_routes::*;
 mod config_endpoints;
+mod session_close;
 mod session_endpoints;
 mod session_wire;
 #[cfg(test)]
