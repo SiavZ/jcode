@@ -2133,6 +2133,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/account_refresh.rs", "kind": "declaration", "usage": "test", "evidence": "mod account_refresh", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/agent_hook.rs", "kind": "declaration", "usage": "test", "evidence": "mod agent_hook", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/catalog.rs", "kind": "static", "usage": "test", "evidence": "mod catalog and refresh_live_catalog"},
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/failed_restart.rs", "kind": "declaration", "usage": "test", "evidence": "mod failed_restart", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs", "kind": "declaration", "usage": "test", "evidence": "mod file_routing", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/follow_up.rs", "kind": "static", "usage": "test", "evidence": "mod follow_up and adopt"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs", "kind": "static", "usage": "test", "evidence": "mod harness and Fake"},

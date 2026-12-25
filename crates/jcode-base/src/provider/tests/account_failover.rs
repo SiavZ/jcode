@@ -20,6 +20,7 @@
 // ├── crates/jcode-base/src/provider/tests/account_rotation.rs
 // ├── crates/jcode-base/src/provider/tests/billing_failover.rs
 // ├── crates/jcode-base/src/provider/tests/environment.rs
+// ├── crates/jcode-base/src/provider/tests/exhaustion_file.rs
 // ├── crates/jcode-base/src/provider/tests/failover_cases_1_tests.rs
 // ├── crates/jcode-base/src/provider/tests/quota_recheck.rs
 // ├── crates/jcode-base/src/provider/tests/quota_snapshot.rs

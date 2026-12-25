@@ -1,5 +1,5 @@
 // Purpose: Record subscription denials, expiry times and observed login identity by provider and label.
-// Invariants: Discard expired and replaced identities. Conditional clears preserve newer observations and unknown resets have a bounded lifetime.
+// Invariants: Discard expired and replaced identities. Conditional clears preserve newer observations and unknown resets have a bounded lifetime. No file is touched under the ledger lock, no account store under the file lock, and no log line names an account.
 // Outbound module/file tree:
 // crates/jcode-base/src/provider/account_failover/exhaustion.rs
 // ├── crates/jcode-base/src/auth/claude.rs

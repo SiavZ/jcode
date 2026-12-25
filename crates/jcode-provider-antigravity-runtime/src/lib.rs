@@ -6,6 +6,7 @@
 // ├── crates/jcode-env/src/lib.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/model_change_tests.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/rpc.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/transport.rs
