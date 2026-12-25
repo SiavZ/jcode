@@ -469,7 +469,8 @@ async fn resuming_without_t3_env_forgets_the_sessions_t3_thread() -> Result<()> 
 
 #[cfg(unix)]
 async fn wait_done(client: &mut Client, request_id: u64) -> Result<()> {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    // An attach runs `git status` in this checkout: seconds on a busy machine.
+    tokio::time::timeout(Duration::from_secs(120), async {
         loop {
             match client.read_event().await? {
                 crate::protocol::ServerEvent::Done { id } if id == request_id => return Ok(()),
