@@ -947,6 +947,8 @@ fn router_inventory_weekly_only_usage_shows_reported_window() {
     let bar = remaining_bar(&usage, false).unwrap();
     assert_eq!(bar.spans[0].content, "7d ");
     assert!(text(vec![bar]).contains("100% left"));
+    usage.seven_day_ratio = Some(0.996);
+    assert!(text(vec![remaining_bar(&usage, false).unwrap()]).contains(" 1% left"));
     usage.seven_day_ratio = Some(1.0);
     assert!(text(vec![remaining_bar(&usage, false).unwrap()]).contains("0% left"));
     usage.resets_at = Some(reset_after(TimeDelta::minutes(135)));
