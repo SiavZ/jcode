@@ -158,6 +158,7 @@ impl Connection<'_> {
                 full_access,
                 checks_access,
             } => {
+                self.tool_approval_setup = None;
                 // Routing the same session again keeps its open approvals.
                 if let Some(session) = self
                     .tool_approval_session

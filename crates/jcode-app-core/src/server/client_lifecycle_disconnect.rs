@@ -37,6 +37,7 @@ impl Connection<'_> {
         if let Some(session) = self.tool_approval_session.take() {
             tool::client_approval::unroute(&session, &self.stdin_req_tx);
         }
+        self.tool_approval_setup = None;
         // After the unroute, which takes a closed channel for a lost client.
         stop_client_input(&mut self.stdin_forwarder, &self.tool_approvals).await;
 

@@ -141,6 +141,7 @@ impl RemoteConnection {
             supports_ask_user: true,
             supports_server_failover: false,
             supports_turn_identity: true,
+            routes_tool_approvals: false,
             id: conn.next_request_id,
             working_dir,
             selfdev,

@@ -23,12 +23,13 @@
 // ├── ./crates/jcode-app-core/src/server/turn_failover/{retry.rs}
 // ├── ./crates/jcode-app-core/src/server/turn_failover/tests/{claude_code.rs}
 // ├── ./crates/jcode-app-core/src/server/usage_limit_resume/{driver.rs, policy.rs}
-// ├── ./crates/jcode-app-core/src/tool/{agentgrep.rs, bash.rs, bash_output.rs, batch.rs, bg.rs, codemode.rs}
-// ├── ./crates/jcode-app-core/src/tool/{conversation_search.rs, edit.rs, read.rs, registry_dispatch.rs, registry_output.rs}
-// ├── ./crates/jcode-app-core/src/tool/{tests_part_02.rs, write.rs} ./crates/jcode-app-core/src/tool/agentgrep/{args.rs}
-// ├── ./crates/jcode-app-core/src/tool/ambient/{tests.rs} ./crates/jcode-app-core/src/tool/apply_patch/{report.rs}
-// ├── ./crates/jcode-app-core/src/tool/bg/{actions.rs} ./crates/jcode-app-core/src/tool/communicate/{transport.rs}
-// ├── ./crates/jcode-app-core/src/tool/read/{pdf.rs} ./crates/jcode-app-core/src/tool/remote_exec/{dispatch.rs}
+// ├── ./crates/jcode-app-core/src/tool/{agentgrep.rs, bash.rs, bash_output.rs, batch.rs, bg.rs, client_approval.rs}
+// ├── ./crates/jcode-app-core/src/tool/{codemode.rs, conversation_search.rs, edit.rs, read.rs, registry_dispatch.rs}
+// ├── ./crates/jcode-app-core/src/tool/{registry_output.rs, tests_part_02.rs, write.rs}
+// ├── ./crates/jcode-app-core/src/tool/agentgrep/{args.rs} ./crates/jcode-app-core/src/tool/ambient/{tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/apply_patch/{report.rs} ./crates/jcode-app-core/src/tool/bg/{actions.rs}
+// ├── ./crates/jcode-app-core/src/tool/communicate/{transport.rs} ./crates/jcode-app-core/src/tool/read/{pdf.rs}
+// ├── ./crates/jcode-app-core/src/tool/remote_exec/{dispatch.rs}
 // ├── ./crates/jcode-app-core/src/tool/remote_exec/worker/{local.rs} ./crates/jcode-app-core/src/tool/selfdev/{status.rs}
 // ├── ./crates/jcode-base/src/auth/{antigravity.rs, copilot_protocol.rs, google_oauth.rs}
 // ├── ./crates/jcode-base/src/auth/antigravity/{login.rs} ./crates/jcode-base/src/auth/cursor/{direct.rs}

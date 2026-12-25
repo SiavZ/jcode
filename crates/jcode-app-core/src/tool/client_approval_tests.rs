@@ -50,6 +50,7 @@ fn gates_effects_but_not_reads_or_bookkeeping() {
 
 #[tokio::test]
 async fn admit_waits_for_the_routed_client_and_honours_reject() {
+    let _lock = crate::storage::lock_test_env();
     let session = "client-approval-roundtrip";
     let (client, mut requests) = unbounded_channel();
     let ctx = ctx(session);
@@ -117,6 +118,7 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
 /// The refusal is for a client that left with an approval open, and for no other.
 #[tokio::test]
 async fn a_client_lost_with_an_approval_open_refuses_until_a_route_or_a_turn() {
+    let _lock = crate::storage::lock_test_env();
     let session = "client-approval-lost";
     let (client, mut requests) = unbounded_channel();
     let ctx = ctx(session);
@@ -174,6 +176,7 @@ async fn a_client_lost_with_an_approval_open_refuses_until_a_route_or_a_turn() {
 
 #[tokio::test]
 async fn provider_approver_exists_only_while_routed() {
+    let _lock = crate::storage::lock_test_env();
     let session = "client-approval-approver";
     let (client, mut requests) = unbounded_channel();
     assert!(binding(session, false, true).await.approver.is_none());
@@ -197,6 +200,7 @@ async fn provider_approver_exists_only_while_routed() {
 
 #[tokio::test]
 async fn a_route_without_known_access_asks_the_host_at_every_turn_start() {
+    let _lock = crate::storage::lock_test_env();
     let session = "client-approval-access-check";
     let (client, mut requests) = unbounded_channel();
     route(session, client.clone(), None);
@@ -234,6 +238,7 @@ async fn a_route_without_known_access_asks_the_host_at_every_turn_start() {
 /// Only a lost approval refuses later calls; a lost access check does not.
 #[tokio::test]
 async fn an_undelivered_access_check_leaves_no_refusal() {
+    let _lock = crate::storage::lock_test_env();
     let session = "client-approval-undelivered-check";
     let (client, requests) = unbounded_channel();
     route(session, client.clone(), None);
@@ -248,6 +253,7 @@ async fn an_undelivered_access_check_leaves_no_refusal() {
 /// F-B9-4: a second host that came and went once left the first one unasked.
 #[tokio::test]
 async fn the_older_host_is_asked_again_when_the_newer_one_leaves() {
+    let _lock = crate::storage::lock_test_env();
     let session = "client-approval-older-host";
     let asked = async |requests: &mut tokio::sync::mpsc::UnboundedReceiver<_>| {
         let ctx = ctx(session);
@@ -310,4 +316,97 @@ fn refusals_of_gone_sessions_are_dropped_past_the_limit() {
     let mut left: Vec<_> = routes.keys().map(String::as_str).collect();
     left.sort_unstable();
     assert_eq!(left, ["gone-live", "kept"]);
+}
+
+/// A2-3: only a question nobody answered outlives the process.
+#[tokio::test]
+async fn a_note_on_disk_refuses_what_the_map_no_longer_has() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let session = "client-approval-note";
+    let noted = || note(session).unwrap().exists();
+    // What a restart does to the map.
+    let restart = || ROUTES.write().unwrap().remove(session);
+    let ctx = ctx(session);
+    let call = |ctx: ToolContext| async move { admit("bash", &json!({}), &ctx, false).await };
+    let (client, mut requests) = unbounded_channel();
+    route(session, client.clone(), Some(true));
+    let mut asked = vec![];
+    for _ in 0..2 {
+        let gate = tokio::spawn(call(ctx.clone()));
+        let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
+            panic!("expected a tool approval request");
+        };
+        asked.push((gate, request.response_tx));
+    }
+    for (left, (gate, response)) in [1, 0].into_iter().zip(asked) {
+        assert!(noted(), "{left} more open");
+        response.send(Some(false)).unwrap();
+        gate.await.unwrap().unwrap_err();
+    }
+    assert!(!noted(), "every question was answered");
+
+    for typed in [true, false] {
+        remember(session);
+        restart();
+        let refused = call(ctx.clone()).await.unwrap_err().to_string();
+        assert!(refused.contains("sends a new message"), "{refused}");
+        let bound = binding(session, false, true).await;
+        assert!(!bound.full_access);
+        let native = bound.approver.unwrap()("call-2".into(), "Bash".into(), json!({}));
+        assert_eq!(native.await, Some(false));
+        // Attaching is not routing yet.
+        let setup = route_during_setup(session, client.clone());
+        assert!(noted());
+        unroute(session, &client);
+        drop(setup);
+        call(ctx.clone()).await.unwrap_err();
+        if typed {
+            turn_starts(session);
+        } else {
+            route(session, client.clone(), Some(false));
+            assert!(!noted());
+            unroute(session, &client);
+        }
+        assert!(!noted());
+        call(ctx.clone()).await.unwrap();
+    }
+    // A note that cannot be read is no permission.
+    std::fs::remove_dir(home.path().join("lost-approvals")).unwrap();
+    std::fs::write(home.path().join("lost-approvals"), "").unwrap();
+    call(ctx).await.unwrap_err();
+}
+
+/// A2-2: the host that answers now may leave while the next one sets up.
+#[tokio::test]
+async fn a_host_setting_up_takes_over_from_the_one_that_answers() {
+    let _lock = crate::storage::lock_test_env();
+    let session = "client-approval-setup";
+    let (older, mut older_requests) = unbounded_channel();
+    let (newer, mut newer_requests) = unbounded_channel();
+    route(session, older.clone(), Some(false));
+    let setup = route_during_setup(session, newer.clone());
+    let ask = || {
+        let ctx = ctx(session);
+        tokio::spawn(async move { admit("bash", &json!({}), &ctx, false).await })
+    };
+    let gate = ask();
+    let Some(ClientInputRequest::ToolApproval(request)) = older_requests.recv().await else {
+        panic!("the live host answers");
+    };
+    request.response_tx.send(Some(true)).unwrap();
+    gate.await.unwrap().unwrap();
+    unroute(session, &older);
+    ask().await.unwrap().unwrap_err();
+    drop(setup);
+    route(session, newer.clone(), Some(false));
+    let gate = ask();
+    let Some(ClientInputRequest::ToolApproval(request)) = newer_requests.recv().await else {
+        panic!("the new host answers once it routed");
+    };
+    request.response_tx.send(Some(true)).unwrap();
+    gate.await.unwrap().unwrap();
+    unroute(session, &newer);
+    ask().await.unwrap().unwrap();
 }

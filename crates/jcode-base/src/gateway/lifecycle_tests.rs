@@ -19,23 +19,6 @@ use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-// Fixture setup may race a monitor refresh. Retry only the explicit busy
-// precondition, never a storage error or an operation that reached persistence.
-async fn retry_busy<T>(mut operation: impl FnMut() -> Result<T>) -> Result<T> {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-    loop {
-        match operation() {
-            Err(error)
-                if error.to_string() == "Gateway registry busy; retry the operation"
-                    && tokio::time::Instant::now() < deadline =>
-            {
-                tokio::task::yield_now().await;
-            }
-            result => return result,
-        }
-    }
-}
-
 struct Fixture {
     _temp: tempfile::TempDir,
     path: PathBuf,
@@ -68,12 +51,9 @@ impl Fixture {
         }
     }
     async fn code(&self) -> String {
-        retry_busy(|| {
-            self.authority
-                .update(|registry| Ok(registry.generate_pairing_code()))
-        })
-        .await
-        .unwrap()
+        self.authority
+            .update(|registry| Ok(registry.generate_pairing_code()))
+            .unwrap()
     }
     async fn pair(&self, id: &str) -> String {
         let body = serde_json::json!({"code":self.code().await, "device_id":id, "device_name":id})
@@ -221,6 +201,22 @@ async fn gateway_repair_rotates_connected_token_and_replay_is_denied() {
 }
 
 #[tokio::test]
+async fn gateway_pairing_waits_for_a_brief_holder_of_the_registry() {
+    let fixture = Fixture::new().await;
+    let code = fixture.code().await;
+    let holder = std::fs::File::open(fixture.path.with_extension("lock")).unwrap();
+    holder.lock().unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        drop(holder);
+    });
+    let body = serde_json::json!({"code":code, "device_id":"phone", "device_name":"phone"});
+    let reply = fixture.http(&body.to_string()).await;
+    release.join().unwrap();
+    assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+}
+
+#[tokio::test]
 async fn gateway_revision_before_wait_is_not_lost() {
     let fixture = Fixture::new().await;
     let token = fixture.pair("phone").await;
@@ -264,12 +260,7 @@ async fn gateway_revoke_immediately_after_upgrade_cannot_miss_relay_waiter() {
             .0;
         // Do not wait for the virtual client stream. The revoke can happen
         // before the relay has first polled its revision-wait future.
-        // A concurrent admission/monitor transaction can briefly own the file
-        // lock. Retry only this documented precondition; close is still required
-        // after a confirmed revoke, without waiting for the virtual stream.
-        let removed = retry_busy(|| authority::revoke(fixture.path.clone(), &id))
-            .await
-            .unwrap();
+        let removed = authority::revoke(fixture.path.clone(), &id).unwrap();
         assert_eq!(removed, vec![id.clone()]);
         closed(&mut socket).await;
         fixture.denied(&token).await;

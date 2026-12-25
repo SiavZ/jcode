@@ -39,6 +39,9 @@ fn cached_spend_refreshes_by_key_without_repolling_or_repeating_rows() {
     let home = tempfile::tempdir().unwrap();
     let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
     let _restore = RestoreCache::take();
+    // An earlier test can leave its login selected.
+    credential_keys::observe_selected_key(Some("token:an earlier test"));
+    accessors::current_anthropic_usage_key();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

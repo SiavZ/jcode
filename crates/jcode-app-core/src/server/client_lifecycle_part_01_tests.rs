@@ -370,6 +370,7 @@ fn subscribe_request(working_dir: Option<&str>) -> Request {
         supports_ask_user: false,
         supports_server_failover: false,
         supports_turn_identity: false,
+        routes_tool_approvals: false,
         id: 1,
         working_dir: working_dir.map(str::to_string),
         selfdev: None,

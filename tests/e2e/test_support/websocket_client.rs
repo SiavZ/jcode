@@ -68,6 +68,7 @@ impl WsTestClient {
             supports_ask_user: false,
             supports_server_failover: false,
             supports_turn_identity: false,
+            routes_tool_approvals: false,
             crash_on_disconnect: false,
             continue_on_disconnect: false,
             id,

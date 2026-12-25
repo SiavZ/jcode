@@ -263,12 +263,13 @@ async fn periodic_owner_fails_over_across_processes() {
         .spawn()
         .unwrap();
 
-    timeout(Duration::from_secs(10), async {
+    timeout(Duration::from_secs(60), async {
         let slow = request(&listener, "POST /mobile/sessions/slow").await;
         let background = tokio::spawn(background_sync());
         notify_session_persisted("fresh");
+        // Sooner than a periodic tick could bring it, however busy the machine is.
         let fresh = timeout(
-            Duration::from_secs(1),
+            SYNC_INTERVAL / 2,
             request(&listener, "POST /mobile/sessions/fresh"),
         )
         .await

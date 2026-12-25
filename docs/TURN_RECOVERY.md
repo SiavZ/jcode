@@ -188,7 +188,12 @@ Code: `src/cli/acp/`.
   calls until a client routes approvals again or a person types a prompt. A turn
   the daemon starts itself (wake, schedule, retry) does not lift the refusal, and
   neither does a prompt a client sends by itself (loops, pokes, resends), which
-  carries `typed: false`.
+  carries `typed: false`. The refusal is on disk (`lost-approvals/` in the Jcode
+  folder) and also holds after a daemon restart. An approval that was open when
+  the daemon died counts too.
+- A client that will route approvals says so when it attaches. It is asked from
+  that moment, also by a queued wake that starts before the attach is done. If it
+  leaves before it sent its route, the session refuses as above.
 - When several clients are attached and the newest one leaves, the next newest
   is asked.
 
