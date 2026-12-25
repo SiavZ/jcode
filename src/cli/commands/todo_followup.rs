@@ -89,6 +89,8 @@ pub(super) struct RunFollowUps {
     confidence_spike_challenged: bool,
     gate_digest_delivered: bool,
     delivery: RunDeliveryBudget,
+    /// Dependencies whose end only this run tells the model, and has not yet.
+    owed: BTreeSet<String>,
     pub(super) incomplete: crate::todo::IncompleteTodoBudget,
 }
 
@@ -128,6 +130,7 @@ impl RunFollowUps {
             session_id,
             &todos,
             limit.is_none(),
+            &mut self.owed,
         )
         .await;
         if let Some(message) = dependency {
@@ -269,15 +272,18 @@ impl RunDeliveryBudget {
 /// CLI owns continuation while waiting. Unlike a daemon wake, this resumes the
 /// same in-memory agent and preserves capture/NDJSON output routing. Waits live
 /// outside run_once's runtime activity guard and never spend the todo budget.
+///
+/// `owed` keeps the dependencies whose wake this run turned off, across turns.
+/// Each one that ended is named once, by the next message that resumes the run.
 pub(super) async fn prepare_run_todo_follow_up(
     manager: &crate::background::BackgroundTaskManager,
     session_id: &str,
     todos: &[crate::todo::TodoItem],
     may_resume: bool,
+    owed: &mut BTreeSet<String>,
 ) -> (Vec<crate::todo::TodoItem>, Option<String>) {
     use futures::{FutureExt, StreamExt};
 
-    let mut completion_messages = Vec::new();
     let dependencies: BTreeSet<_> = todos
         .iter()
         .filter(|todo| {
@@ -309,6 +315,7 @@ pub(super) async fn prepare_run_todo_follow_up(
                         "Cannot transfer await dependency {id} delivery to headless runner: {error}"
                     ));
                 }
+                owed.insert(id.clone());
                 awaits.push(id.clone());
                 continue;
             }
@@ -327,15 +334,24 @@ pub(super) async fn prepare_run_todo_follow_up(
         for task in &waiting {
             // Prevent a second, daemon-owned turn for the same completion. Do this
             // even for mixed work, whose independent todos remain actionable.
-            if task.wake
-                && let Err(error) = manager
-                    .update_delivery(&task.task_id, task.notify, false)
-                    .await
-            {
-                crate::logging::warn(&format!(
+            let saved = match task.wake {
+                true => {
+                    let id = &task.task_id;
+                    manager.update_delivery(id, task.notify, false).await
+                }
+                false => Ok(Some((*task).clone())),
+            };
+            match saved {
+                // One that ended first is on its way to the model with its wake.
+                Ok(saved) => {
+                    if saved.is_some_and(|task| run_task_is_waitable(&task, session_id)) {
+                        owed.insert(task.task_id.clone());
+                    }
+                }
+                Err(error) => crate::logging::warn(&format!(
                     "Cannot disable daemon wake for dependency {}: {error}",
                     task.task_id
-                ));
+                )),
             }
             if task.stall_wake_seconds.is_some() {
                 manager.disarm_stall_watchdog(&task.task_id).await;
@@ -344,9 +360,17 @@ pub(super) async fn prepare_run_todo_follow_up(
         let all_waiting = (!waiting.is_empty() || !awaits.is_empty())
             && !actionable.iter().any(crate::todo::is_incomplete_todo);
         if !all_waiting || !may_resume {
+            let running =
+                |id: &String| awaits.contains(id) || waiting.iter().any(|task| task.task_id == *id);
+            let mut messages = Vec::new();
+            if may_resume {
+                for id in owed.extract_if(.., |id| dependencies.contains(id) && !running(id)) {
+                    messages.push(ended_dependency_message(manager, session_id, &id).await);
+                }
+            }
             return (
                 actionable,
-                (!completion_messages.is_empty()).then(|| completion_messages.join("\n\n")),
+                (!messages.is_empty()).then(|| messages.join("\n\n")),
             );
         }
 
@@ -383,38 +407,46 @@ pub(super) async fn prepare_run_todo_follow_up(
                 .boxed(),
             );
         }
-        // Resume when any dependency resolves, not only the first task in the todo
-        // list. Other tasks can remain in flight while newly unblocked work runs.
-        let Some(resolved) = waits.next().await else {
+        // Look again when any dependency resolves, not only the first task in the
+        // todo list: others may have ended too, or stay in flight while newly
+        // unblocked work runs.
+        if waits.next().await.is_none() {
             crate::logging::warn("Headless dependency wait set unexpectedly empty");
             return (actionable, None);
-        };
-        let status = manager.status(&resolved).await;
-        let mut message = format!(
-            "[auto] Background dependency {resolved} resolved. Reassess the waiting todos and continue newly actionable work. Do not retry failed tasks automatically or work on todos whose other dependencies are still running.\n"
-        );
-        match status.filter(|task| task.session_id == session_id) {
-            Some(task) => {
-                message.push_str(&format!(
-                    "Status: {:?}; exit code: {:?}; error: {:?}\n",
-                    task.status, task.exit_code, task.error
-                ));
-                if let Some(output) = manager.output(&resolved).await {
-                    message.push_str("Task output (tail):\n");
-                    let tail: String = output.chars().rev().take(16_000).collect();
-                    message.extend(tail.chars().rev());
-                }
-            }
-            None => {
-                if let Some(state) =
-                    crate::todo::await_dependency::load(&crate::storage::runtime_dir(), &resolved)
-                {
-                    message.push_str(&format!("Swarm await result: {:?}", state.final_response));
-                } else {
-                    message.push_str("Task status is unavailable. Inspect or repair the stale dependency instead of waiting for it again.");
-                }
+        }
+    }
+}
+
+async fn ended_dependency_message(
+    manager: &crate::background::BackgroundTaskManager,
+    session_id: &str,
+    id: &str,
+) -> String {
+    let mut message = format!(
+        "[auto] Background dependency {id} resolved. Reassess the waiting todos and continue newly actionable work. Do not retry failed tasks automatically or work on todos whose other dependencies are still running.\n"
+    );
+    let status = manager.status(id).await;
+    match status.filter(|task| task.session_id == session_id) {
+        Some(task) => {
+            message.push_str(&format!(
+                "Status: {:?}; exit code: {:?}; error: {:?}\n",
+                task.status, task.exit_code, task.error
+            ));
+            if let Some(output) = manager.output(id).await {
+                message.push_str("Task output (tail):\n");
+                let tail: String = output.chars().rev().take(16_000).collect();
+                message.extend(tail.chars().rev());
             }
         }
-        completion_messages.push(message);
+        None => {
+            if let Some(state) =
+                crate::todo::await_dependency::load(&crate::storage::runtime_dir(), id)
+            {
+                message.push_str(&format!("Swarm await result: {:?}", state.final_response));
+            } else {
+                message.push_str("Task status is unavailable. Inspect or repair the stale dependency instead of waiting for it again.");
+            }
+        }
     }
+    message
 }

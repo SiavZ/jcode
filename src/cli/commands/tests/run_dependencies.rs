@@ -18,6 +18,17 @@ use super::*;
 /// busy machine needs the time.
 const STILL_WAITING: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// The look of a run that has turned no wake off before.
+async fn prepare_run_todo_follow_up(
+    manager: &crate::background::BackgroundTaskManager,
+    session_id: &str,
+    todos: &[crate::todo::TodoItem],
+    may_resume: bool,
+) -> (Vec<crate::todo::TodoItem>, Option<String>) {
+    let mut owed = Default::default();
+    super::prepare_run_todo_follow_up(manager, session_id, todos, may_resume, &mut owed).await
+}
+
 #[tokio::test]
 async fn user_auth_cli_pauses_only_that_todo_and_keeps_peers_actionable() {
     let temp = tempfile::tempdir().unwrap();
@@ -354,3 +365,6 @@ async fn run_dependency_unknown_stale_and_cancelled_do_not_wait_forever() {
         .unwrap();
     assert!(resumed.unwrap().to_lowercase().contains("cancel"));
 }
+
+#[path = "run_dependencies_ended.rs"]
+mod ended;
