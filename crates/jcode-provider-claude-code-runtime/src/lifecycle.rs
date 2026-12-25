@@ -182,14 +182,18 @@ impl ClaudeCodeProvider {
                     Some(Arc::downgrade(&child));
                 return Ok(child);
             }
-            if same_home {
-                state.resume_id = Some(child.session_id().to_string());
-            } else {
-                // Another account cannot resume this account's session.
-                state.resume_id = None;
-                state.seeded = false;
-            }
+            state.resume_id = Some(child.session_id().to_string());
             self.retire_child(&child).await;
+        }
+        // Also when no child is left to tell whose session it was.
+        let same_account = state
+            .resume_account
+            .as_ref()
+            .is_some_and(|account| settings::same_account(account, &instance));
+        if state.resume_id.is_some() && !same_account {
+            // Another account cannot resume this account's session.
+            state.resume_id = None;
+            state.seeded = false;
         }
 
         let hint = if state.hint_spent {
@@ -278,6 +282,7 @@ impl ClaudeCodeProvider {
         self.cache_models(&plain_instance, info.model_ids());
         self.pin.set_resolved_label(Some(instance.id.clone()));
         state.resume_id = Some(child.session_id().to_string());
+        state.resume_account = Some(plain_instance);
         state.child = Some(child.clone());
         *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =
             Some(Arc::downgrade(&child));

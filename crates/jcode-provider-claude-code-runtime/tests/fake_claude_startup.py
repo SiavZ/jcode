@@ -27,6 +27,10 @@ def start(argv, log_path, state_dir):
                                 "entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT"),
                                 "fork_subagent": os.environ.get("CLAUDE_CODE_FORK_SUBAGENT")}) + "\n")
 
+    if os.path.exists(os.path.join(state_dir, "cannot-start")):
+        sys.stderr.write("fake claude cannot start\n")
+        sys.exit(1)
+
     if "-p" in argv:
         # One-shot mode (`complete_simple`): prompt on stdin, JSON result on stdout.
         prompt = sys.stdin.read().strip()
