@@ -370,7 +370,9 @@ async fn a_queued_message_stays_on_disk_until_its_transcript_is_saved() {
     allow(0o000).unwrap();
     let ended = agent.inject_soft_interrupts();
     allow(0o700).unwrap();
-    let error = ended.err().expect("the turn must end");
+    let Err(error) = ended else {
+        panic!("the turn must end");
+    };
     assert!(crate::session::SessionSaveError::is(&error), "{error:#}");
     let queue = agent.soft_interrupt_queue();
     assert_eq!(queue.lock().unwrap()[0].content, done, "put back");
