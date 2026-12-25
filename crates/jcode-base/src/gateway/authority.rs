@@ -78,16 +78,30 @@ impl Authority {
         });
     }
 
+    /// For async callers. The wait for another process and the disk work run on
+    /// a blocking thread, never on one that serves other connections.
+    pub(super) async fn update_off_runtime<T: Send + 'static>(
+        &self,
+        change: impl FnOnce(&mut DeviceRegistry) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let authority = self.clone();
+        tokio::task::spawn_blocking(move || authority.update(change)).await?
+    }
+
+    /// For callers that are not async. The daemon runs some of them on a runtime
+    /// worker, so that worker's other tasks move to another thread first.
     pub(super) fn update<T>(
         &self,
         change: impl FnOnce(&mut DeviceRegistry) -> Result<T>,
     ) -> Result<T> {
-        let _lock = lock(&self.path)?;
-        let mut registry = load(&self.path)?;
-        let result = change(&mut registry)?;
-        registry.persist_at(&self.path)?;
-        self.publish(registry);
-        Ok(result)
+        crate::util::run_blocking_io(|| {
+            let _lock = lock(&self.path)?;
+            let mut registry = load(&self.path)?;
+            let result = change(&mut registry)?;
+            registry.persist_at(&self.path)?;
+            self.publish(registry);
+            Ok(result)
+        })
     }
 
     pub(super) async fn monitor(&self) {
@@ -116,7 +130,8 @@ pub(super) fn load(path: &Path) -> Result<DeviceRegistry> {
     }
 }
 
-/// Waits for a brief holder, such as the monitor of another process.
+/// Waits for a brief holder, such as the monitor of another process. Blocks its
+/// thread, so only [`Authority::update`] calls it.
 fn lock(path: &Path) -> Result<std::fs::File> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
     loop {

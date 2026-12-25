@@ -67,22 +67,31 @@ impl Fixture {
             .to_string()
     }
     async fn http(&self, body: &str) -> String {
+        reply(self.send("POST /pair", body).await).await
+    }
+    async fn send(&self, request: &str, body: &str) -> tokio::net::TcpStream {
         let mut tcp = tokio::net::TcpStream::connect(self.addr).await.unwrap();
         tcp.write_all(
             format!(
-                "POST /pair HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{body}",
+                "{request} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{body}",
                 body.len()
             )
             .as_bytes(),
         )
         .await
         .unwrap();
-        let mut reply = String::new();
-        tokio::time::timeout(Duration::from_secs(3), tcp.read_to_string(&mut reply))
-            .await
-            .unwrap()
-            .unwrap();
-        reply
+        tcp
+    }
+    /// Does `start` while another process holds the registry. The holder lets
+    /// go only after the gateway answered somebody else.
+    async fn while_held<T>(&self, start: impl Future<Output = T>) -> T {
+        let holder = std::fs::File::open(self.path.with_extension("lock")).unwrap();
+        holder.lock().unwrap();
+        let started = start.await;
+        let health = reply(self.send("GET /health", "").await).await;
+        assert!(health.starts_with("HTTP/1.1 200"), "{health}");
+        drop(holder);
+        started
     }
     async fn connect(&mut self, token: &str) -> (Socket, crate::transport::Stream) {
         let socket = tokio_tungstenite::connect_async(self.request(token))
@@ -115,6 +124,14 @@ impl Fixture {
             error => panic!("Expected HTTP 401, got {error}"),
         }
     }
+}
+async fn reply(mut tcp: tokio::net::TcpStream) -> String {
+    let mut reply = String::new();
+    tokio::time::timeout(Duration::from_secs(30), tcp.read_to_string(&mut reply))
+        .await
+        .unwrap()
+        .unwrap();
+    reply
 }
 async fn text(socket: &mut Socket) -> String {
     tokio::time::timeout(Duration::from_secs(3), async {
@@ -214,6 +231,58 @@ async fn gateway_pairing_waits_for_a_brief_holder_of_the_registry() {
     let reply = fixture.http(&body.to_string()).await;
     release.join().unwrap();
     assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+}
+
+/// The runtime has one worker, like a busy daemon with one left. If the wait
+/// for the registry held it, nobody else got an answer before the wait gave up.
+/// The wait is bounded, so a stalled machine gets more than one try.
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn gateway_answers_others_while_a_change_waits_for_the_registry() {
+    const TRIES: usize = 4;
+    let mut fixture = Fixture::new().await;
+    let token = fixture.pair("laptop").await;
+    let body = serde_json::json!({
+        "code": fixture.code().await, "device_id": "phone", "device_name": "phone"
+    })
+    .to_string();
+
+    let mut paired = String::new();
+    for _ in 0..TRIES {
+        let pairing = fixture.while_held(fixture.send("POST /pair", &body)).await;
+        paired = reply(pairing).await;
+        if paired.starts_with("HTTP/1.1 200") {
+            break;
+        }
+    }
+    assert!(paired.starts_with("HTTP/1.1 200"), "pairing: {paired}");
+
+    let mut connected = false;
+    for _ in 0..TRIES {
+        let connect = tokio_tungstenite::connect_async(fixture.request(&token));
+        let mut socket = fixture.while_held(connect).await.unwrap().0;
+        // Nothing but the wait for the registry can end the connection here.
+        let dropped = async { while let Some(Ok(_)) = socket.next().await {} };
+        connected = tokio::select! {
+            client = fixture.clients.recv() => client.is_some(),
+            _ = dropped => false,
+        };
+        if connected {
+            break;
+        }
+    }
+    assert!(connected, "connecting gave up on the registry");
+
+    // The daemon's own `/remote revoke` runs on a worker too.
+    let mut revoked = Ok(vec![]);
+    for _ in 0..TRIES {
+        let path = fixture.path.clone();
+        let revoke = async { tokio::spawn(async move { authority::revoke(path, "laptop") }) };
+        revoked = fixture.while_held(revoke).await.await.unwrap();
+        if revoked.is_ok() {
+            break;
+        }
+    }
+    assert_eq!(revoked.unwrap(), ["laptop"]);
 }
 
 #[tokio::test]

@@ -65,14 +65,17 @@ pub(super) async fn handle_ws_connection(
         revision.borrow().validate_token(&auth.token).is_some(),
         "Device revoked during upgrade"
     );
-    authority.update(|registry| {
-        anyhow::ensure!(
-            registry.validate_token(&auth.token).is_some(),
-            "Device revoked during upgrade"
-        );
-        registry.touch_device(&auth.token);
-        Ok(())
-    })?;
+    let token = auth.token.clone();
+    authority
+        .update_off_runtime(move |registry| {
+            anyhow::ensure!(
+                registry.validate_token(&token).is_some(),
+                "Device revoked during upgrade"
+            );
+            registry.touch_device(&token);
+            Ok(())
+        })
+        .await?;
     let (server_stream, bridge_stream) = crate::transport::stream_pair()?;
     client_tx.send(GatewayClient {
         stream: server_stream,
