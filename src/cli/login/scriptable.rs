@@ -957,13 +957,23 @@ pub(super) fn cleanup_stale_pending_login_files() -> Result<()> {
     if !dir.exists() {
         return Ok(());
     }
-    for entry in std::fs::read_dir(&dir)? {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(_) => continue,
-        };
+    let mut entries: Vec<_> = std::fs::read_dir(&dir)?.flatten().collect();
+    // Logins with a flow ID live in flows/<flow-id>/.
+    if let Ok(flows) = std::fs::read_dir(dir.join("flows")) {
+        for flow in flows.flatten() {
+            if let Ok(files) = std::fs::read_dir(flow.path()) {
+                entries.extend(files.flatten());
+            }
+        }
+    }
+    for entry in entries {
         let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        // Skip a login in use. Never wait here: the caller may hold a flow lock itself.
+        let lock = std::fs::File::open(path.with_extension("lock"));
+        if lock.as_ref().is_ok_and(|lock| lock.try_lock().is_err()) {
             continue;
         }
         let Ok(data) = std::fs::read_to_string(&path) else {

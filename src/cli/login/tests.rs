@@ -373,6 +373,30 @@ fn scoped_test_record() -> PendingScriptableLoginRecord {
 }
 
 #[test]
+fn expired_scoped_logins_are_swept_unless_in_use() {
+    let _guard = crate::storage::lock_test_env();
+    let temp = tempfile::TempDir::new().unwrap();
+    let _home = ScopedLoginTestHome::new(temp.path());
+    let path = |flow| pending_login_path("gemini", Some(flow)).unwrap();
+    let record = |expires_at_ms| PendingScriptableLoginRecord {
+        expires_at_ms,
+        ..scoped_test_record()
+    };
+    for flow in ["expired", "in-use"] {
+        crate::storage::write_json_secret(&path(flow), &record(0)).unwrap();
+    }
+    persist_pending_login(&path("live"), &record(i64::MAX), true).unwrap();
+    let in_use = lock_pending_login(&path("in-use")).unwrap();
+    load_pending_login(&path("live"), "gemini").unwrap();
+    assert!(!path("expired").exists());
+    assert!(path("in-use").exists());
+    drop(in_use);
+    load_pending_login(&path("live"), "gemini").unwrap();
+    assert!(!path("in-use").exists());
+    assert!(path("live").exists());
+}
+
+#[test]
 fn scoped_cancel_before_begin_fences_late_writes_and_expires() {
     let temp = tempfile::TempDir::new().unwrap();
     let path = pending_login_path_in(temp.path(), "gemini", Some("cancelled-first")).unwrap();
