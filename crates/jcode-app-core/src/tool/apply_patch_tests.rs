@@ -234,6 +234,40 @@ fn test_parse_heredoc_wrapper() {
 }
 
 #[test]
+fn markers_without_content_stay_valid() {
+    let patch = "*** Begin Patch\n*** Add File: a\n+one\n\\ No newline at end of file\n\n*** Update File: b\n@@\n-old\n\\ No newline at end of file\n+new\n*** End of File\n\n*** Delete File: c\n*** End Patch\n```";
+    let hunks = parse_apply_patch(patch).unwrap();
+    assert_eq!(hunks.len(), 3);
+    let PatchHunk::UpdateFile { chunks, .. } = &hunks[1] else {
+        panic!("Expected UpdateFile");
+    };
+    assert_eq!(chunks[0].old_lines, ["old"]);
+    assert_eq!(chunks[0].new_lines, ["new"]);
+    assert!(chunks[0].is_end_of_file);
+}
+
+#[test]
+fn incomplete_or_malformed_patch_is_rejected() {
+    for tail in [
+        // Cut off before the end marker.
+        "*** Delete File: file",
+        "*** Add File: file\n+partial",
+        "*** Update File: file\n@@\n-one\n+ONE",
+        // Lines that used to be dropped, together with what follows them.
+        "*** Add File: file\n+first\nno plus\n+last\n*** End Patch",
+        "*** Add File: file\n+first\n\n+last\n*** End Patch",
+        "*** Update File: file\n@@\n-one\n+ONE\nno prefix\n-two\n+TWO\n*** End Patch",
+        "*** Update File: file\nno prefix\n@@\n-one\n+ONE\n*** End Patch",
+        "*** Remove File: file\n*** End Patch",
+        "*** End Patch\n*** Begin Patch\n*** Delete File: file\n*** End Patch",
+    ] {
+        let patch = format!("*** Begin Patch\n*** Add File: earlier\n+text\n{tail}");
+        let result = parse_apply_patch(&patch);
+        assert!(result.is_err(), "{tail:?} was accepted as {result:?}");
+    }
+}
+
+#[test]
 fn test_parse_update_without_explicit_at() {
     let patch = "*** Begin Patch\n*** Update File: file.py\n import foo\n+bar\n*** End Patch";
     let hunks = parse_apply_patch(patch).unwrap();
