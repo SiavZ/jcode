@@ -306,11 +306,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
                 _ = turn_failover::wait_until_follow_up_can_move(&agent, &error), if !ran_tools => true,
             }
         };
-        if ticket
-            .run_if_current(crate::runtime_activity::wait_without_activity(wait))
-            .await
-            != Some(true)
-        {
+        if ticket.outwait(wait).await != Some(true) {
             crate::logging::info(&format!(
                 "Usage-limit resume for {session_id} was cancelled or replaced"
             ));

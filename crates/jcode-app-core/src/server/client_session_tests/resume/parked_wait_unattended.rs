@@ -29,8 +29,9 @@ fn session(provider: &Arc<ClaudeProvider>, wait: Wait) -> String {
     }
 }
 
-/// The last client drops while the daemon lives on. Nobody pressed Stop, so the
-/// wait goes on, and its request is sent once, with or without a new client.
+/// The last client drops while the daemon lives on, or a restarted daemon has
+/// none at all. Nobody pressed Stop and no host is responsible, so the wait goes
+/// on, and its request is sent once, with or without a new client.
 #[test]
 fn a_parked_wait_resumes_with_no_client_attached() {
     for (wait, returns) in [
@@ -40,12 +41,20 @@ fn a_parked_wait_resumes_with_no_client_attached() {
         (Wait::Restored, true),
     ] {
         let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        // The session is from after Jcode began to note hosts.
+        crate::tool::client_approval::sweep_notes().unwrap();
         let provider = ClaudeProvider::new(1);
         let id = session(&provider, wait);
         let calls = provider.clone();
         daemon(&provider, move |server| async move {
-            let client = park(&server, &id, wait).await;
-            drop((client.reader, client.writer));
+            let client = if wait == Wait::Restored && !returns {
+                server.recover_headless_sessions_on_startup().await;
+                None
+            } else {
+                let client = park(&server, &id, wait).await;
+                drop((client.reader, client.writer));
+                Some(client.served)
+            };
             pass(Duration::from_secs(2)).await;
             assert_eq!(calls.calls(), 1);
             let again = if returns {
@@ -57,7 +66,9 @@ fn a_parked_wait_resumes_with_no_client_attached() {
             };
             pass(DAY).await;
             assert_eq!(calls.calls(), 2, "{wait:?} {returns}");
-            client.served.await.unwrap().unwrap();
+            if let Some(served) = client {
+                served.await.unwrap().unwrap();
+            }
             assert_eq!(server.sessions.read().await.contains_key(&id), returns);
             drop(again);
             let _third = Client::connect(&server, &id, &[]).await;
@@ -75,10 +86,10 @@ async fn host(client: &mut Client) {
     client.until(set).await;
 }
 
-/// With its host gone a gated call would run unasked, so this session's wait
-/// stays for the next attach.
+/// With its host gone a gated call would only be refused, so this session's
+/// wait stays until a host answers again.
 #[test]
-fn a_wait_whose_host_answers_approvals_stays_for_the_next_attach() {
+fn a_wait_whose_host_answers_approvals_stays_for_the_next_host() {
     for wait in [Wait::Live, Wait::Restored] {
         let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let provider = ClaudeProvider::new(1);
@@ -93,6 +104,9 @@ fn a_wait_whose_host_answers_approvals_stays_for_the_next_attach() {
             let mut again = Client::connect(&server, &id, &[]).await;
             again.until(parked).await;
             pass(DAY).await;
+            assert_eq!(calls.calls(), 1, "{wait:?}: a client that does not answer");
+            host(&mut again).await;
+            pass(DAY).await;
             assert_eq!(calls.calls(), 2, "{wait:?}");
         });
     }
@@ -100,7 +114,7 @@ fn a_wait_whose_host_answers_approvals_stays_for_the_next_attach() {
 
 /// The host left first and a terminal last, in this daemon and in the next one.
 #[test]
-fn a_wait_stays_for_the_next_attach_when_its_host_left_before_the_last_client() {
+fn a_wait_stays_for_the_next_host_when_its_host_left_before_the_last_client() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let provider = ClaudeProvider::new(1);
     let id = idle_session();
@@ -127,14 +141,15 @@ fn a_wait_stays_for_the_next_attach_when_its_host_left_before_the_last_client() 
     daemon(&provider, move |server| async move {
         let mut again = Client::connect(&server, &id, &[]).await;
         again.until(parked).await;
+        host(&mut again).await;
         pass(DAY).await;
-        assert_eq!(calls.calls(), 2, "the next attach takes it up");
+        assert_eq!(calls.calls(), 2, "the next host takes it up");
     });
 }
 
 /// A host that looks in on a wait which goes on unattended takes it over.
 #[test]
-fn a_host_that_visits_an_unattended_wait_keeps_it_for_the_next_attach() {
+fn a_host_that_visits_an_unattended_wait_keeps_it_for_the_next_host() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let provider = ClaudeProvider::new(1);
     let id = idle_session();
@@ -152,6 +167,7 @@ fn a_host_that_visits_an_unattended_wait_keeps_it_for_the_next_attach() {
         assert_eq!(calls.calls(), 1, "ran with nobody to ask");
         let mut again = Client::connect(&server, &id, &[]).await;
         again.until(parked).await;
+        host(&mut again).await;
         pass(DAY).await;
         assert_eq!(calls.calls(), 2);
     });

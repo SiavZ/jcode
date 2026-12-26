@@ -461,5 +461,7 @@ impl ServerRuntime {
     }
 }
 
+mod unattended_waits;
+
 #[cfg(test)]
 mod tests;

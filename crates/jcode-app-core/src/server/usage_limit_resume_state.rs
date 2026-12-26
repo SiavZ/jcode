@@ -128,6 +128,24 @@ fn read_pending_at(path: &Path) -> Result<Option<ResumeState>> {
     Ok(read_at(path)?.filter(|state| !state.terminal))
 }
 
+/// The sessions whose wait is on disk and was not sent yet.
+pub fn parked() -> Result<Vec<String>> {
+    let _io = IO.lock().unwrap_or_else(|p| p.into_inner());
+    let folder = crate::storage::jcode_dir()?.join("provider-waits");
+    let mut sessions = Vec::new();
+    for entry in std::fs::read_dir(folder).into_iter().flatten() {
+        let file = entry?.path();
+        // An unreadable one is reported when its session is attached.
+        if let Ok(Some(state)) = read_pending_at(&file)
+            && !state.in_flight
+            && path(&state.session_id)? == file
+        {
+            sessions.push(state.session_id);
+        }
+    }
+    Ok(sessions)
+}
+
 /// `expected` makes updates conditional; a cancellation or newer turn wins.
 pub fn save(state: &ResumeState, expected: Option<&str>) -> Result<bool> {
     let _io = IO.lock().unwrap_or_else(|p| p.into_inner());

@@ -25,21 +25,27 @@ impl Connection<'_> {
         // which may wait on the Agent that the asking turn still holds.
         self.supports_ask_user
             .store(false, std::sync::atomic::Ordering::Relaxed);
-        // A parked turn resumes with no client, like a remote one. Not where a
-        // host answers approvals, or did before it left: gated calls would run
-        // unasked. That wait is kept for the next attach.
-        let resumes_unattended = !tool::client_approval::hosted(&self.client_session_id)
-            && crate::server::usage_limit_resume::running_wait(&self.client_session_id).is_some()
-            && !crate::server::reload_marker_active(
-                crate::server::client_disconnect_cleanup::RELOAD_DISCONNECT_MARKER_MAX_AGE,
-            );
         self.ask_user_responses.lock().await.clear();
         if let Some(session) = self.tool_approval_session.take() {
             tool::client_approval::unroute(&session, &self.stdin_req_tx);
         }
-        self.tool_approval_setup = None;
         // After the unroute, which takes a closed channel for a lost client.
         stop_client_input(&mut self.stdin_forwarder, &self.tool_approvals).await;
+
+        // A parked turn resumes with no client, like a remote one. While its
+        // approving host is away its gated calls would only be refused: that
+        // wait is kept for the next attach, whoever leaves last.
+        let reloading = crate::server::reload_marker_active(
+            crate::server::client_disconnect_cleanup::RELOAD_DISCONNECT_MARKER_MAX_AGE,
+        );
+        let mut unattended = None;
+        if !reloading && !tool::client_approval::waits_for_host(&self.client_session_id) {
+            unattended = crate::server::usage_limit_resume::unattended(&self.client_session_id);
+        } else if !reloading
+            && crate::server::usage_limit_resume::running_wait(&self.client_session_id).is_some()
+        {
+            self.continue_on_disconnect = false;
+        }
 
         // A failed live-only attach never offered its placeholder to the client.
         // Do not retain it for remote continuation or the empty-session grace period.
@@ -60,7 +66,7 @@ impl Connection<'_> {
         // Cleanup serializes the successor decision against live attachment claims.
         // A successor must inherit the active owner, including its completion receiver,
         // rather than just an Agent whose processing task was already aborted.
-        let retained_handle = if !self.continue_on_disconnect && !resumes_unattended {
+        let retained_handle = if !self.continue_on_disconnect && unattended.is_none() {
             let retained = with_client_terminal_env(
                 self.active_terminal_env.clone(),
                 cleanup_client_connection(

@@ -129,7 +129,7 @@ pub(super) async fn live_or_revived_agent(
 
 /// Build a server-owned agent for a persisted session. Headless workers keep
 /// their debug visibility and inline tap; other sessions keep their own flags.
-async fn restore_agent(
+pub(super) async fn restore_agent(
     context: &WorkerReviveContext,
     session_id: &str,
     provider: Arc<dyn Provider>,
