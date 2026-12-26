@@ -70,6 +70,59 @@ async fn another_account_never_resumes_the_session_of_a_child_that_is_gone() {
     }
 }
 
+/// The session id a client stores for the next daemon.
+fn stored_id(events: &[StreamEvent]) -> String {
+    let id = events.iter().find_map(|event| match event {
+        StreamEvent::SessionId(id) => Some(id.clone()),
+        _ => None,
+    });
+    id.expect("a session id")
+}
+
+/// A restarted daemon has only the stored id. The window may be on another
+/// account by then: that one starts its own session, and a prompt that was
+/// left unanswered before the restart is still not sent as new input.
+#[tokio::test]
+async fn a_restarted_daemon_resumes_a_stored_session_only_on_its_account() {
+    for moved in [false, true] {
+        let fake = Fake::new();
+        let (first, _) = with_personal_account(&fake);
+        let mut history = vec![Message::user("text")];
+        let events = run_turn(&first, &history, None).await;
+        let stored = stored_id(&events);
+        first.shutdown().await;
+        history.extend([
+            Message::assistant_text(&text(&events)),
+            Message::user("left unanswered"),
+            Message::user("session"),
+        ]);
+        let (second, _) = with_personal_account(&fake);
+        if moved {
+            let pin = AccountPin::new("personal", None);
+            second
+                .set_account_pin(AccountProviderKind::ClaudeCode, Some(pin))
+                .unwrap();
+        }
+        let mut stream = second
+            .complete(&history, &tools(), SYSTEM, Some(&stored))
+            .await
+            .unwrap();
+        loop {
+            let next = tokio::time::timeout(Duration::from_secs(30), stream.next()).await;
+            let event = next.expect("the turn ends").expect("a last event");
+            if matches!(event.unwrap(), StreamEvent::MessageEnd { .. }) {
+                break;
+            }
+        }
+        let launches = fake.launches();
+        assert_eq!(resumes(&launches[1]), !moved, "{}", launches[1]);
+        assert_eq!(launches.len(), 2, "moved={moved}: one new child");
+        let sent = replay::sent(&fake);
+        replay::assert_only_input(sent.last().unwrap(), "session", "left unanswered");
+        second.shutdown().await;
+    }
+}
+
 #[tokio::test]
 async fn the_same_account_still_resumes_its_session() {
     for gone in [Gone::RestartFails, Gone::Stopped] {

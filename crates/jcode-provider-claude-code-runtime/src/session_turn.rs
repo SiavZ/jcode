@@ -186,7 +186,9 @@ impl ClaudeCodeProvider {
                     return;
                 }
                 if out
-                    .send(Ok(StreamEvent::SessionId(child.session_id().to_string())))
+                    .send(Ok(StreamEvent::SessionId(
+                        crate::lifecycle::stored_session_id(&child, child.session_id()),
+                    )))
                     .await
                     .is_err()
                 {

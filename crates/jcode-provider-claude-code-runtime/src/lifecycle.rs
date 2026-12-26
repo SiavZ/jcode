@@ -33,6 +33,21 @@ pub(crate) fn serves_permission_mode(launched: &str, wanted: &str) -> bool {
     launched == wanted || launched == "default" && !matches!(wanted, "plan" | "auto")
 }
 
+/// The id a client stores. A restarted daemon knows nothing else of the
+/// session, so it names the account that can resume it.
+pub(super) fn stored_session_id(child: &ChildHandle, session_id: &str) -> String {
+    format!("{session_id}@{}", child.launch.instance.id)
+}
+
+/// The Claude session `stored` names, unless it is another account's. An
+/// imported id, or one of an earlier version, names no account.
+fn resumable_id(stored: &str, instance_id: &str) -> Option<String> {
+    match stored.split_once('@') {
+        Some((id, account)) => (account == instance_id).then(|| id.to_string()),
+        None => Some(stored.to_string()),
+    }
+}
+
 impl ClaudeCodeProvider {
     fn expose_mcp(&self, tools: &[ToolDefinition]) -> bool {
         self.settings().expose_jcode_tools
@@ -202,7 +217,7 @@ impl ClaudeCodeProvider {
         let hint = if state.hint_spent {
             None
         } else {
-            resume_hint.map(str::to_string)
+            resume_hint.and_then(|stored| resumable_id(stored, &instance.id))
         };
         state.hint_spent = true;
         let resume = state

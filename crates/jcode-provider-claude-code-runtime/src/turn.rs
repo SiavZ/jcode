@@ -246,7 +246,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     && reported_session.as_deref() != Some(session_id.as_str())
                 {
                     reported_session = Some(session_id.clone());
-                    events.push(StreamEvent::SessionId(session_id));
+                    let stored = crate::lifecycle::stored_session_id(child, &session_id);
+                    events.push(StreamEvent::SessionId(stored));
                 }
                 events.extend(outcome.events);
                 // The server ends a request at an error, so one from Claude
