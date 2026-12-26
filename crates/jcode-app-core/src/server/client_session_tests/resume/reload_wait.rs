@@ -150,7 +150,13 @@ fn a_rewind_past_a_joined_reload_wake_does_not_wake_again() {
         (Role::Assistant, "read both".into()),
     ] {
         let cache_control = None;
-        saved.add_message(role, vec![ContentBlock::Text { text, cache_control }]);
+        saved.add_message(
+            role,
+            vec![ContentBlock::Text {
+                text,
+                cache_control,
+            }],
+        );
     }
     let joined = saved.messages.len() - 2;
     saved.messages[joined].id = crate::soft_interrupt_store::new_delivery_id();
