@@ -44,14 +44,23 @@ fn anthropic_auth_token_selects_bearer_without_affecting_explicit_profile_auth()
 #[test]
 fn named_profile_runtime_captures_transport_and_credential_immutably() {
     let _lock = jcode_base::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set("JCODE_HOME", home.path());
     let _base = EnvVarGuard::set("JCODE_ANTHROPIC_API_BASE", "https://one.example/v1");
     let _auth = EnvVarGuard::set("JCODE_ANTHROPIC_AUTH", "bearer");
     let _key_name = EnvVarGuard::set("JCODE_ANTHROPIC_API_KEY_NAME", "PROFILE_ONE_KEY");
     let _key = EnvVarGuard::set("PROFILE_ONE_KEY", "one-secret");
     let provider = AnthropicProvider::new();
+    let original = jcode_base::provider::anthropic_catalog_scope_for_route(false);
 
     let _changed_base = EnvVarGuard::set("JCODE_ANTHROPIC_API_BASE", "https://two.example/v1");
+    assert_eq!(provider.catalog_scope_for_route(false), original);
     let _changed_key = EnvVarGuard::set("PROFILE_ONE_KEY", "two-secret");
+    assert_eq!(provider.catalog_scope_for_route(false), original);
+    assert_ne!(
+        AnthropicProvider::new().catalog_scope_for_route(false),
+        original
+    );
     assert_eq!(
         provider.direct_transport.api_url,
         "https://one.example/v1/messages"
