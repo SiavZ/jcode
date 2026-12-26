@@ -450,28 +450,42 @@ async fn unfinished_server_start_is_not_duplicated() {
             super::super::socket::spawn_server_notify(&mut cmd),
         )
         .await;
-        std::fs::read_to_string(&started)
-            .unwrap_or_default()
-            .lines()
-            .count()
+    };
+    // How many starts there were, once there are `least`.
+    let starts = async |least: usize| {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let pids = std::fs::read_to_string(&started).unwrap_or_default();
+            let count = pids.lines().count();
+            if count >= least || tokio::time::Instant::now() > deadline {
+                return count;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     };
 
-    assert_eq!(attempt("a.sock").await, 1);
+    attempt("a.sock").await;
+    assert_eq!(starts(1).await, 1);
+    attempt("a.sock").await;
     assert_eq!(
-        attempt("a.sock").await,
+        starts(1).await,
         1,
         "a retry started a second server while the first was still starting"
     );
+    attempt("b.sock").await;
     assert_eq!(
-        attempt("b.sock").await,
+        starts(2).await,
         2,
         "a start on another socket must not be held back"
     );
     std::fs::write(&release, b"").expect("release the stalled starts");
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(
-        attempt("b.sock").await,
-        3,
-        "a start that exited must not block the next one"
-    );
+    // The released start takes a while to exit, and holds back others until then.
+    let next = async {
+        while starts(0).await < 3 {
+            attempt("b.sock").await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), next)
+        .await
+        .expect("a start that exited must not block the next one");
 }
