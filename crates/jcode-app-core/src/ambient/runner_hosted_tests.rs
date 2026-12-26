@@ -10,6 +10,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 struct Host {
     reader: BufReader<crate::transport::ReadHalf>,
     writer: crate::transport::WriteHalf,
+    /// Asked while the host still waited for something else.
+    asked: Option<String>,
 }
 
 impl Host {
@@ -18,7 +20,11 @@ impl Host {
         let stream = crate::transport::Stream::connect(socket).await.unwrap();
         let (reader, writer) = stream.into_split();
         let reader = BufReader::new(reader);
-        let mut host = Self { reader, writer };
+        let mut host = Self {
+            reader,
+            writer,
+            asked: None,
+        };
         host.send(
             json!({"type":"subscribe","id":1,"target_session_id":session,
             "routes_tool_approvals":true}),
@@ -48,6 +54,11 @@ impl Host {
                 if wanted(&event) {
                     return event;
                 }
+                if let ServerEvent::ToolApproval { request_id, .. } = &event {
+                    self.asked = Some(request_id.clone());
+                }
+                // A refused attach is closed only after the reconnect grace.
+                assert!(!matches!(event, ServerEvent::Error { .. }), "{event:?}");
             }
         };
         let seen = tokio::time::timeout(Duration::from_secs(120), seen).await;
@@ -55,11 +66,15 @@ impl Host {
     }
 
     async fn allow_the_next_call(&mut self) {
-        let asked = self
-            .until(|event| matches!(event, ServerEvent::ToolApproval { .. }))
-            .await;
-        let ServerEvent::ToolApproval { request_id, .. } = asked else {
-            unreachable!()
+        let request_id = match self.asked.take() {
+            Some(request_id) => request_id,
+            None => {
+                let asked = |event: &ServerEvent| matches!(event, ServerEvent::ToolApproval { .. });
+                let ServerEvent::ToolApproval { request_id, .. } = self.until(asked).await else {
+                    unreachable!()
+                };
+                request_id
+            }
         };
         self.send(
             json!({"type":"tool_approval_response","id":3,"request_id":request_id,
@@ -111,6 +126,10 @@ fn a_scheduled_task_waits_for_the_host_unless_that_left_full_access() {
     let _runtime_dir = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
     let socket = temp.path().join("schedule.sock");
     let _socket = EnvVarGuard::set_path("JCODE_SOCKET", &socket);
+    // The memory extraction at a close would take a reply meant for a turn.
+    let _reset = ResetConfigCache;
+    let _memory = EnvVarGuard::set_path("JCODE_MEMORY_ENABLED", Path::new("false"));
+    Config::invalidate_cache();
     let ran = temp.path().join("ran.txt");
     let runs = || std::fs::read_to_string(&ran).map_or(0, |ran| ran.lines().count());
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -143,6 +162,8 @@ fn a_scheduled_task_waits_for_the_host_unless_that_left_full_access() {
             ("lost, restarted", None, true, false),
             ("full, restarted", Some(true), true, false),
         ] {
+            let left = model.responses.lock().unwrap().len();
+            assert_eq!(left, 0, "{case}: the earlier turn left replies");
             let mut session = Session::create(None, None);
             session.working_dir = Some(temp.path().display().to_string());
             session.save().unwrap();
@@ -213,11 +234,19 @@ fn a_scheduled_task_waits_for_the_host_unless_that_left_full_access() {
             if !spawn {
                 host.allow_the_next_call().await;
             }
-            // A live session takes the task before its turn runs the command.
-            wait_until(case, || {
-                matches!(state(&task), DeliveryState::Delivered { .. }) && runs() > before
-            })
-            .await;
+            // A live session takes the task before its turn runs the command,
+            // and a host that leaves then would cut the turn off.
+            let now = || {
+                let left = model.responses.lock().unwrap().len();
+                (state(&task), runs() - before, left)
+            };
+            let ended = || matches!(now(), (DeliveryState::Delivered { .. }, 1.., 0));
+            let wait = tokio::time::timeout(Duration::from_secs(120), async {
+                while !ended() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            });
+            assert!(wait.await.is_ok(), "{case}: {:?}", now());
             host.leave(&id).await;
             assert_eq!(runs() - before, 1, "{case}: ran twice");
         }
