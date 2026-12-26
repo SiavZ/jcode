@@ -362,10 +362,14 @@ pub(in crate::server) fn run_stranded_background_completions(
 ) -> futures::future::BoxFuture<'static, ()> {
     Box::pin(async move {
         tell_unread_wakes(&session_id, &swarm.members).await;
-        let Ok(agent) = agent.try_lock_owned() else {
-            return; // Its holder's turn drains the queue.
+        let Ok(guard) = Arc::clone(&agent).try_lock_owned() else {
+            // Its holder may run no turn that drains the queue: an attach reads
+            // the model list, a client changes a setting.
+            let released = std::future::ready(());
+            spawn_stranded_background_completions_after_release(released, session_id, agent, swarm);
+            return;
         };
-        run_stranded_locked(session_id, agent, swarm).await;
+        run_stranded_locked(session_id, guard, swarm).await;
     })
 }
 

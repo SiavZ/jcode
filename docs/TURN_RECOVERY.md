@@ -273,8 +273,12 @@ Code: `src/cli/acp/`.
 - Each session has its own file history lock. A session whose agent is stuck
   when its client leaves is finished without the server-wide connections lock.
   The save at a disconnect holds up only the next attach of the same session.
-- A client that comes back at once waits up to a second for the runtime of its
-  old connection to go, instead of being refused.
+- A client that comes back at once waits up to five seconds for the runtime of
+  its old connection to go and for that close to be saved, instead of being
+  refused. A scheduled task that needs the session waits the same way. Code:
+  `crates/jcode-app-core/src/server/session_vacancy.rs`.
+- A queued completion that finds the agent held for a moment, for example by the
+  model list of an attach, starts its turn once the agent is free.
 
 ## Known limits
 
