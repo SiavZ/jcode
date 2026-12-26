@@ -88,7 +88,9 @@ synced too. Code: `crates/jcode-base/src/soft_interrupt_store.rs` and
 - A spawned swarm worker whose queued message still waits this way is not idle.
   The sweep that closes idle workers leaves it until the message ran.
 - If the session moved to another machine during the turn, nothing is saved here
-  and the message stays queued on this machine.
+  and the message stays queued on this machine. A move does not take queued
+  messages along. The agent is told on arrival how many stayed, and they run once
+  the session is back and attached here.
 - If the transcript is saved and only the folding of its journal into the
   snapshot fails, the save counts and the turn goes on.
 - The retry of a phone or relay prompt is still the same prompt. It does not end

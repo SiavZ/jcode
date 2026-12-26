@@ -93,7 +93,7 @@ pub(super) fn arrival_context(manifest: &MoveManifest) -> Vec<String> {
     }
     if !manifest.not_transferred.is_empty() {
         lines.push(format!(
-            "These were running locally and did NOT move: {}. Restart them here if you still need them.",
+            "These were running or queued locally and did NOT move: {}. Restart tasks here if you still need them.",
             manifest.not_transferred.join("; ")
         ));
     }
@@ -145,5 +145,55 @@ pub(super) fn describe_local_only_state(session_id: &str) -> Vec<String> {
             items.push(format!("background task {id} ({name})"));
         }
     }
+    // Their file stays here. A client sends its own steer again.
+    let queued = crate::soft_interrupt_store::load(session_id).unwrap_or_else(|error| {
+        crate::logging::warn(&format!(
+            "Could not read the queued messages of {session_id} for its move: {error:#}"
+        ));
+        Vec::new()
+    });
+    let queued = queued
+        .iter()
+        .filter(|message| crate::soft_interrupt_store::only_queued_here(message.source))
+        .count();
+    if queued > 0 {
+        items.push(format!(
+            "{queued} queued message(s), which run once the session is back on that machine"
+        ));
+    }
     items
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::{SoftInterruptMessage, SoftInterruptSource};
+
+    /// The queue file stays on this machine, so the agent hears of the messages
+    /// in it. A steer is still with the client that sent it.
+    #[test]
+    fn the_notice_names_queued_messages_that_stay() {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let id = "session_queued_move";
+        assert_eq!(describe_local_only_state(id), [""; 0]);
+        for source in [
+            SoftInterruptSource::BackgroundTask,
+            SoftInterruptSource::PeerMessage,
+            SoftInterruptSource::User,
+        ] {
+            let message = SoftInterruptMessage {
+                content: format!("{source:?}"),
+                images: Vec::new(),
+                urgent: false,
+                source,
+                client_id: None,
+            };
+            crate::soft_interrupt_store::append(id, message).unwrap();
+        }
+        let stays = describe_local_only_state(id);
+        assert_eq!(
+            stays,
+            ["2 queued message(s), which run once the session is back on that machine"]
+        );
+    }
 }
