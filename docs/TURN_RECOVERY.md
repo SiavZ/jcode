@@ -22,8 +22,8 @@ finishes. Jcode calls this a follow-up.
   Otherwise it goes on after the limit resets. The reset time is kept when the
   CLI repeats the limit without a new event. Limits of a subagent or of an
   unknown window do not end the turn.
-- After a daemon restart, a limited follow-up goes on at the next attach when
-  every tool it ran has a saved result.
+- After a daemon restart, a limited follow-up that ran no tool goes on at the
+  next attach.
 - A follow-up follows the same rules in a session with a swarm effort. The swarm
   reminder is added to user messages only, not to a wake.
 - A follow-up that waited in the queue behind another turn follows the same
@@ -116,11 +116,14 @@ What is parked:
 - A tool of Claude Code itself that was cut off does not stop the running daemon
   from going on, because Claude Code's own session continues from there.
 - The record of a wait names the calls that were open, that tool included. After
-  a restart, or once the session was unloaded, a wait with an open call is not
-  sent again and the user sees the error instead. A wait with none goes on, for
-  a headless worker and for an attached client alike. The record of an older
-  version says only that a tool ran. Such a wait is not sent again, except that
-  a headless worker goes on from a saved tool result.
+  a restart a headless worker goes on when none was open. With an open call its
+  request is not sent again and the worker ends with the error. The record of an
+  older version says only that a tool ran. Such a worker goes on only from a
+  saved tool result.
+- The rule is stricter for a session that a client attaches to. After a restart,
+  or once the session was unloaded, a parked turn that ran any tool is not sent
+  again and the user sees the error instead. A Claude Code or Cursor request that
+  only failed ran none, although its error text says that work was done.
 - An agent that runs its own tools and does not report them is marked from the
   start, because Jcode cannot see what it did.
 - An Antigravity turn is parked when it fails before the agent got the prompt
