@@ -217,7 +217,8 @@ Code: `src/cli/acp/`.
 - A client that will route approvals says so when it attaches. It is asked from
   that moment, also by a queued wake that starts before the attach is done. An
   older ACP bridge cannot say so: such a wake waits up to 25 seconds for its
-  route.
+  route. If the bridge says nothing, the gated call is refused, unless the last
+  app left full access or a person sent a message since.
 - An app that attaches while a Claude Code turn runs unasked is asked from that
   turn's next native call on. A call that already runs is not stopped. If Claude
   Code cannot be told to ask, the turn ends with an error and is not sent again.

@@ -354,3 +354,23 @@ async fn a_queued_wake_waits_for_the_route_of_an_older_bridge() {
     assert_eq!(daemon.runs(), 1);
     editor.2.abort();
 }
+
+/// Item 11: the same bridge never says whether it routes. The wake's call gives
+/// up waiting for it and does not run, and a person's prompt goes on.
+#[tokio::test]
+async fn a_queued_wake_runs_nothing_while_an_older_bridge_stays_silent() {
+    let _lock = crate::storage::lock_test_env();
+    let daemon = Daemon::start(IsolatedReloadRecoveryEnv::new());
+    let session = saved_session();
+    queue_wake(&session);
+    let mut bridge = daemon
+        .attach(&session, json!({"client_instance_id":"acp"}))
+        .await;
+    turn_end(&mut bridge.0, 0).await;
+    assert_eq!(daemon.runs(), 0, "nobody was asked");
+    let typed = json!({"type":"message","id":8,"content":"go on"});
+    send(&mut bridge.1, typed).await;
+    turn_end(&mut bridge.0, 8).await;
+    assert_eq!(daemon.runs(), 1);
+    bridge.2.abort();
+}

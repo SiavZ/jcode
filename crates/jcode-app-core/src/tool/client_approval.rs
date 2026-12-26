@@ -83,19 +83,15 @@ pub(crate) async fn host_or_person(session_id: &str) {
 }
 
 /// A bridge from before `routes_tool_approvals` drops what it is asked during
-/// its attach. Wait for its first word, or go on without it.
+/// its attach. Wait for its first word. A call goes on without it, and is
+/// refused unless a person or a host's full access allows it.
 async fn first_word(session_id: &str) {
-    let mute = || {
-        let routes = read();
-        let host = routes.get(session_id).and_then(Route::answering);
-        host.is_some_and(|host| host.mute)
-    };
-    if !mute() {
+    if !routing::word_due(session_id) {
         return;
     }
-    let spoken = until(|| !mute());
+    let spoken = until(|| !routing::word_due(session_id));
     if tokio::time::timeout(ACCESS_WAIT, spoken).await.is_err() {
-        routing::drop_mute(session_id);
+        routing::word_is_late(session_id);
     }
 }
 
@@ -151,7 +147,7 @@ fn gate(session_id: &str) -> Gate {
             Some((client, Arc::clone(&route.open)))
         });
         let Some((client, open)) = host else {
-            return match notes::refuse(session_id) {
+            return match routing::refuses(session_id) {
                 Ok(false) => Gate::Free,
                 Ok(true) => Gate::Refuse(None),
                 Err(error) => Gate::Refuse(Some(error)),

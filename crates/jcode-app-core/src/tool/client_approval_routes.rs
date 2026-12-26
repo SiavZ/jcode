@@ -16,9 +16,13 @@ pub(super) struct Host {
     /// The access it last declared. `None` until its attach is bound: a failed
     /// one was never this session's host.
     pub(super) full: Option<bool>,
-    /// A bridge that has not said yet whether it routes, and drops what it is
-    /// asked until then.
+    /// A bridge that has not said yet whether it routes. It drops what it is
+    /// asked until then, so it never answers.
     pub(super) mute: bool,
+    /// Calls waited for the word of this mute one, and do not wait again.
+    late: bool,
+    /// A person prompted since this mute one came: its silence refuses nothing.
+    waived: bool,
     /// The session had no host's note before this one's attach, and this one
     /// has not routed yet.
     first: bool,
@@ -45,11 +49,22 @@ impl Host {
 
 impl Route {
     pub(super) fn answering(&self) -> Option<&Host> {
-        self.hosts.last().filter(|_| !self.refused)
+        self.last().filter(|_| !self.refused)
     }
 
     pub(super) fn answering_mut(&mut self) -> Option<&mut Host> {
-        self.hosts.last_mut().filter(|_| !self.refused)
+        let mut hosts = self.hosts.iter_mut();
+        hosts.rfind(|host| !host.mute).filter(|_| !self.refused)
+    }
+
+    fn last(&self) -> Option<&Host> {
+        self.hosts.iter().rfind(|host| !host.mute)
+    }
+
+    /// Nobody answers, and a bridge that may is still to say so.
+    fn silent(&self) -> bool {
+        let mut hosts = self.hosts.iter();
+        self.answering().is_none() && hosts.any(|host| host.mute && !host.waived)
     }
 
     /// Whether a host is responsible. One that is still attaching may fail to.
@@ -65,7 +80,7 @@ impl Route {
         self.hosts
             .retain(|host| !host.client.is_closed() && !same(host));
         let before = before?;
-        let last = self.hosts.last();
+        let last = self.last();
         if last.is_some_and(|host| host.client.same_channel(&before)) {
             return None;
         }
@@ -109,19 +124,26 @@ pub fn route_during_setup(session_id: &str, client: Client, mute: bool) {
     exclusive(session_id, || {
         let mut routes = routes();
         let route = routes.entry(session_id.to_string()).or_default();
-        let place = route.hosts.len() - usize::from(route.answering().is_some());
+        let answering = route.answering().map(|host| host.client.clone());
+        let mut hosts = route.hosts.iter();
+        let place =
+            answering.and_then(|client| hosts.position(|host| host.client.same_channel(&client)));
+        let place = place.unwrap_or(route.hosts.len());
         let host = Host {
             client,
             grant: None,
             full: None,
             mute,
+            late: false,
+            waived: false,
             first: false,
         };
         route.hosts.insert(place, host);
     });
 }
 
-/// The attach that [`route_during_setup`] announced succeeded.
+/// The attach that [`route_during_setup`] announced succeeded. A mute bridge
+/// may be a host that asks until it says that it is none.
 pub fn bound(session_id: &str, client: &Client) {
     exclusive(session_id, || {
         // It has not named its access yet.
@@ -129,10 +151,13 @@ pub fn bound(session_id: &str, client: &Client) {
         let mut routes = routes();
         let hosts = routes.get_mut(session_id).map(|route| &mut route.hosts);
         let mut hosts = hosts.into_iter().flatten();
-        let ours = hosts.find(|host| host.client.same_channel(client) && !host.mute);
+        let ours = hosts.find(|host| host.client.same_channel(client));
         let Some(host) = ours else { return };
+        if host.mute && (host.waived || noted.is_some()) {
+            return;
+        }
         let full = noted == Some(true);
-        host.full = Some(full);
+        host.full = (!host.mute).then_some(full);
         host.first = noted.is_none();
         drop(routes);
         save_host(session_id, full);
@@ -149,7 +174,7 @@ pub fn route(session_id: &str, client: Client, full_access: Option<bool>) -> boo
         save_host(session_id, full);
         let mut routes = routes();
         let route = routes.entry(session_id.to_string()).or_default();
-        let new = route.answering().is_none_or(|host| host.mute);
+        let new = route.answering().is_none();
         route
             .hosts
             .retain(|host| !host.client.is_closed() && !host.client.same_channel(&client));
@@ -161,6 +186,8 @@ pub fn route(session_id: &str, client: Client, full_access: Option<bool>) -> boo
             grant: full_access,
             full: Some(full),
             mute: false,
+            late: false,
+            waived: false,
             first: false,
         });
         route.refused = false;
@@ -220,6 +247,9 @@ pub fn turn_starts(session_id: &str) {
         let mut full = None;
         let mut hosted = false;
         if let Some(route) = routes.get_mut(session_id) {
+            for host in &mut route.hosts {
+                host.waived = true;
+            }
             full = route.drop_hosts(None);
             hosted = route.hosted();
             if std::mem::take(&mut route.refused) {
@@ -270,19 +300,32 @@ pub(crate) fn waits_for_host(session_id: &str) -> bool {
             let route = routes.get(session_id).filter(|route| !route.refused);
             route.is_some_and(Route::hosted)
         };
-        !hosted && notes::refuse(session_id).unwrap_or(true)
+        !hosted && refuses(session_id).unwrap_or(true)
     })
 }
 
-/// A mute bridge did not say in time whether it routes: do not ask it.
-pub(super) fn drop_mute(session_id: &str) {
+/// Whether gated calls are refused while nobody answers them. Silence is no
+/// permission: a mute bridge may be a host that asks.
+pub(super) fn refuses(session_id: &str) -> anyhow::Result<bool> {
+    let silent = read().get(session_id).is_some_and(Route::silent);
+    Ok(notes::refuse(session_id)? || (silent && notes::full(session_id) != Some(true)))
+}
+
+/// Whether a call should wait for the word of a mute bridge.
+pub(super) fn word_due(session_id: &str) -> bool {
+    let routes = read();
+    let Some(route) = routes.get(session_id).filter(|route| !route.refused) else {
+        return false;
+    };
+    let due = route.hosts.iter().any(|host| host.mute && !host.late);
+    route.answering().is_none() && due
+}
+
+/// The mute bridges did not say in time whether they route.
+pub(super) fn word_is_late(session_id: &str) {
     exclusive(session_id, || {
-        let mut routes = routes();
-        if let Some(route) = routes.get_mut(session_id) {
-            route.hosts.retain(|host| !host.mute);
-            if route.hosts.is_empty() {
-                routes.remove(session_id);
-            }
+        if let Some(route) = routes().get_mut(session_id) {
+            route.hosts.iter_mut().for_each(|host| host.late = true);
         }
     });
 }

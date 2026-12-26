@@ -305,6 +305,44 @@ async fn a_restart_drops_the_notes_of_deleted_sessions_only() {
     }
 }
 
+/// Item 11: an older bridge that is attached and never says whether it routes
+/// may be a host that asks. Waiting for it grants nothing.
+#[tokio::test(start_paused = true)]
+async fn the_silence_of_an_older_bridge_grants_nothing() {
+    let _home = AuthTestSandbox::new().unwrap();
+    let mut ran = vec![];
+    for case in ["silent", "left", "attach failed", "full before", "prompted"] {
+        let session = format!("older-bridge-{}", case.replace(' ', "-"));
+        let (client, _requests) = unbounded_channel();
+        if case == "full before" {
+            route(&session, client.clone(), Some(true));
+            unroute(&session, &client);
+        }
+        route_during_setup(&session, client.clone(), true);
+        if case != "attach failed" {
+            bound(&session, &client);
+        }
+        match case {
+            "left" | "attach failed" => unroute(&session, &client),
+            "prompted" => turn_starts(&session),
+            _ => {}
+        }
+        let first = gated(&session).await.is_ok();
+        restart(&session);
+        let again = gated(&session).await.is_ok();
+        turn_starts(&session);
+        ran.push((case, first, again, gated(&session).await.is_ok()));
+    }
+    let expected = [
+        ("silent", false, false, true),
+        ("left", false, false, true),
+        ("attach failed", true, true, true),
+        ("full before", true, true, true),
+        ("prompted", true, true, true),
+    ];
+    assert_eq!(ran, expected, "(at first, again, after a prompt)");
+}
+
 /// Item 9: a turn that runs unasked learns of a host once that is attached,
 /// and only then.
 #[tokio::test]
