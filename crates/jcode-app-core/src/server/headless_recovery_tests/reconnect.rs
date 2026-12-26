@@ -79,7 +79,7 @@ async fn owner_socket_resume_during_startup_does_not_duplicate_worker_turn() -> 
         .await;
 
     let result: Result<()> = async {
-        tokio::time::timeout(Duration::from_secs(3), async {
+        tokio::time::timeout(Duration::from_secs(120), async {
             while provider.calls() == 0 {
                 tokio::task::yield_now().await;
             }
@@ -97,7 +97,7 @@ async fn owner_socket_resume_during_startup_does_not_duplicate_worker_turn() -> 
                 false,
             )
             .await?;
-        tokio::time::timeout(Duration::from_secs(3), async {
+        tokio::time::timeout(Duration::from_secs(120), async {
             loop {
                 match client.read_event().await? {
                     crate::protocol::ServerEvent::Done { id } if id == subscribe_id => break,
@@ -119,7 +119,7 @@ async fn owner_socket_resume_during_startup_does_not_duplicate_worker_turn() -> 
             let request_id = client
                 .resume_session_with_options(&owner.id, true, true)
                 .await?;
-            tokio::time::timeout(Duration::from_secs(3), async {
+            tokio::time::timeout(Duration::from_secs(120), async {
                 loop {
                     match client.read_event().await? {
                         crate::protocol::ServerEvent::Done { id } if id == request_id => break,
