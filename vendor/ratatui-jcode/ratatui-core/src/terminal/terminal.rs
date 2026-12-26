@@ -3,45 +3,6 @@ use crate::buffer::{Buffer, Cell};
 use crate::layout::{Position, Rect, Size};
 use crate::terminal::{CompletedFrame, Frame, TerminalOptions, Viewport};
 
-#[cfg(test)]
-mod retained_cell_tests {
-    use super::*;
-    use crate::backend::TestBackend;
-    use crate::style::Style;
-
-    #[test]
-    fn retained_cell_preserves_working_buffer_and_tracks_presented_baseline() {
-        let mut terminal = Terminal::new(TestBackend::new(10, 3)).unwrap();
-        terminal
-            .draw(|frame| {
-                frame.buffer_mut().set_string(0, 0, "界⠋", Style::default());
-            })
-            .unwrap();
-        let slot = terminal.current;
-        let working = terminal.buffers[slot].clone();
-        let position = Position::new(2, 0);
-        for symbol in ["⠙", "⠋", "⠋", "⠹"] {
-            let mut cell = terminal.buffers[1 - slot][position].clone();
-            let changed = cell.symbol() != symbol;
-            cell.set_symbol(symbol);
-            assert!(terminal.draw_retained_cell(position, cell.clone()).unwrap());
-            assert_eq!(terminal.current, slot);
-            assert_eq!(terminal.buffers[slot], working);
-            assert_eq!(terminal.buffers[1 - slot][position], cell);
-            assert_eq!(terminal.backend().buffer(), &terminal.buffers[1 - slot]);
-            assert_eq!(terminal.last_flush_updates(), usize::from(changed));
-            assert_eq!(terminal.last_known_cursor_pos, position);
-        }
-        terminal
-            .draw(|frame| {
-                frame.buffer_mut().set_string(0, 0, "界⠋", Style::default());
-            })
-            .unwrap();
-        assert_eq!(terminal.backend().buffer()[(2, 0)].symbol(), "⠋");
-        assert_ne!(terminal.current, slot);
-    }
-}
-
 /// An interface to interact and draw [`Frame`]s on the user's terminal.
 ///
 /// This is the main entry point for Ratatui. It is responsible for drawing and maintaining the
@@ -597,14 +558,20 @@ where
     ///
     /// This is the position of the cursor after the last draw call and is returned as a tuple of
     /// `(x, y)` coordinates.
-    #[deprecated = "use `get_cursor_position()` instead which returns `Result<Position>`"]
+    #[deprecated(
+        since = "0.28.0",
+        note = "use `get_cursor_position()` instead which returns `Result<Position>`"
+    )]
     pub fn get_cursor(&mut self) -> Result<(u16, u16), B::Error> {
         let Position { x, y } = self.get_cursor_position()?;
         Ok((x, y))
     }
 
     /// Sets the cursor position.
-    #[deprecated = "use `set_cursor_position((x, y))` instead which takes `impl Into<Position>`"]
+    #[deprecated(
+        since = "0.28.0",
+        note = "use `set_cursor_position((x, y))` instead which takes `impl Into<Position>`"
+    )]
     pub fn set_cursor(&mut self, x: u16, y: u16) -> Result<(), B::Error> {
         self.set_cursor_position(Position { x, y })
     }
@@ -1011,4 +978,43 @@ fn compute_inline_size<B: Backend>(
         },
         pos,
     ))
+}
+
+#[cfg(test)]
+mod retained_cell_tests {
+    use super::*;
+    use crate::backend::TestBackend;
+    use crate::style::Style;
+
+    #[test]
+    fn retained_cell_preserves_working_buffer_and_tracks_presented_baseline() {
+        let mut terminal = Terminal::new(TestBackend::new(10, 3)).unwrap();
+        terminal
+            .draw(|frame| {
+                frame.buffer_mut().set_string(0, 0, "界⠋", Style::default());
+            })
+            .unwrap();
+        let slot = terminal.current;
+        let working = terminal.buffers[slot].clone();
+        let position = Position::new(2, 0);
+        for symbol in ["⠙", "⠋", "⠋", "⠹"] {
+            let mut cell = terminal.buffers[1 - slot][position].clone();
+            let changed = cell.symbol() != symbol;
+            cell.set_symbol(symbol);
+            assert!(terminal.draw_retained_cell(position, cell.clone()).unwrap());
+            assert_eq!(terminal.current, slot);
+            assert_eq!(terminal.buffers[slot], working);
+            assert_eq!(terminal.buffers[1 - slot][position], cell);
+            assert_eq!(terminal.backend().buffer(), &terminal.buffers[1 - slot]);
+            assert_eq!(terminal.last_flush_updates(), usize::from(changed));
+            assert_eq!(terminal.last_known_cursor_pos, position);
+        }
+        terminal
+            .draw(|frame| {
+                frame.buffer_mut().set_string(0, 0, "界⠋", Style::default());
+            })
+            .unwrap();
+        assert_eq!(terminal.backend().buffer()[(2, 0)].symbol(), "⠋");
+        assert_ne!(terminal.current, slot);
+    }
 }

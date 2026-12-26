@@ -125,7 +125,10 @@ impl Buffer {
     ///
     /// Panics if the index is out of bounds.
     #[track_caller]
-    #[deprecated = "use `Buffer[(x, y)]` instead. To avoid panicking, use `Buffer::cell((x, y))`. Both methods take `impl Into<Position>`."]
+    #[deprecated(
+        since = "0.28.0",
+        note = "use `Buffer[(x, y)]` instead. To avoid panicking, use `Buffer::cell((x, y))`. Both methods take `impl Into<Position>`."
+    )]
     #[must_use]
     pub fn get(&self, x: u16, y: u16) -> &Cell {
         let i = self.index_of(x, y);
@@ -145,7 +148,10 @@ impl Buffer {
     ///
     /// Panics if the position is outside the `Buffer`'s area.
     #[track_caller]
-    #[deprecated = "use `Buffer[(x, y)]` instead. To avoid panicking, use `Buffer::cell_mut((x, y))`. Both methods take `impl Into<Position>`."]
+    #[deprecated(
+        since = "0.28.0",
+        note = "use `Buffer[(x, y)]` instead. To avoid panicking, use `Buffer::cell_mut((x, y))`. Both methods take `impl Into<Position>`."
+    )]
     #[must_use]
     pub fn get_mut(&mut self, x: u16, y: u16) -> &mut Cell {
         let i = self.index_of(x, y);
@@ -1191,8 +1197,8 @@ mod tests {
     fn diff_skip() {
         let prev = Buffer::with_lines(["123"]);
         let mut next = Buffer::with_lines(["456"]);
-        for i in 1..3 {
-            next.content[i].set_skip(true);
+        for cell in &mut next.content[1..3] {
+            cell.set_skip(true);
         }
 
         let diff = prev.diff(&next);

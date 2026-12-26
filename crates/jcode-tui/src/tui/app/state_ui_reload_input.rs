@@ -13,8 +13,8 @@ use super::*;
 impl App {
     pub(in super::super) fn save_input_for_reload(&self, session_id: &str) {
         let retained_draft = self.retained_remote_draft();
-        let has_newer_draft = self.prompt_history_search.as_ref().map_or_else(
-            || !self.input.is_empty() || !self.pending_images.is_empty(),
+        let has_newer_draft = self.prompt_history_search.as_ref().map_or(
+            !self.input.is_empty() || !self.pending_images.is_empty(),
             |search| !search.original_draft.0.is_empty() || !search.original_draft.2.is_empty(),
         );
         let resume_prompt = self.rate_limit_pending_message.as_ref().filter(|pending| {

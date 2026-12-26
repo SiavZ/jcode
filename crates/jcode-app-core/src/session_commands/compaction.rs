@@ -87,7 +87,7 @@ pub fn parse_threshold(text: &str) -> Option<RequestedThreshold> {
             return None;
         };
         return (value > 0.0 && value <= 100.0)
-            .then(|| RequestedThreshold::Fraction(value / 100.0));
+            .then_some(RequestedThreshold::Fraction(value / 100.0));
     }
     let (digits, scale) = match t.as_bytes().last()? {
         b'k' => (&t[..t.len() - 1], 1_000),
