@@ -158,6 +158,31 @@ impl RestoreContext<'_> {
             })
     }
 
+    /// Only the id of a wake in the transcript shows that it ran, and a rewind
+    /// can remove it. So the reload record must stop asking for that wake first.
+    /// False when it could not, and then the client was told.
+    async fn settle_reload_wakes(&self, id: u64, agent: &Agent) -> bool {
+        let ran = |task_id: &str| {
+            let delivery = crate::server::background_tasks::completion_delivery(task_id);
+            agent
+                .messages()
+                .iter()
+                .any(|message| message.id == delivery)
+        };
+        let settled = crate::background::global()
+            .end_reload_wakes(self.session_id, ran)
+            .await;
+        if !settled {
+            let _ = self.events.send(ServerEvent::Error {
+                id,
+                message: "Cannot rewind: the record of finished background tasks could not be saved. Check the free disk space and try again.".to_string(),
+                retry_after_secs: None,
+                server_resumes: false,
+            });
+        }
+        settled
+    }
+
     pub async fn restore_legacy(&self, id: u64, message_index: Option<usize>) -> Result<()> {
         if self.session_busy().await {
             self.busy(id);
@@ -167,6 +192,9 @@ impl RestoreContext<'_> {
             Ok(mut agent) => {
                 if crate::turn_cancel_registry::has_active_turn(self.session_id) {
                     self.busy(id);
+                    return Ok(());
+                }
+                if !self.settle_reload_wakes(id, &agent).await {
                     return Ok(());
                 }
                 let previous_ids: Vec<_> = agent
@@ -223,6 +251,9 @@ impl RestoreContext<'_> {
                 // A peer may have registered a turn since the first check.
                 if crate::turn_cancel_registry::has_active_turn(self.session_id) {
                     self.busy(id);
+                    return Ok(());
+                }
+                if mode.restores_conversation() && !self.settle_reload_wakes(id, &agent).await {
                     return Ok(());
                 }
                 let previous_count = agent.message_count();

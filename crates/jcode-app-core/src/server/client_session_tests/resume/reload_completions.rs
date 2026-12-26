@@ -441,3 +441,50 @@ fn a_close_ends_the_wake_a_reload_kept() {
         assert_eq!(cli.sent().len(), 0, "{:?}", cli.sent());
     }
 }
+
+/// The wake ran, but the record could not be rewritten and still asks for it.
+/// Only its id in the transcript tells that it ran, and a rewind takes that away.
+#[cfg(unix)]
+#[test]
+fn a_rewind_past_a_reload_wake_does_not_wake_again() {
+    if jcode_sys::geteuid() == 0 || !alone("a_rewind_past_a_reload_wake_does_not_wake_again") {
+        return;
+    }
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    keep_with_another(&id);
+    let (session, model) = (id.clone(), cli.clone());
+    daemon(&cli, move |server| async move {
+        let closed = Unwritable::new();
+        let mut client = Client::connect(&server, &session, &[]).await;
+        while runs(&model, TASK) == 0 {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let rewind = json!({"type":"rewind","id":8,"message_index":1}).to_string();
+        client.send(&rewind).await;
+        let refused = |event: &ServerEvent| match event {
+            ServerEvent::Error { id: 8, .. } => true,
+            ServerEvent::ConversationReplaced { .. } => panic!("the wake would run again"),
+            _ => false,
+        };
+        client.until(refused).await;
+        assert!(in_transcript(&session), "a refused rewind changes nothing");
+        drop(closed);
+        client.send(&rewind).await;
+        client
+            .until(|event| matches!(event, ServerEvent::ConversationReplaced { .. }))
+            .await;
+    });
+    assert!(!in_transcript(&id));
+    assert_eq!(recorded(), [(id.clone(), false), (OTHER.to_string(), true)]);
+    attach(&cli, &id);
+    assert_eq!(runs(&cli, TASK), 1, "{:?}", cli.sent());
+}
+
+#[cfg(unix)]
+fn in_transcript(id: &str) -> bool {
+    let messages = Session::load(id).unwrap().messages;
+    messages.iter().any(|m| m.content_preview().contains(TASK))
+}

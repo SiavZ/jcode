@@ -13,7 +13,7 @@ pub async fn end_closed_session(session_id: &str) {
         ));
     }
     crate::background::global()
-        .end_reload_wakes(session_id)
+        .end_reload_wakes(session_id, |_| true)
         .await;
 }
 
