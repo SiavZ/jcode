@@ -167,6 +167,45 @@ fn pair_list_accepts_a_non_ascii_apns_token() {
     run_pair_command(true, None).unwrap();
 }
 
+/// The gateway checks a code against the saved registry, so a code that was only
+/// printed pairs nothing.
+#[test]
+fn pair_saves_the_code_it_prints_and_revoke_removes_the_device() {
+    let _guard = crate::storage::lock_test_env();
+    let _saved = SavedEnv::capture(&["JCODE_HOME"]);
+    let temp = tempfile::tempdir().unwrap();
+    crate::env::set_var("JCODE_HOME", temp.path());
+    let mut registry = crate::gateway::DeviceRegistry::default();
+    for id in ["phone-1", "phone-2"] {
+        registry.pair_device(id.into(), format!("name of {id}"), None);
+    }
+    registry.save().unwrap();
+
+    run_pair_command(false, None).unwrap();
+    run_pair_command(false, Some("phone-1".into())).unwrap();
+
+    let mut saved = crate::gateway::DeviceRegistry::load();
+    let devices: Vec<_> = saved.devices.iter().map(|device| &device.id).collect();
+    assert_eq!(devices, ["phone-2"]);
+    assert_eq!(saved.pending_codes.len(), 1, "the printed code");
+    let code = saved.pending_codes[0].code.clone();
+    assert!(saved.validate_code(&code));
+}
+
+/// A registry that cannot be read is an error, and is not replaced by an empty one.
+#[test]
+fn pair_keeps_a_registry_it_cannot_read() {
+    let _guard = crate::storage::lock_test_env();
+    let _saved = SavedEnv::capture(&["JCODE_HOME"]);
+    let temp = tempfile::tempdir().unwrap();
+    crate::env::set_var("JCODE_HOME", temp.path());
+    let path = temp.path().join("devices.json");
+    std::fs::write(&path, "{\"devices\": [").unwrap();
+    assert!(run_pair_command(false, None).is_err());
+    assert!(run_pair_command(false, Some("phone".into())).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"devices\": [");
+}
+
 #[test]
 fn run_explains_failover_offer_without_resending() {
     let prompt = crate::provider::ProviderFailoverPrompt {

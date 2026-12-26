@@ -14,9 +14,8 @@ use crate::gateway;
 use gateway::resolve_connect_host;
 
 pub fn run_pair_command(list: bool, revoke: Option<String>) -> Result<()> {
-    let mut registry = gateway::DeviceRegistry::load();
-
     if list {
+        let registry = gateway::DeviceRegistry::load();
         if registry.devices.is_empty() {
             eprintln!("No paired devices.");
         } else {
@@ -36,15 +35,10 @@ pub fn run_pair_command(list: bool, revoke: Option<String>) -> Result<()> {
     }
 
     if let Some(ref target) = revoke {
-        let before = registry.devices.len();
-        registry
-            .devices
-            .retain(|d| d.id != *target && d.name != *target);
-        if registry.devices.len() < before {
-            registry.save()?;
-            eprintln!("\x1b[32m✓\x1b[0m Revoked device: {}", target);
-        } else {
+        if gateway::revoke_device(target)?.is_empty() {
             eprintln!("\x1b[31m✗\x1b[0m No device found matching: {}", target);
+        } else {
+            eprintln!("\x1b[32m✓\x1b[0m Revoked device: {}", target);
         }
         return Ok(());
     }
@@ -59,12 +53,13 @@ pub fn run_pair_command(list: bool, revoke: Option<String>) -> Result<()> {
         eprintln!("  Then restart the jcode server.\n");
     }
 
-    let code = registry.generate_pairing_code();
+    // Saved under the registry's lock, where a running gateway looks codes up.
+    let gateway::PairingInvite {
+        code,
+        uri: pair_uri,
+        ..
+    } = gateway::create_pairing_invite()?;
     let connect_host = resolve_connect_host(&gw_config.bind_addr);
-    let pair_uri = format!(
-        "jcode://pair?host={}&port={}&code={}",
-        connect_host, gw_config.port, code
-    );
 
     eprintln!();
     eprintln!("  \x1b[1mScan with the jcode iOS app:\x1b[0m\n");
