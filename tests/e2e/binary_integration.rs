@@ -9,6 +9,7 @@
 // ├── external: tempfile [test]
 // ├── external: tokio [test]
 // ├── src/lib.rs
+// ├── tests/e2e/binary_integration/reload_fallback.rs
 // ├── tests/e2e/binary_integration/selfdev_reload.rs
 // └── tests/e2e/test_support/mod.rs
 use crate::test_support::*;

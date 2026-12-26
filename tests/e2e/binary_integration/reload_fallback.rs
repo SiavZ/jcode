@@ -1,5 +1,13 @@
 // Purpose: Prove a real daemon goes on serving when the build it reloads into cannot be started.
-// Invariants: The daemon, its exec and its sockets are real; its home, runtime and install folders are temporary.
+// Invariants: The daemon, its exec and its sockets are real. Its home, runtime and install folders are temporary.
+// Outbound module/file tree:
+// tests/e2e/binary_integration/reload_fallback.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── tests/e2e/test_support/mod.rs
 use crate::test_support::*;
 use std::os::unix::fs::PermissionsExt;
 
