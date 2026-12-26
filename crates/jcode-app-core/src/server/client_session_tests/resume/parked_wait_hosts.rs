@@ -224,9 +224,12 @@ fn a_client_that_looks_in_does_not_end_a_running_retry() {
             sent.gate.add_permits(1);
             pass(Duration::from_secs(60)).await;
             assert!(!server.sessions.read().await.contains_key(&id));
-            let sent = sent.sent();
-            eprintln!("{visitor}: {sent:?}");
-            sent.len() == 3
+            // A finished turn may send requests of its own, so read its answer.
+            assert_eq!(sent.sent()[0], sent.sent()[1], "the retry is the prompt");
+            let saved = crate::session::Session::load(&id).unwrap();
+            let saved = format!("{:?}", saved.messages);
+            assert!(saved.matches("deploy the release").count() == 1, "{saved}");
+            saved.contains("\"answered\"")
         });
         finished.push((visitor, done));
     }

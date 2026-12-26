@@ -249,10 +249,13 @@ async fn an_undelivered_access_check_leaves_no_refusal() {
     let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let session = "client-approval-undelivered-check";
     let (client, requests) = unbounded_channel();
+    route(session, client.clone(), Some(true));
     route(session, client.clone(), None);
     drop(requests);
     assert!(!binding(session, false, true).await.full_access);
     unroute(session, &client);
+    assert!(!note(LOST, session).unwrap().exists());
+    // The host last declared full access.
     admit("bash", &json!({}), &ctx(session), false)
         .await
         .unwrap();
@@ -296,13 +299,17 @@ async fn the_older_host_is_asked_again_when_the_newer_one_leaves() {
     request.response_tx.send(Some(true)).unwrap();
     gate.await.unwrap().unwrap();
 
-    // One that left while the newer one held the route is not asked.
-    route(session, newer.clone(), Some(false));
-    unroute(session, &older);
-    unroute(session, &newer);
-    admit("bash", &json!({}), &ctx(session), false)
-        .await
-        .unwrap();
+    // One that left while the newer one held the route is not asked: the access
+    // the newer one left decides.
+    for full in [true, false] {
+        route(session, older.clone(), Some(!full));
+        route(session, newer.clone(), Some(full));
+        unroute(session, &older);
+        unroute(session, &newer);
+        let call = admit("bash", &json!({}), &ctx(session), false).await;
+        assert_eq!(call.is_ok(), full, "{call:?}");
+        assert!(older_requests.try_recv().is_err());
+    }
 }
 
 /// A2-3: only a question nobody answered outlives the process.
