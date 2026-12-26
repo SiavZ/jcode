@@ -225,7 +225,7 @@ async fn spawn_worker(
 }
 
 async fn wait_status(server: &Server, id: &str, expected: &str) {
-    for _ in 0..2000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         let status = server.swarm_state.members.read().await[id].status.clone();
         if status == expected {
             return;

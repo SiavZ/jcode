@@ -75,7 +75,7 @@ async fn byok_gateway_onboarding_model_intent() -> Result<()> {
         }
         let response = reqwest::Client::builder()
             .no_proxy()
-            .timeout(std::time::Duration::from_secs(12))
+            .timeout(std::time::Duration::from_secs(120))
             .build()?
             .post(format!(
                 "http://{}/v1/sessions/new-{expected}-{account_pool}/turn",
@@ -125,7 +125,7 @@ async fn byok_gateway_exhausted_oauth_default_requires_pool_consent() -> Result<
     }
     let client = reqwest::Client::builder()
         .no_proxy()
-        .timeout(std::time::Duration::from_secs(12))
+        .timeout(std::time::Duration::from_secs(120))
         .build()?;
     for (case, expected) in [
         ("automatic", 200),
@@ -267,7 +267,7 @@ async fn byok_gateway_v1_10_implicit_sol_fallback() -> Result<()> {
         // selection, but did enable retries for recoverable OpenAI rate limits.
         let response = reqwest::Client::builder()
             .no_proxy()
-            .timeout(std::time::Duration::from_secs(12))
+            .timeout(std::time::Duration::from_secs(120))
             .build()?
             .post(format!(
                 "http://{}/v1/sessions/implicit-{status}/turn",

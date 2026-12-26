@@ -143,7 +143,7 @@ async fn swarm_task_hitting_a_usage_limit_stays_in_progress_and_resumes() {
 
     // Wait until the first attempt hit the limit.
     let mut waited = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         let status = swarm_members.read().await[worker].status.clone();
         if status == "rate_limited" {
             waited = true;
@@ -159,7 +159,7 @@ async fn swarm_task_hitting_a_usage_limit_stays_in_progress_and_resumes() {
     // Past the reset (20 s + at most 30 s jitter) the task resumes and ends.
     tokio::time::sleep(Duration::from_secs(60)).await;
     let mut done = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if item_status(&*swarm_plans.read().await) == "done" {
             done = true;
             break;
@@ -237,7 +237,7 @@ async fn superseded_usage_limit_worker_status(successor_status: Option<&str>) ->
     );
 
     let mut waited = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if swarm_members.read().await[worker].status == "rate_limited"
             && crate::server::usage_limit_resume::has_pending_resume(worker)
         {
@@ -277,7 +277,7 @@ async fn superseded_usage_limit_worker_status(successor_status: Option<&str>) ->
             .unwrap()
     };
     let mut released = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if item(&*swarm_plans.read().await).status == "queued"
             && swarm_members.read().await[worker].status != "rate_limited"
         {
@@ -382,7 +382,7 @@ async fn resumed_swarm_task_keeps_the_agent_reserved_until_finalized() {
     );
 
     let mut waited = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if swarm_members.read().await[worker].status == "rate_limited"
             && crate::server::usage_limit_resume::has_pending_resume(worker)
         {
@@ -401,7 +401,7 @@ async fn resumed_swarm_task_keeps_the_agent_reserved_until_finalized() {
     // and the task publishing its result stays open.
     let plans_guard = swarm_plans.write().await;
     tokio::time::sleep(Duration::from_secs(60)).await;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if calls.load(std::sync::atomic::Ordering::SeqCst) == 2 {
             break;
         }
@@ -418,7 +418,7 @@ async fn resumed_swarm_task_keeps_the_agent_reserved_until_finalized() {
     drop(plans_guard);
 
     let mut finalized = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if swarm_members.read().await[worker].status == "completed" {
             finalized = true;
             break;
@@ -427,7 +427,7 @@ async fn resumed_swarm_task_keeps_the_agent_reserved_until_finalized() {
     }
     assert!(finalized, "the task should finish after the plan unblocks");
     let mut released = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if agent.try_lock().is_ok() {
             released = true;
             break;

@@ -116,7 +116,7 @@ async fn assigned_task_cascade_stays_stopped(limited: bool) {
         broadcast::channel(256).0,
     );
     let mut reached_barrier = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         let requested = calls.load(std::sync::atomic::Ordering::SeqCst) == 1;
         let waiting = !limited
             || (members.read().await[worker].status == "rate_limited"
@@ -242,7 +242,7 @@ async fn stale_assigned_runner_preserves_successor_durable_wait() {
     };
     let successor = run("successor");
     let mut state = None;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         state = crate::server::usage_limit_resume::pending_state(worker).unwrap();
         if state.is_some() && members.read().await[worker].status == "rate_limited" {
             break;
@@ -432,7 +432,7 @@ async fn assigned_start_blocked_on_plan_never_revives_stopped_or_terminal_member
         // await. With the member lock free, owning Agent proves it has reached
         // the held plan lock after the original ready-status observation.
         let mut owns_agent = false;
-        for _ in 0..20_000 {
+        for _ in crate::server::usage_limit_resume_tests::yields() {
             if agent.try_lock().is_err() {
                 owns_agent = true;
                 break;

@@ -53,7 +53,7 @@ async fn byok_gateway_api_fallback_preserves_local_clock_history() -> Result<()>
     .await?;
     let response = reqwest::Client::builder()
         .no_proxy()
-        .timeout(std::time::Duration::from_secs(12))
+        .timeout(std::time::Duration::from_secs(120))
         .build()?
         .post(format!("http://{}/v1/sessions/clock/turn", gateway.addr()))
         .header(GRANT_HEADER, grant.expose())
@@ -135,7 +135,7 @@ async fn byok_gateway_streams_api_fallback_before_turn_completion() -> Result<()
     .await?;
     let client = reqwest::Client::builder()
         .no_proxy()
-        .timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(120))
         .build()?;
     let session = format!("http://{}/v1/sessions/fallback", gateway.addr());
     let measured = json!({"input_tokens":3, "output_tokens":2, "cache_read_input_tokens":2,

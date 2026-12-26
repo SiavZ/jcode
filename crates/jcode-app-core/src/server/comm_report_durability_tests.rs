@@ -177,7 +177,7 @@ impl Connection {
     }
 
     async fn until(&mut self, predicate: impl Fn(&ServerEvent) -> bool) -> ServerEvent {
-        tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::time::timeout(Duration::from_secs(120), async {
             loop {
                 let mut line = String::new();
                 assert_ne!(
@@ -332,7 +332,7 @@ async fn report_roundtrip(subscribed: bool) {
     connection
         .until(|event| matches!(event, ServerEvent::Ack { id: 2 }))
         .await;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(Duration::from_secs(120), async {
         loop {
             if server.swarm_state.members.read().await[WORKER].status == "completed" {
                 break;

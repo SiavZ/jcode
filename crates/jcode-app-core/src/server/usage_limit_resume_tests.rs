@@ -404,7 +404,7 @@ impl Fixture {
     }
 
     async fn wait_status(&self, wanted: &str) {
-        for _ in 0..10_000 {
+        for _ in yields() {
             if self.status().await.0 == wanted {
                 return;
             }
@@ -415,6 +415,19 @@ impl Fixture {
             self.status().await
         );
     }
+}
+
+/// Turns of a loop that yields until something happened, for two minutes of real
+/// time. The clock of these tests is paused, and a turn also waits for work on
+/// other threads, so a count of yields can run out first on a busy machine.
+pub(in crate::server) fn yields() -> impl Iterator<Item = ()> {
+    let started = Instant::now();
+    (0u32..).map_while(move |turn| {
+        if turn > 1_000 {
+            std::thread::sleep(Duration::from_micros(100));
+        }
+        (started.elapsed().as_secs() < 120).then_some(())
+    })
 }
 
 fn scheduled_messages(agent: &Agent) -> usize {

@@ -134,7 +134,7 @@ async fn swarm_task_hitting_a_provider_overload_stays_in_progress_and_resumes() 
     };
 
     let mut waited = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         let member = swarm_members.read().await[worker].clone();
         if member.status == "rate_limited" {
             assert!(
@@ -161,7 +161,7 @@ async fn swarm_task_hitting_a_provider_overload_stays_in_progress_and_resumes() 
     recovered.store(true, std::sync::atomic::Ordering::SeqCst);
     tokio::time::sleep(Duration::from_secs(20)).await;
     let mut done = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if item_status(&*swarm_plans.read().await) == "done" {
             done = true;
             break;

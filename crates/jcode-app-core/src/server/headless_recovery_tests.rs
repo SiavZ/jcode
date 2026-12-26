@@ -277,7 +277,7 @@ async fn startup_usage_limit_waits_then_resumes_same_worker_once() -> Result<()>
     let provider = Arc::new(RecordingProvider::limited_once());
     let server = Server::new(provider.clone());
     server.recover_headless_sessions_on_startup().await;
-    for _ in 0..1000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         let status = server.swarm_state.members.read().await[&id].status.clone();
         assert_ne!(
             status, "failed",

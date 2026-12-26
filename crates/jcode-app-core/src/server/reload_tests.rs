@@ -410,21 +410,19 @@ async fn graceful_shutdown_sessions_does_not_wait_on_running_sessions_without_si
     let shutdown_signals = Arc::new(RwLock::new(HashMap::new()));
     let (swarm_event_tx, _) = broadcast::channel(8);
 
-    let started = Instant::now();
-    graceful_shutdown_sessions(
+    // The grace period is an hour, so any wait for it hits the limit.
+    let shutdown = graceful_shutdown_sessions_with_timeout(
         "test-reload",
         &sessions,
         &swarm_members,
         &shutdown_signals,
         &swarm_event_tx,
+        std::time::Duration::from_secs(3600),
         None,
-    )
-    .await;
-
-    assert!(
-        started.elapsed() < std::time::Duration::from_millis(100),
-        "running sessions without shutdown signals should not consume the reload grace period"
     );
+    tokio::time::timeout(std::time::Duration::from_secs(60), shutdown)
+        .await
+        .expect("running sessions without shutdown signals should not consume the grace period");
 }
 
 #[path = "reload_shutdown_tests.rs"]

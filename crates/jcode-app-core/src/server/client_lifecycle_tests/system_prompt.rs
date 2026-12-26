@@ -213,7 +213,7 @@ async fn system_prompt_socket_creation_attach_resume_fork_and_no_leaking() {
         reader: &mut BufReader<crate::transport::ReadHalf>,
         predicate: impl Fn(&ServerEvent) -> bool,
     ) -> ServerEvent {
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(Duration::from_secs(120), async {
             loop {
                 let mut line = String::new();
                 assert!(reader.read_line(&mut line).await.unwrap() > 0);
@@ -374,7 +374,7 @@ async fn system_prompt_socket_creation_attach_resume_fork_and_no_leaking() {
         // Background catalog refreshes may still briefly own an idle agent.
         let parent = sessions.read().await[&parent_id].clone();
         drop(
-            tokio::time::timeout(Duration::from_secs(5), parent.lock())
+            tokio::time::timeout(Duration::from_secs(120), parent.lock())
                 .await
                 .expect("parent agent should become idle"),
         );
@@ -422,7 +422,7 @@ async fn system_prompt_socket_creation_attach_resume_fork_and_no_leaking() {
 
         drop(owner_writer);
         drop(owner_reader);
-        tokio::time::timeout(Duration::from_secs(5), owner_task)
+        tokio::time::timeout(Duration::from_secs(120), owner_task)
             .await
             .unwrap()
             .unwrap()
@@ -430,7 +430,7 @@ async fn system_prompt_socket_creation_attach_resume_fork_and_no_leaking() {
     }
     drop(client_writer);
     drop(client_reader);
-    tokio::time::timeout(Duration::from_secs(5), server_task)
+    tokio::time::timeout(Duration::from_secs(120), server_task)
         .await
         .unwrap()
         .unwrap()

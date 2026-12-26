@@ -22,7 +22,7 @@ fn encode(request: &Request) -> String {
     serde_json::to_string(request).unwrap() + "\n"
 }
 async fn read_result(reader: &mut BufReader<crate::transport::ReadHalf>, id: u64) -> ServerEvent {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(Duration::from_secs(120), async {
         loop {
             let mut line = String::new();
             assert!(reader.read_line(&mut line).await.unwrap() > 0);

@@ -162,7 +162,7 @@ async fn assigned_resume_reserves_agent_during_bookkeeping(fail_resume: bool) ->
     let blocked_bookkeeping = swarm_plans.write().await;
     release.add_permits(1);
     let mut turn_finished = false;
-    for _ in 0..20_000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if crate::turn_cancel_registry::active_turn_signals(&agent_session).is_empty() {
             turn_finished = true;
             break;

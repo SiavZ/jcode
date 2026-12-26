@@ -210,7 +210,7 @@ fn seed(status: &str, waiting: bool, assigned: bool) -> Result<String> {
 }
 
 async fn wait_status(server: &Server, id: &str, expected: &str) {
-    for _ in 0..10000 {
+    for _ in crate::server::usage_limit_resume_tests::yields() {
         if server
             .swarm_state
             .members

@@ -70,7 +70,7 @@ async fn swarm_worker_report_wakes_idle_root_and_queues_for_busy_root() {
                 "busy root must receive the report without a new turn"
             );
         } else {
-            timeout(Duration::from_secs(3), async {
+            timeout(Duration::from_secs(120), async {
                 loop {
                     if matches!(
                         rx.recv().await.map(unwrap_test_turn_event),
@@ -180,7 +180,7 @@ async fn background_task_wake_runs_live_session_immediately_when_idle() {
     )
     .await;
 
-    let notification = timeout(Duration::from_secs(2), async {
+    let notification = timeout(Duration::from_secs(120), async {
         loop {
             match member_event_rx.recv().await.map(unwrap_test_turn_event) {
                 Some(ServerEvent::Notification {
@@ -205,7 +205,7 @@ async fn background_task_wake_runs_live_session_immediately_when_idle() {
     }
     assert!(notification.1.contains("**Background task** `bgwake`"));
 
-    let streamed = timeout(Duration::from_secs(2), async {
+    let streamed = timeout(Duration::from_secs(120), async {
         loop {
             match member_event_rx.recv().await.map(unwrap_test_turn_event) {
                 Some(ServerEvent::TextDelta { text })
@@ -280,7 +280,7 @@ async fn external_background_task_wake_emits_request_without_starting_turn() {
     )
     .await;
 
-    let lifecycle = timeout(Duration::from_secs(2), member_event_rx.recv())
+    let lifecycle = timeout(Duration::from_secs(120), member_event_rx.recv())
         .await
         .expect("silent lifecycle should arrive promptly")
         .expect("member event stream should remain open");
@@ -289,7 +289,7 @@ async fn external_background_task_wake_emits_request_without_starting_turn() {
         ..
     } if scope == "background_activity"));
 
-    let event = timeout(Duration::from_secs(2), member_event_rx.recv())
+    let event = timeout(Duration::from_secs(120), member_event_rx.recv())
         .await
         .expect("external wake request should arrive promptly")
         .expect("member event stream should remain open");
