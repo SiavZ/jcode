@@ -89,6 +89,18 @@ async fn auth_never_again_late_claude_ack_keeps_the_selected_instance() {
     assert!(!state.apply_model_event(&older));
     assert_eq!(state.current_model_id().unwrap(), target);
     assert!(state.apply_model_event(&ack(0, None)));
+    assert_eq!(state.current_model_id().unwrap(), target);
+    state.available_model_routes.truncate(1);
+    let pinned = serde_json::from_value(json!({"type":"session_account_changed",
+        "provider":"claude-code","label":"work","pinned":true}))
+    .unwrap();
+    assert!(state.apply_model_event(&pinned));
+    assert_eq!(state.current_model_id().unwrap(), target);
+    // A real account change, unlike a provider-only identity refresh, can unpin the session.
+    let reset = serde_json::from_value(json!({"type":"session_account_changed",
+        "provider":"claude-code","label":"default","is_default":true}))
+    .unwrap();
+    assert!(state.apply_model_event(&reset));
     assert_eq!(state.current_model_id().unwrap(), default_id);
 }
 

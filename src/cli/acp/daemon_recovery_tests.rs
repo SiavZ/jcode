@@ -104,7 +104,11 @@ async fn serve_next_daemon(
                     json!({"type":"done","id":1})
                 }
                 "get_model_catalog" => {
-                    json!({"type":"history","id":id,"session_id":"fixture","messages":[]})
+                    // A busy daemon can still be warming the account catalog on reattach.
+                    json!({"type":"history","id":id,"session_id":"fixture","messages":[],
+                        "provider_name":"Claude Code","provider_model":"shared",
+                        "available_model_routes":[{"model":"shared","provider":"Claude Code",
+                            "api_method":"claude-code","available":true,"detail":""}]})
                 }
                 "set_tool_approval" => json!({"type":"error","id":0,"message":"unsupported"}),
                 "message" => {
@@ -158,6 +162,11 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
         DaemonSession::new("fixture".into(), reader, writer, 1)
             .with_working_dir(dir.path().to_path_buf()),
     );
+    let route = serde_json::from_value(json!({"model":"shared","provider":"Claude Code (work)",
+        "api_method":"claude-code:work","available":true,"detail":""}))
+    .unwrap();
+    let selected = crate::provider::RouteSelection::from_model_route(&route);
+    session.ui_state.lock().await.selected_route = Some(selected.clone());
     let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
     let (output, capture) = tokio::io::duplex(1 << 20);
     runtime
@@ -281,6 +290,11 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
     assert_eq!(injected, 1);
     assert_eq!(text, "started continued");
     prompt.await.unwrap().unwrap();
+    let reattached = runtime.sessions.lock().await["fixture"].clone();
+    assert_eq!(
+        reattached.ui_state.lock().await.selected_route,
+        Some(selected)
+    );
     line.clear();
     tokio::time::timeout(Duration::from_secs(2), output.read_line(&mut line))
         .await

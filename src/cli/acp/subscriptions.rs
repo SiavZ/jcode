@@ -256,21 +256,10 @@ pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
             reasoning_effort,
         );
         // A resumed Claude Code session reports the instance separately from its display name.
-        if matches!(
-            state.provider_name.as_deref(),
-            Some("Claude Code" | "claude-code")
-        ) && let Some(account) = account_labels.iter().find(|a| a.provider == "claude-code")
+        if let Some(account) = account_labels.iter().find(|a| a.provider == "claude-code")
             && let Some(label) = account.label.as_deref()
         {
-            let method =
-                crate::provider::claude_code_api_method((!account.is_default).then_some(label));
-            state.selected_route = state
-                .available_model_routes
-                .iter()
-                .find(|route| {
-                    Some(&route.model) == state.model.as_ref() && route.api_method == method
-                })
-                .map(crate::provider::RouteSelection::from_model_route);
+            state.apply_claude_account(label, account.is_default);
         }
     }
 }
@@ -305,7 +294,7 @@ fn subscription(
         allow_session_takeover: false,
         terminal_env: crate::terminal_launch::snapshot_client_terminal_env(),
         account_pins: Vec::new(),
-        supports_session_accounts: false,
+        supports_session_accounts: true,
         client_name: None,
         mcp_servers,
     }

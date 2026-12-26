@@ -43,8 +43,50 @@ pub(super) fn apply_model_catalog(
     }
 }
 impl SessionUiState {
+    pub(super) fn apply_claude_account(&mut self, label: &str, is_default: bool) -> bool {
+        if !matches!(
+            self.provider_name.as_deref(),
+            Some("Claude Code" | "claude-code")
+        ) {
+            return false;
+        }
+        let method = crate::provider::claude_code_api_method((!is_default).then_some(label));
+        self.selected_route = self
+            .available_model_routes
+            .iter()
+            .find(|route| Some(&route.model) == self.model.as_ref() && route.api_method == method)
+            .map(crate::provider::RouteSelection::from_model_route)
+            .or_else(|| {
+                self.selected_route.take().filter(|route| {
+                    Some(&route.model) == self.model.as_ref() && route.api_method == method
+                })
+            });
+        true
+    }
+
+    // A provider-only snapshot cannot distinguish a named CLI instance from the default.
+    pub(super) fn keep_claude_route(&mut self, previous: Option<crate::provider::RouteSelection>) {
+        if self.selected_route.is_none()
+            && matches!(
+                self.provider_name.as_deref(),
+                Some("Claude Code" | "claude-code")
+            )
+        {
+            self.selected_route = previous.filter(|route| {
+                route.api_method.starts_with("claude-code:")
+                    && Some(&route.model) == self.model.as_ref()
+            });
+        }
+    }
+
     pub(super) fn apply_model_event(&mut self, event: &ServerEvent) -> bool {
         match event {
+            ServerEvent::SessionAccountChanged {
+                provider,
+                label: Some(label),
+                is_default,
+                ..
+            } if provider == "claude-code" => self.apply_claude_account(label, *is_default),
             ServerEvent::AvailableModelsUpdated {
                 provider_name,
                 provider_model,
@@ -83,12 +125,16 @@ impl SessionUiState {
                     self.confirmed_model_request = *id;
                     self.pending_routes.retain(|request, _| request > id);
                 }
+                let previous = self.selected_route.take();
                 self.selected_route = route_selection.clone().or(pending);
                 self.apply_model_changed(
                     model.clone(),
                     provider_name.clone(),
                     reasoning_effort.clone(),
                 );
+                if *id == 0 {
+                    self.keep_claude_route(previous);
+                }
                 true
             }
             _ => false,

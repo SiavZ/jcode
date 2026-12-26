@@ -87,6 +87,7 @@ impl AcpRuntime {
                 self.write_notification("session/update",json!({"sessionId":id,"update":{"sessionUpdate":"usage_update","used":used,"size":limit}})).await
             }
             event @ (ServerEvent::ModelChanged { .. }
+            | ServerEvent::SessionAccountChanged { .. }
             | ServerEvent::AvailableModelsUpdated { .. }) => {
                 // The daemon strips routes from catalogs too large to broadcast, so fetch them.
                 let slim = matches!(&event, ServerEvent::AvailableModelsUpdated {
@@ -262,7 +263,9 @@ impl AcpRuntime {
                         prompt || self.routes_idle_approvals(),
                     )
                     .await;
-                    session.ui_state.lock().await.planning_mode = planning;
+                    let state = session.ui_state.get_mut();
+                    state.planning_mode = planning;
+                    state.keep_claude_route(old.ui_state.lock().await.selected_route.clone());
                     *session
                         .always_allowed
                         .lock()
