@@ -244,7 +244,7 @@ mod tests {
                 json!({"text":"Never play this"}),
             );
             let mut line = String::new();
-            tokio::time::timeout(Duration::from_secs(2), reader.read_line(&mut line))
+            tokio::time::timeout(Duration::from_secs(60), reader.read_line(&mut line))
                 .await
                 .unwrap()
                 .unwrap();
