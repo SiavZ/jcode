@@ -289,7 +289,7 @@ fn builds_compaction_prompt_with_summary_and_truncated_tool_result() {
         original_turn_count: 1,
     };
     let message = Message::user("hello");
-    let prompt = build_compaction_prompt(&[message], Some(&summary), 10_000);
+    let (prompt, _) = build_compaction_prompt(&[message], Some(&summary), 10_000);
     assert!(prompt.contains("## Previous Summary"));
     assert!(prompt.contains("prior work"));
     assert!(prompt.contains("**User:**"));
@@ -344,6 +344,35 @@ fn safe_cutoff_keeps_tool_use_with_tool_result() {
     ];
 
     assert_eq!(safe_compaction_cutoff(&messages, 2), 1);
+
+    // A request with room for the tool call but not its result stops before the pair.
+    let room_for = |count: usize| {
+        build_compaction_conversation_text(&messages[..count], None).len()
+            + SUMMARY_PROMPT.len()
+            + 50
+    };
+    let (prompt, covered) = build_compaction_prompt(&messages, None, room_for(2));
+    assert_eq!(covered, 1);
+    assert!(prompt.contains("old") && !prompt.contains("[Tool: read"));
+    assert_eq!(build_compaction_prompt(&messages, None, room_for(3)).1, 3);
+    let pair = &messages[1..3];
+    assert_eq!(build_compaction_prompt(pair, None, room_for(1)).1, 0);
+    // If not even the first turn fits, it is cut so that compaction still advances.
+    let (prompt, covered) = build_compaction_prompt(&messages, None, room_for(1) - 1);
+    assert_eq!(covered, 1);
+    assert!(prompt.contains("truncated to fit"));
+    // A previous summary that fills the request leaves no message represented.
+    let summary = Summary {
+        text: "s".repeat(1_000),
+        openai_encrypted_content: None,
+        covers_up_to_turn: 1,
+        original_turn_count: 1,
+    };
+    let budget = 1_000 + SUMMARY_PROMPT.len() + 50;
+    assert_eq!(
+        build_compaction_prompt(&messages, Some(&summary), budget).1,
+        0
+    );
 }
 
 #[test]
