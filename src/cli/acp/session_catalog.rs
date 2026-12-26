@@ -98,15 +98,7 @@ impl AcpRuntime {
         let loaded = self.sessions.lock().await.get(source_id).cloned();
         let source = match loaded {
             Some(source) => source,
-            None => Arc::new(
-                self.attach_existing_session(
-                    source_id.into(),
-                    cwd.clone(),
-                    false,
-                    Default::default(),
-                )
-                .await?,
-            ),
+            None => Arc::new(self.attach_to_copy(source_id.into(), cwd.clone()).await?),
         };
         let new_session_id = split_session(&source).await?;
         let session = self

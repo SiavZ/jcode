@@ -264,6 +264,81 @@ async fn forked_session_accepts_a_prompt_on_the_requesting_connection() {
     );
 }
 
+/// The fork reads its source over a connection of its own when the bridge has
+/// not loaded that session. This one never answers the source's approvals, so
+/// it must not leave the source with a host that is gone.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_fork_never_offers_to_answer_for_its_source() {
+    let _guard = crate::storage::lock_test_env();
+    let _home = AcpTestHome::new();
+    let mut parent = crate::session::Session::create(None, None);
+    parent.save_prepared().unwrap();
+    let socket = crate::server::socket_path();
+    std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    // Per session: what each attach and each later route said.
+    let said = Arc::new(std::sync::Mutex::new(Vec::<(String, bool)>::new()));
+    let heard = Arc::clone(&said);
+    let daemon = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let heard = Arc::clone(&heard);
+            tokio::spawn(async move {
+                let (reader, mut writer) = stream.into_split();
+                let mut lines = BufReader::new(reader).lines();
+                let mut session = String::new();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let request: Request = serde_json::from_str(&line).unwrap();
+                    let id = request.id();
+                    let reply = match request {
+                        Request::Subscribe {
+                            target_session_id,
+                            routes_tool_approvals,
+                            ..
+                        } => {
+                            session = target_session_id.unwrap_or_default();
+                            let said = (session.clone(), routes_tool_approvals);
+                            heard.lock().unwrap().push(said);
+                            json!({"type":"done","id":id})
+                        }
+                        Request::SetToolApproval { enabled, .. } => {
+                            heard.lock().unwrap().push((session.clone(), enabled));
+                            json!({"type":"tool_approval_state","id":id,"planning_mode":false})
+                        }
+                        Request::GetModelCatalog { .. } => {
+                            json!({"type":"history","id":id,"session_id":session,"messages":[]})
+                        }
+                        Request::Split { .. } => json!({"type":"split_response","id":id,
+                            "new_session_id":FAKE_FORK_CHILD,"new_session_name":"child"}),
+                        _ => json!({"type":"done","id":id}),
+                    };
+                    let reply = format!("{reply}\n");
+                    if writer.write_all(reply.as_bytes()).await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    let runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
+    let extensions = vec![jcode_ext::BACKGROUND_TASKS.into()];
+    runtime.jcode_ext.set(extensions).unwrap();
+    let fork = JsonRpcMessage {
+        id: Some(json!(1)),
+        method: Some("session/fork".into()),
+        params: json!({"sessionId": parent.id}),
+    };
+    runtime.handle_session_fork(fork).await.unwrap();
+    daemon.abort();
+    let said = said.lock().unwrap();
+    let by = |id: &str| -> Vec<bool> {
+        let of = said.iter().filter(|(session, _)| session == id);
+        of.map(|(_, routes)| *routes).collect()
+    };
+    assert_eq!(by(&parent.id), [false, false], "the source");
+    assert_eq!(by(FAKE_FORK_CHILD), [true, true], "the copy");
+}
+
 /// A2-2: the daemon may ask before the bridge has sent its route.
 #[cfg(unix)]
 #[tokio::test]
