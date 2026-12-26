@@ -91,27 +91,10 @@ impl AcpRuntime {
                 Ok(format!("Switched model to `{selected}`."))
             }
             AcpSlashCommand::Models => {
-                let ServerEvent::History {
-                    provider_name,
-                    provider_model,
-                    available_models,
-                    available_model_routes,
-                    reasoning_effort,
-                    ..
-                } = request_model_catalog(session).await?
-                else {
-                    unreachable!("request_model_catalog only returns history")
-                };
+                let catalog = request_model_catalog(session).await?;
                 let models = {
                     let mut state = session.ui_state.lock().await;
-                    apply_model_catalog(
-                        &mut state,
-                        provider_name,
-                        provider_model,
-                        available_models,
-                        available_model_routes,
-                        reasoning_effort,
-                    );
+                    subscriptions::apply_catalog(&mut state, catalog);
                     let current = state.current_model_id();
                     state
                         .model_choices()

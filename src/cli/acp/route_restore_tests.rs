@@ -19,6 +19,65 @@ fn saved_route_id(route: Value) -> String {
         .clone()
 }
 
+#[tokio::test]
+async fn auth_never_again_late_claude_ack_and_reload_keep_the_selected_instance() {
+    let (client, _daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let session = DaemonSession::new("fixture".into(), reader, writer, 1);
+    let default = json!({"model":"shared","provider":"Claude Code",
+        "api_method":"claude-code","available":true,"detail":""});
+    let work = json!({"model":"shared","provider":"Claude Code (work)",
+        "api_method":"claude-code:work","available":true,"detail":""});
+    let target = saved_route_id(work.clone());
+    opened_on_openai(&session, vec![default.clone(), work.clone()]).await;
+
+    // The host gets its config reply before the busy daemon confirms the route.
+    set_session_model(&session, 7, &target, true).await.unwrap();
+    let mut state = session.ui_state.lock().await;
+    assert_eq!(session_config_options(&state)[0]["currentValue"], target);
+    let ack = |id, error: Option<&str>| {
+        serde_json::from_value(json!({
+            "type":"model_changed","id":id,"model":"shared","provider_name":"Claude Code",
+            "error":error
+        }))
+        .unwrap()
+    };
+    assert!(state.apply_model_event(&ack(7, None)));
+    assert_eq!(session_config_options(&state)[0]["currentValue"], target);
+    drop(state);
+
+    let default_id = saved_route_id(default.clone());
+    for (id, error) in [(8, Some("unavailable")), (9, None)] {
+        set_session_model(&session, id, &default_id, true)
+            .await
+            .unwrap();
+        let mut state = session.ui_state.lock().await;
+        assert!(!state.apply_model_event(&ack(99, Some("unrelated"))));
+        assert_eq!(state.current_model_id().unwrap(), default_id);
+        assert!(state.apply_model_event(&ack(id, error)));
+        let expected = if error.is_some() {
+            &target
+        } else {
+            &default_id
+        };
+        assert_eq!(state.current_model_id().as_ref(), Some(expected));
+    }
+
+    // A new ACP process receives the instance separately from the provider name.
+    let mut reopened = SessionUiState::default();
+    subscriptions::apply_catalog(
+        &mut reopened,
+        serde_json::from_value(json!({
+            "type":"history","id":2,"session_id":"fixture","messages":[],
+            "provider_name":"Claude Code","provider_model":"shared",
+            "available_model_routes":[default, work],
+            "account_labels":[{"provider":"claude-code","label":"work","pinned":true}]
+        }))
+        .unwrap(),
+    );
+    assert_eq!(session_models(&reopened).unwrap()["currentModelId"], target);
+}
+
 /// A daemon that serves `routes` on catalog fetches and applies route switches.
 /// Returns every request it saw once the session closes.
 fn catalog_daemon(

@@ -35,11 +35,18 @@ fn route_id(selection: &crate::provider::RouteSelection) -> String {
 }
 
 impl SessionUiState {
+    fn current_route(&self) -> Option<&crate::provider::RouteSelection> {
+        self.pending_route
+            .as_ref()
+            .map(|(_, route)| route)
+            .or(self.selected_route.as_ref())
+    }
+
     pub(super) fn current_model_id(&self) -> Option<String> {
-        let model = self.model.as_ref()?;
-        if let Some(selection) = &self.selected_route {
+        if let Some(selection) = self.current_route() {
             return Some(route_id(selection));
         }
+        let model = self.model.as_ref()?;
         let mut candidates = self.available_model_routes.iter().filter(|route| {
             let selection = crate::provider::RouteSelection::from_model_route(route);
             let routed = selection.routed_model_spec();
@@ -90,7 +97,7 @@ impl SessionUiState {
         if let Some(current) = self.current_model_id()
             && !choices.iter().any(|(id, _)| id == &current)
         {
-            let name = self.selected_route.as_ref().map_or_else(
+            let name = self.current_route().map_or_else(
                 || self.model.clone().unwrap_or_default(),
                 |route| {
                     format!(
@@ -110,7 +117,7 @@ impl SessionUiState {
             .iter()
             .filter(|route| route.available)
             .map(crate::provider::RouteSelection::from_model_route)
-            .chain(self.selected_route.clone())
+            .chain(self.current_route().cloned())
             .find(|selection| route_id(selection) == value);
         if let Some(selection) = selection {
             return Ok(Request::SetRoute {
@@ -215,7 +222,7 @@ fn model_effort_meta(selection: &crate::provider::RouteSelection, provider: &str
 }
 
 pub(super) fn available_efforts(state: &SessionUiState) -> Vec<&'static str> {
-    let (provider, model) = match &state.selected_route {
+    let (provider, model) = match state.current_route() {
         Some(route) => (Some(route.api_method.as_str()), Some(route.model.as_str())),
         None => (state.provider_name.as_deref(), state.model.as_deref()),
     };

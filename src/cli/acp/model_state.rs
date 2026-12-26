@@ -62,13 +62,22 @@ impl SessionUiState {
                 true
             }
             ServerEvent::ModelChanged {
+                id,
                 model,
                 provider_name,
-                error: None,
+                route_selection,
+                error,
                 reasoning_effort,
                 ..
             } => {
-                self.selected_route = None;
+                let pending = self.pending_route.take_if(|(request, _)| request == id);
+                if error.is_some() {
+                    // Withdraw only this optimistic pick, keeping the last confirmed route.
+                    return pending.is_some();
+                }
+                self.selected_route = route_selection
+                    .clone()
+                    .or_else(|| pending.map(|(_, route)| route));
                 self.apply_model_changed(
                     model.clone(),
                     provider_name.clone(),

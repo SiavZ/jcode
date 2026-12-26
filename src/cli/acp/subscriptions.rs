@@ -233,6 +233,7 @@ impl AcpRuntime {
 }
 pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
     if let ServerEvent::History {
+        account_labels,
         provider_name,
         provider_model,
         available_models,
@@ -249,6 +250,23 @@ pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
             available_model_routes,
             reasoning_effort,
         );
+        // A resumed Claude Code session reports the instance separately from its display name.
+        if matches!(
+            state.provider_name.as_deref(),
+            Some("Claude Code" | "claude-code")
+        ) && let Some(account) = account_labels.iter().find(|a| a.provider == "claude-code")
+            && let Some(label) = account.label.as_deref()
+        {
+            let method =
+                jcode_provider_core::claude_code_api_method((!account.is_default).then_some(label));
+            state.selected_route = state
+                .available_model_routes
+                .iter()
+                .find(|route| {
+                    Some(&route.model) == state.model.as_ref() && route.api_method == method
+                })
+                .map(crate::provider::RouteSelection::from_model_route);
+        }
     }
 }
 fn subscription(
