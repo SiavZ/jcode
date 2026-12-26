@@ -163,7 +163,7 @@ async fn native_mock(
                 .split_once("|model|")
                 .map_or((expected, None), |(header, model)| (header, Some(model)));
             let (mut socket, _) =
-                tokio::time::timeout(std::time::Duration::from_secs(10), listener.accept())
+                tokio::time::timeout(std::time::Duration::from_secs(120), listener.accept())
                     .await
                     .expect("expected tenant-native request")
                     .unwrap();
@@ -312,7 +312,8 @@ async fn native_mock(
             provider_name: provider.to_string(),
             client: reqwest::Client::builder()
                 .no_proxy()
-                .timeout(std::time::Duration::from_secs(3))
+                // It only ends a hung test: 48 copies at once passed 3 s.
+                .timeout(std::time::Duration::from_secs(120))
                 .build()
                 .unwrap(),
             native_endpoint: Some(format!("{endpoint}/v1/{path}")),
