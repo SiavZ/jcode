@@ -189,3 +189,6 @@ fn a_close_ends_the_input_that_waits_for_the_disk() {
         "(from, own connection, other, ((sent, kept), sent later))"
     );
 }
+
+#[path = "unsaved_crossings.rs"]
+mod unsaved_crossings;
