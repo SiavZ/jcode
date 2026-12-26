@@ -6293,6 +6293,13 @@
           "relation": "module-declaration"
         },
         {
+          "target": "crates/jcode-app-core/src/server/usage_limit_resume/tickets/unsaved.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod unsaved",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/server/usage_limit_resume.rs",
           "kind": "static",
           "usage": "runtime",

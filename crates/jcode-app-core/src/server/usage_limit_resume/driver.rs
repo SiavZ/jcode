@@ -266,7 +266,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
             // resumes and to resend nothing. Terminal errors never set it.
             let _ = event_tx.send(ServerEvent::Error {
                 id: 0,
-                message: crate::util::format_error_chain(&error),
+                message: ticket.told(&error),
                 retry_after_secs: Some(plan.delay_secs()),
                 server_resumes: true,
             });
@@ -297,7 +297,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
                 _ = turn_failover::wait_until_follow_up_can_move(&agent, &error), if !ran_tools => true,
             }
         };
-        if ticket.outwait(wait).await != Some(true) {
+        if ticket.outwait(wait, &state).await != Some(true) {
             crate::logging::info(&format!(
                 "Usage-limit resume for {session_id} was cancelled or replaced"
             ));

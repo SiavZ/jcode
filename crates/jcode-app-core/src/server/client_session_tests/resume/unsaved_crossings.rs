@@ -132,3 +132,133 @@ fn input_the_disk_refused_waits_once_for_a_limit() {
         }
     }
 }
+
+/// A relay prompt was queued while its app was there, so it never takes the
+/// session over: not at its first try, which the disk refuses, nor at the next.
+#[test]
+fn a_retried_relay_prompt_never_takes_the_session_over() {
+    let mut wrong = Vec::new();
+    for (app, expected) in [("stays", (1, 0)), ("none", (2, 0))] {
+        for killed in [true, false] {
+            let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+            // The turn it joined fails before it reads the queue.
+            let cli = Cli::new("EB");
+            let id = idle_session();
+            let (session, sent) = (id.clone(), cli.clone());
+            daemon(&cli, move |server| async move {
+                let first = host(&server, &session, false).await;
+                let mut watching = terminal(&server, &session).await;
+                let swarm = context(&server);
+                let turn = run_live_turn_if_idle(&session, "plan", None, &server.sessions, swarm);
+                assert!(turn.await);
+                asked(&sent, 1).await;
+                assert!(relay(&server, &session, DONE).await.contains("queued"));
+                first.disconnect().await;
+                disk(&session, false);
+                sent.gate.add_permits(1);
+                lines(&mut watching, Duration::from_secs(1)).await;
+                assert_eq!(runs(&sent, DONE), 0);
+                if !killed {
+                    let _app = match app {
+                        "stays" => Some(host(&server, &session, false).await),
+                        _ => None,
+                    };
+                    disk(&session, true);
+                    pass(DAY / 4).await;
+                }
+            });
+            if killed {
+                let session = id.clone();
+                daemon(&cli.restarted(), move |server| async move {
+                    let _watching = terminal(&server, &session).await;
+                    let _app = match app {
+                        "stays" => Some(host(&server, &session, false).await),
+                        _ => None,
+                    };
+                    disk(&session, true);
+                    pass(DAY / 4).await;
+                });
+            }
+            let seen = (cli.sent().len() - 1, ran());
+            let saved = Session::load(&id).unwrap();
+            let held = saved.messages.iter().map(|m| m.content_preview());
+            let held = held.filter(|text| text.contains(DONE)).count();
+            if seen != expected || held != 1 {
+                wrong.push((app, killed, seen, cli.sent()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "(app, killed, (sent, ran)): {wrong:#?}");
+}
+
+/// The limit comes while the disk takes no save of the session, or no record of
+/// the wait, or it stops to take that record later. The person hears of the
+/// limit, and the turn goes on once when the disk works. Only a wait that never
+/// reached the disk ends with a kill, and the person was told so.
+#[test]
+fn a_limit_during_a_disk_failure_is_not_lost() {
+    let mut seen = Vec::new();
+    for fails in ["session", "wait", "wait, later"] {
+        for killed in [false, true] {
+            let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+            let cli = Cli::new("H");
+            let id = idle_session();
+            let (session, sent) = (id.clone(), cli.clone());
+            let waits = crate::storage::jcode_dir().unwrap().join("provider-waits");
+            std::fs::create_dir_all(&waits).unwrap();
+            let folder = move |mode| {
+                let mode = std::fs::Permissions::from_mode(mode);
+                std::fs::set_permissions(&waits, mode).unwrap();
+            };
+            let works = folder.clone();
+            let (told, early) = daemon(&cli, move |server| async move {
+                let mut client = terminal(&server, &session).await;
+                let swarm = context(&server);
+                let turn = run_live_turn_if_idle(&session, DONE, None, &server.sessions, swarm);
+                assert!(turn.await);
+                asked(&sent, 1).await;
+                match fails {
+                    "session" => disk(&session, false),
+                    "wait" => folder(0o500),
+                    _ => {}
+                }
+                sent.gate.add_permits(1);
+                let told = lines(&mut client, Duration::from_secs(60)).await;
+                if fails == "wait, later" {
+                    folder(0o500);
+                }
+                if fails != "session" {
+                    pass(2 * RESET).await;
+                }
+                let early = sent.sent().len();
+                if !killed {
+                    disk(&session, true);
+                    folder(0o700);
+                    pass(DAY / 2).await;
+                }
+                (told, early)
+            });
+            disk(&id, true);
+            works(0o700);
+            for _ in 0..2 {
+                restart(&cli, &id, DAY / 2);
+            }
+            let limit = |(line, waits): &(String, bool)| line.contains("Usage limit") && *waits;
+            let warned = told.iter().any(|(line, _)| line.contains("a restart"));
+            let limit = told.len() == 1 && told.iter().all(limit);
+            seen.push((fails, killed, limit, warned, early, cli.sent().len()));
+        }
+    }
+    let expected = [
+        ("session", false, true, false, 1, 2),
+        ("session", true, true, false, 1, 2),
+        ("wait", false, true, true, 1, 2),
+        ("wait", true, true, true, 1, 1),
+        ("wait, later", false, true, false, 1, 2),
+        ("wait, later", true, true, false, 1, 2),
+    ];
+    assert_eq!(
+        seen, expected,
+        "(fails, killed, told of it, warned, sent while it failed, sent)"
+    );
+}

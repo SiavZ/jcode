@@ -9,7 +9,7 @@ const NOT_CONTINUED: &str = "This turn was waiting to retry when Jcode restarted
 /// nothing for a follow-up it does not hold, and otherwise sends the last user
 /// text. Script per request: 'L' limited, 'T' a jcode tool, 'N' a Claude Code
 /// tool and then the limit, 'R' the limit while that tool still runs, 'G' a
-/// jcode tool and 'E' a failure once the gate lets it go, 'B' a command that
+/// jcode tool, 'H' the limit and 'E' a failure once the gate opens, 'B' a command that
 /// needs approval and adds a line to `ran.txt`, else an answer.
 #[derive(Clone)]
 struct Cli {
@@ -78,7 +78,7 @@ impl Provider for Cli {
             sent.len()
         };
         let step = self.script.chars().nth(call - 1);
-        if matches!(step, Some('G' | 'E')) {
+        if matches!(step, Some('G' | 'E' | 'H')) {
             self.gate.acquire().await.unwrap().forget();
         }
         let limit = || {
@@ -100,7 +100,7 @@ impl Provider for Cli {
             ]
         };
         let events = match step {
-            Some('L') => vec![limit()],
+            Some('L' | 'H') => vec![limit()],
             Some('E') => vec![Err(anyhow!("HTTP 400 Bad Request: invalid input"))],
             Some('T' | 'G') => {
                 let mut events = tool("todo");

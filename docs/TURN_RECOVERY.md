@@ -109,6 +109,11 @@ synced too. Code: `crates/jcode-base/src/soft_interrupt_store.rs` and
   still starts, and the next attach drops the repeat by its delivery id. If a
   turn is running, that turn reads the result after its next tool call. A queued
   stall notice does not count as the result.
+- Only the transcript shows that such a wake ran, and a rewind can remove it from
+  there. So a rewind first ends the wakes that ran in the reload record. If that
+  record cannot be saved, the rewind is refused and the client is told why.
+- An older gateway joins queued messages into one transcript entry, which has the
+  id of only one of them. The result of a task is then known by its text.
 - The old daemon records a task as soon as it ends during the reload's wait, and
   leaves the wake to the next daemon, because the reload would cut that turn off.
   If the record cannot take the task, the old daemon wakes. It also wakes a
@@ -173,6 +178,10 @@ What is parked:
   summary too. If the outcome is unknown, or if the gateway says it must not be
   replayed, the turn is never parked.
 - An outcome nobody may resend carries no retry time.
+- If the disk takes no record of a wait, the daemon keeps the wait in memory and
+  the client is told so. It tries the disk again after 2 seconds, then with
+  growing pauses of at most 5 minutes. The request is not sent before the record
+  is saved, because a restart could then send it a second time.
 
 How a wait ends:
 
@@ -358,6 +367,9 @@ Code: `src/cli/acp/`.
 - A turn whose outcome Jcode cannot see (unreported tools, an unknown gateway
   outcome) stops at a limit even if it did nothing. Sending it again could run
   a tool twice.
+- A daemon that stops while the disk still takes no record of a parked wait
+  loses that wait. The client was told so when the wait began, and a new message
+  continues the session.
 - In external wake mode, a kill after the reload record gave up a wake and before
   the host was asked costs the automatic turn. Asking again could run it twice.
   The next attach still shows the result.

@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/server/swarm.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets/unattended.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets/unsaved.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume_state.rs
 // ├── crates/jcode-app-core/src/session_accounts.rs
 // ├── crates/jcode-base/src/logging.rs
@@ -27,7 +28,10 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 pub(in crate::server) fn pending_state(session_id: &str) -> anyhow::Result<Option<ResumeState>> {
-    durable::load(session_id)
+    match unsaved::state(session_id) {
+        Some(state) => Ok(Some(state)),
+        None => durable::load(session_id),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -83,7 +87,7 @@ pub(in crate::server) fn register_durable_resume(
     let mut pending = PENDING.lock().unwrap_or_else(|p| p.into_inner());
     // Validate the disk generation before replacing any live ticket. An old
     // restore must not cancel a newer turn even when its own CAS fails.
-    if !durable::save(state, expected)? {
+    if !unsaved::save_or_keep(state, expected)? {
         return Ok(None);
     }
     let id = NEXT_TICKET.fetch_add(1, Ordering::Relaxed);
@@ -136,6 +140,7 @@ pub fn cancel_pending_resume(session_id: &str) -> bool {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .remove(session_id);
+    unsaved::end(session_id, kept);
     let record = if kept {
         durable::rotate(session_id)
     } else {
@@ -307,6 +312,7 @@ pub(in crate::server) fn running_wait(session_id: &str) -> Option<ResumeState> {
 }
 
 mod unattended;
+mod unsaved;
 pub(in crate::server) use unattended::{go_on_unattended, unattended};
 
 /// The durable wait of a session no task in this daemon is running: its
@@ -352,14 +358,20 @@ impl ResumeTicket {
     }
 
     /// Wait out the limit, and then for whoever answers the session's tool
-    /// approvals: without them the retry would only be refused.
-    pub(super) async fn outwait(&self, limit: impl Future<Output = bool>) -> Option<bool> {
+    /// approvals: without them the retry would only be refused. The retry also
+    /// waits for a disk that takes its record.
+    pub(super) async fn outwait(
+        &self,
+        limit: impl Future<Output = bool>,
+        state: &ResumeState,
+    ) -> Option<bool> {
         let wait = async {
-            let ready = limit.await;
-            if ready {
-                crate::tool::client_approval::host_or_person(&self.session_id).await;
+            let (ready, ()) = tokio::join!(limit, self.save_late());
+            if !ready {
+                return false;
             }
-            ready
+            crate::tool::client_approval::host_or_person(&self.session_id).await;
+            self.saved(state).await
         };
         self.run_if_current(crate::runtime_activity::wait_without_activity(wait))
             .await
@@ -419,6 +431,7 @@ impl Drop for ResumeTicket {
             .is_some_and(|(id, _, _)| *id == self.id)
         {
             pending.remove(&self.session_id);
+            unsaved::end(&self.session_id, false);
         }
     }
 }
