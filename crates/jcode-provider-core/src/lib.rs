@@ -257,7 +257,7 @@ pub use native_tool::{
     native_tool_call_id,
 };
 mod session_launch;
-pub use session_launch::{SessionLaunchContext, ToolApprovalBinding, ToolApprover};
+pub use session_launch::{LaterApprover, SessionLaunchContext, ToolApprovalBinding, ToolApprover};
 mod completion_usage;
 pub use completion_usage::{
     SimpleCompletionUsage, display_response_model, nonempty_response_model,

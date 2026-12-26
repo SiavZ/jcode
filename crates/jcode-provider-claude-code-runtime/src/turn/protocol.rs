@@ -22,6 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
+use super::approval::{Approval, TurnApproval};
 use crate::control::{self, McpAction};
 use crate::process::ChildHandle;
 
@@ -29,19 +30,13 @@ use crate::process::ChildHandle;
 pub(super) type PendingTools = HashMap<String, (String, Value)>;
 
 /// Answer one CLI -> host control request. Returns events for the consumer.
-/// `approval` is the client approver, the turn's consumer, whose closing
-/// rejects a pending approval, and the session's own permission mode, which
-/// decides when the client cannot answer.
+/// `approval` comes with the turn's consumer, whose closing rejects a pending
+/// approval. Without it nothing is approved.
 pub(super) async fn handle_control(
     child: &Arc<ChildHandle>,
     line: &Value,
     tools: &[ToolDefinition],
-    permission_mode: &str,
-    approval: Option<(
-        &jcode_provider_core::ToolApprover,
-        &mpsc::Sender<Result<StreamEvent>>,
-        &str,
-    )>,
+    approval: Option<(&TurnApproval, &mpsc::Sender<Result<StreamEvent>>)>,
     pending_tools: &mut PendingTools,
 ) -> Vec<StreamEvent> {
     let request_id = line
@@ -59,9 +54,14 @@ pub(super) async fn handle_control(
                 .and_then(Value::as_str)
                 .unwrap_or("");
             let input = request.get("input").cloned().unwrap_or_else(|| json!({}));
+            // Read per request: a client may have started to answer.
+            let (approval, out) = match approval {
+                Some((approval, out)) => (approval.now(out).await, Some(out)),
+                None => (Approval::default(), None),
+            };
             let mut decision =
-                control::decide_permission_with_tools(permission_mode, tool_name, &input, tools);
-            if let Some((approver, out, own_permission_mode)) = approval
+                control::decide_permission_with_tools(approval.mode, tool_name, &input, tools);
+            if let Some((approver, out)) = approval.approver.as_ref().zip(out)
                 && decision.reason == control::APPROVAL_UNAVAILABLE
             {
                 let tool_call_id = request
@@ -76,7 +76,7 @@ pub(super) async fn handle_control(
                 decision = match answer {
                     Some(allowed) => control::client_decision(allowed, &input),
                     None => control::decide_permission_with_tools(
-                        own_permission_mode,
+                        approval.own_mode,
                         tool_name,
                         &input,
                         tools,

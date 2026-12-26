@@ -24,7 +24,9 @@
 // └── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
 //! One user turn against a live `claude` child.
 
+mod approval;
 mod protocol;
+pub use approval::TurnApproval;
 use protocol::{
     HEARTBEAT_AFTER, LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, handle_control, names_turn,
     refuse_pending_tools, result_is_ours,
@@ -83,11 +85,7 @@ pub struct TurnRequest<'a> {
     pub user_line: Option<Value>,
     pub turn_uuid: String,
     pub tools: &'a [ToolDefinition],
-    pub permission_mode: &'a str,
-    /// Asks the attached client about native tools the CLI did not pre-approve.
-    pub approver: Option<jcode_provider_core::ToolApprover>,
-    /// The session's own mode, which decides when the client cannot answer.
-    pub own_permission_mode: &'a str,
+    pub approval: TurnApproval,
     pub login_hint: String,
     /// Account name in usage-limit errors, e.g. `Claude Code (claude-hiq)`.
     pub account: String,
@@ -106,9 +104,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         user_line,
         turn_uuid,
         tools,
-        permission_mode,
-        approver,
-        own_permission_mode,
+        approval,
         login_hint,
         account,
         known_limits,
@@ -227,10 +223,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     continue;
                 }
                 if line.get("type").and_then(Value::as_str) == Some("control_request") {
-                    let approval = approver
-                        .as_ref()
-                        .map(|approver| (approver, out, own_permission_mode));
-                    let events = handle_control(child, &line, tools, permission_mode, approval, &mut pending_tools).await;
+                    let events = handle_control(child, &line, tools, Some((&approval, out)), &mut pending_tools).await;
                     if !emit_all(out, events, &mut native_history).await {
                         break TurnEnd::Cancelled;
                     }
@@ -307,39 +300,13 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         // Claude Code ends a rejected turn itself. An interrupt would put a
         // false "[Request interrupted by user]" in its transcript, which the
         // model reads on the next turn (e.g. a reload's continuation).
-        child_usable = match await_result(
-            child,
-            &mut line_rx,
-            permission_mode,
-            owner,
-            waiting,
-            LIMIT_RESULT_WAIT,
-        )
-        .await
-        {
-            Some(usable) => usable,
-            None => {
-                interrupt(
-                    child,
-                    &mut line_rx,
-                    &mut pending_tools,
-                    permission_mode,
-                    owner,
-                    waiting,
-                )
-                .await
-            }
-        };
+        child_usable =
+            match await_result(child, &mut line_rx, owner, waiting, LIMIT_RESULT_WAIT).await {
+                Some(usable) => usable,
+                None => interrupt(child, &mut line_rx, &mut pending_tools, owner, waiting).await,
+            };
     } else if end == TurnEnd::Cancelled {
-        child_usable = interrupt(
-            child,
-            &mut line_rx,
-            &mut pending_tools,
-            permission_mode,
-            owner,
-            waiting,
-        )
-        .await;
+        child_usable = interrupt(child, &mut line_rx, &mut pending_tools, owner, waiting).await;
     }
     // A background subagent's jcode tool call can still be open when the
     // turn ends. Late results are dropped by the next turn, so answer every
@@ -385,7 +352,6 @@ async fn interrupt(
     child: &Arc<ChildHandle>,
     line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
     pending_tools: &mut PendingTools,
-    permission_mode: &str,
     owner: Option<&str>,
     waiting: bool,
 ) -> bool {
@@ -403,16 +369,7 @@ async fn interrupt(
         child.shutdown().await;
         return false;
     }
-    match await_result(
-        child,
-        line_rx,
-        permission_mode,
-        owner,
-        waiting,
-        INTERRUPT_GRACE,
-    )
-    .await
-    {
+    match await_result(child, line_rx, owner, waiting, INTERRUPT_GRACE).await {
         Some(usable) => usable,
         None => {
             jcode_base::logging::warn(
@@ -431,7 +388,6 @@ async fn interrupt(
 async fn await_result(
     child: &Arc<ChildHandle>,
     line_rx: &mut mpsc::UnboundedReceiver<ChildEvent>,
-    permission_mode: &str,
     owner: Option<&str>,
     mut waiting: bool,
     grace: Duration,
@@ -479,15 +435,7 @@ async fn await_result(
                                 ))
                                 .await;
                         } else {
-                            let _ = handle_control(
-                                child,
-                                &line,
-                                &[],
-                                permission_mode,
-                                None,
-                                &mut ignored,
-                            )
-                            .await;
+                            let _ = handle_control(child, &line, &[], None, &mut ignored).await;
                         }
                     }
                     _ => {}

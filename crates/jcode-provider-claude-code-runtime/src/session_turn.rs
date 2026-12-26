@@ -340,14 +340,7 @@ impl ClaudeCodeProvider {
                 &self.settings().permission_mode,
                 &child.launch.spec.launch_args,
             );
-            let own_permission_mode = if binding.planning {
-                "plan"
-            } else {
-                configured_mode
-            };
-            // The mode ensure_child matched; a reused child may have launched
-            // with another one.
-            let permission_mode = super::approval_permission_mode(&binding, configured_mode);
+            let approval = turn::TurnApproval::new(&child, binding, configured_mode);
             let rate_limits = self.rate_limits.clone();
             let usage_key = child.launch.instance.id.clone();
             let generation = child
@@ -369,9 +362,7 @@ impl ClaudeCodeProvider {
                 user_line,
                 turn_uuid,
                 tools: &tools,
-                permission_mode,
-                approver: binding.approver,
-                own_permission_mode,
+                approval,
                 login_hint: login_hint.clone(),
                 account: account.clone(),
                 known_limits: self.rate_limit_snapshot(),
@@ -429,6 +420,18 @@ impl ClaudeCodeProvider {
                 | TurnEnd::Cancelled
                 | TurnEnd::CancelledBeforeSend
                 | TurnEnd::RateLimited => return,
+                // The prompt may have run commands: it is never sent again.
+                TurnEnd::Exited(_) if child.cannot_ask.load(Ordering::SeqCst) => {
+                    let message = "Claude Code was stopped: an app that approves its tool calls attached, and it could not be told to ask for approval. Send a message to continue.";
+                    let error = StreamEvent::Error {
+                        message: message.into(),
+                        retry_after_secs: None,
+                    };
+                    if out.send(Ok(error)).await.is_err() {
+                        jcode_base::logging::debug("Claude Code error receiver closed");
+                    }
+                    return;
+                }
                 TurnEnd::Exited(tail) => {
                     if attempt == 0 && !outcome.produced_output {
                         jcode_base::logging::warn(&format!(

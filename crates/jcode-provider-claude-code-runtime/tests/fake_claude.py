@@ -54,7 +54,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from fake_claude_startup import agent_call, initialize, mcp_handshake, start, usage
+from fake_claude_startup import agent_call, initialize, late_host, mcp_handshake, set_mode, start, usage
 
 log_path = os.environ.get("FAKE_CLAUDE_LOG")
 state_dir = os.environ.get("FAKE_CLAUDE_STATE", "/tmp")
@@ -123,10 +123,8 @@ def handle_host_control(msg):
         global model
         model = req.get("model", model)
         send({"type": "control_response", "response": {"subtype": "success", "request_id": rid, "response": {}}})
-    elif sub == "get_usage":
-        send(usage(rid))
     else:
-        send({"type": "control_response", "response": {"subtype": "error", "request_id": rid, "error": "unsupported"}})
+        send(usage(rid) if sub == "get_usage" else set_mode(req, rid, state_dir))
 
 
 mcp_tools, append_system_prompt, last_prompt = [], "", None
@@ -186,6 +184,7 @@ def turn(msg):
     send({"type": "system", "subtype": "init", "session_id": session_id, "model": model,
           "tools": ["Read", "Write", "Bash"] + [f"mcp__jcode__{t}" for t in mcp_tools]})
 
+    if cmd == "late-host": return late_host(state_dir, read_line, handle_host_control, control_request, wait_response, lambda t: (assistant_text(t), result(user_uuid)))
     if cmd == "agent": return agent_call(words[1:], control_request, wait_response, lambda t, end=True: (assistant_text(t), end and result(user_uuid)))
     if cmd == "text":
         mid = "msg_text1"

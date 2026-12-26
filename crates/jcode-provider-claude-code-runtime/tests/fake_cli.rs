@@ -50,6 +50,8 @@ mod agent_hook;
 #[path = "cases/file_routing.rs"]
 mod file_routing;
 mod history_continuity;
+#[path = "cases/late_host.rs"]
+mod late_host;
 #[path = "cases/replay.rs"]
 mod replay;
 #[path = "cases/rewind.rs"]

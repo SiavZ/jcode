@@ -13,6 +13,7 @@
 # └── crates/jcode-provider-claude-code-runtime/tests/fake_claude.py
 import json
 import os
+import select
 import sys
 import time
 import uuid
@@ -140,3 +141,35 @@ def agent_call(words, control_request, wait_response, finish):
     reply = wait_response(control_request(request))
     if not when:
         finish(json.dumps(reply["response"]))
+
+
+mode = [next((after for arg, after in zip(sys.argv, sys.argv[1:]) if arg == "--permission-mode"), "default")]
+
+
+def set_mode(request, rid, state_dir):
+    response = {"subtype": "error", "request_id": rid, "error": "unsupported"}
+    if request["subtype"] == "set_permission_mode" and not os.path.exists(os.path.join(state_dir, "refuse-mode")):
+        mode[0] = request["mode"]
+        response = {"subtype": "success", "request_id": rid, "response": {"mode": mode[0]}}
+    return {"type": "control_response", "response": response}
+
+
+def late_host(state_dir, read_line, handle_host_control, control_request, wait_response, finish):
+    # Like the real CLI (probe with 2.1.358, 2026-12-25): it runs each command
+    # by the mode it has then, and a switch inside a turn counts from the next one.
+    said = []
+    for command in ("first", "second"):
+        if command == "second" and select.select([sys.stdin], [], [], 5)[0]:
+            handle_host_control(read_line())
+            if mode[0] == "bypassPermissions":
+                read_line()  # Refused: the host closes stdin, which ends us.
+        behavior = "unasked"
+        if mode[0] != "bypassPermissions":
+            behavior = wait_response(control_request(
+                {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": command},
+                 "tool_use_id": "toolu_" + command}))["response"]["behavior"]
+        if behavior != "deny":
+            with open(os.path.join(state_dir, "ran"), "a") as f:
+                f.write(command + "\n")
+        said.append(command + " " + behavior)
+    finish(", ".join(said))
