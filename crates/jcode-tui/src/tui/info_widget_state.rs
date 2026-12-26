@@ -89,18 +89,34 @@ impl Default for WidgetsState {
     }
 }
 
-/// Global widget state (for polling across frames)
-static WIDGETS_STATE: Mutex<Option<WidgetsState>> = Mutex::new(None);
-/// Separate widget state for secondary renders (resume preview) so their
-/// placements and animations never disturb the live session's widgets.
-static SECONDARY_WIDGETS_STATE: Mutex<Option<WidgetsState>> = Mutex::new(None);
+/// Widget state kept across frames. Secondary renders (resume preview) have
+/// their own, so their placements and animations never disturb the live
+/// session's widgets.
+#[cfg(not(test))]
+fn widgets_state(secondary: bool) -> &'static Mutex<Option<WidgetsState>> {
+    static LIVE: Mutex<Option<WidgetsState>> = Mutex::new(None);
+    static SECONDARY: Mutex<Option<WidgetsState>> = Mutex::new(None);
+    if secondary { &SECONDARY } else { &LIVE }
+}
+
+/// Each test runs on its own thread and many draw without the render lock, so
+/// one shared value let a test move the widgets of another between two frames.
+/// The few bytes per test thread are leaked to keep the same guard type.
+#[cfg(test)]
+fn widgets_state(secondary: bool) -> &'static Mutex<Option<WidgetsState>> {
+    thread_local! {
+        static LIVE: &'static Mutex<Option<WidgetsState>> = Box::leak(Box::default());
+        static SECONDARY: &'static Mutex<Option<WidgetsState>> = Box::leak(Box::default());
+    }
+    if secondary {
+        SECONDARY.with(|state| *state)
+    } else {
+        LIVE.with(|state| *state)
+    }
+}
 
 fn get_or_init_state() -> std::sync::MutexGuard<'static, Option<WidgetsState>> {
-    let state = if crate::tui::ui::secondary_render_active() {
-        &SECONDARY_WIDGETS_STATE
-    } else {
-        &WIDGETS_STATE
-    };
+    let state = widgets_state(crate::tui::ui::secondary_render_active());
     let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
         *guard = Some(WidgetsState::default());

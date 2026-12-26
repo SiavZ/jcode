@@ -290,6 +290,58 @@ fn smoothness_plain_text_commit_preserves_the_live_viewport() {
     );
 }
 
+/// Many tests draw without the render lock. One that drew at another size
+/// between two frames of a test holding the lock moved that test's Overview,
+/// because where widgets sit was one value for the whole process.
+#[test]
+fn a_test_drawing_on_another_thread_does_not_move_this_ones_widgets() {
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let (draw_tx, draw_rx) = std::sync::mpsc::channel::<()>();
+    let (drawn_tx, drawn_rx) = std::sync::mpsc::channel();
+    let other = std::thread::spawn(move || {
+        // Building an app takes the render lock, so do it before the main
+        // thread holds it.
+        let app = create_test_app();
+        ready_tx.send(()).expect("ready");
+        draw_rx.recv().expect("draw request");
+        let backend = ratatui::backend::TestBackend::new(90, 30);
+        let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
+        for _ in 0..3 {
+            terminal
+                .draw(|f| crate::tui::ui::draw(f, &app))
+                .expect("draw");
+        }
+        crate::tui::info_widget::toggle_enabled();
+        drawn_tx.send(()).expect("drawn");
+    });
+    ready_rx.recv().expect("other app");
+
+    let _render_lock = scroll_render_test_lock();
+    let mut app = create_test_app();
+    crate::tui::info_widget::set_dock_disabled_for_test(true);
+    app.session.short_name = Some("test".to_string());
+    app.push_display_message(DisplayMessage::user("Keep still.".to_string()));
+    app.push_display_message(DisplayMessage::assistant(
+        (1..=36)
+            .map(|i| format!("{i}. A line that leaves room for a widget on its right."))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    ));
+    let backend = ratatui::backend::TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
+    let mut recorder = jcode_tui_core::anchor_stability::AnchorStabilityRecorder::new();
+    let mut before = String::new();
+    for _ in 0..5 {
+        before = observe_smoothness_frame_text(&app, &mut terminal, &mut recorder);
+    }
+    assert!(before.contains("Overview"), "the widget is up:\n{before}");
+    draw_tx.send(()).expect("ask the other test to draw");
+    drawn_rx.recv().expect("other test drew");
+    let after = observe_smoothness_frame_text(&app, &mut terminal, &mut recorder);
+    other.join().expect("other test");
+    assert_eq!(before, after, "{:?}", recorder.report());
+}
+
 #[test]
 fn smoothness_benchmark_mid_transcript_growth_settles_quickly() {
     // An in-place message replacement (todo-table update) grows the transcript
