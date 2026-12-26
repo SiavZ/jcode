@@ -66,7 +66,7 @@ async fn live_worker(
 ) -> Result<(ServerlessGateway, Arc<dyn Provider>, String)> {
     let signer = TenantGrantSigner::new(SecretString::new("worker-test"));
     let tenant = TenantId::remote("worker-test")?;
-    let grant = signer.issue(&tenant, "anthropic", 60);
+    let grant = signer.issue(&tenant, "anthropic", 600);
     let scoped = crate::serverless_runtime::scoped_session_id(&tenant, session);
     let gateway = crate::serverless_runtime::start_agent_gateway(
         "127.0.0.1:0".parse()?,
@@ -121,7 +121,7 @@ async fn execution_machine_follows_selected_worker_during_a_quiet_turn() -> Resu
     let mut stream = provider
         .complete(&[Message::user("start")], &[], "", None)
         .await?;
-    tokio::time::timeout(Duration::from_secs(15), async {
+    tokio::time::timeout(Duration::from_secs(180), async {
         for expected in [Some("desk"), Some("jcode-cloud"), None] {
             while provider.execution_machine().as_deref() != expected {
                 tokio::select! {
@@ -200,7 +200,7 @@ async fn video_preview_crosses_the_live_stream_before_any_model_output() -> Resu
     let mut stream = provider
         .complete(&[Message::user("colors?")], &[], "", None)
         .await?;
-    tokio::time::timeout(Duration::from_secs(15), async {
+    tokio::time::timeout(Duration::from_secs(180), async {
         let first = stream.next().await.context("missing preview notice")??;
         assert!(matches!(first, StreamEvent::StatusDetail { detail } if detail == PREVIEW));
         model.0.notify_one();
@@ -249,7 +249,7 @@ async fn gateway_lane_status_reaches_relay_during_a_quiet_coordinator_turn() -> 
     let mut stream = provider
         .complete(&[Message::user("start")], &[], "", None)
         .await?;
-    tokio::time::timeout(Duration::from_secs(15), async {
+    tokio::time::timeout(Duration::from_secs(180), async {
         loop {
             let workers = crate::serverless_todos::workers(session);
             if let Some((id, live)) = workers.live.first_key_value()

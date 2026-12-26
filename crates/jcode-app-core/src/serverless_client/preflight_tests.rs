@@ -83,13 +83,13 @@ impl Preflight {
         );
         advance(Duration::from_millis(300)).await;
         resume();
-        timeout(Duration::from_secs(30), self.health())
+        timeout(Duration::from_secs(180), self.health())
             .await
             .expect("gateway was not probed after backoff")
     }
 
     async fn terminal_error(&mut self) -> anyhow::Error {
-        let error = timeout(Duration::from_secs(30), self.events.next())
+        let error = timeout(Duration::from_secs(180), self.events.next())
             .await
             .expect("preflight failed to stop before the next retry")
             .unwrap()
@@ -141,7 +141,7 @@ async fn only_legacy_gateways_get_a_parallel_progress_request() {
         let mut post = None;
         let mut polls = 0;
         for _ in 0..if stream { 1 } else { 2 } {
-            let (socket, _) = timeout(Duration::from_secs(30), turn.listener.accept())
+            let (socket, _) = timeout(Duration::from_secs(180), turn.listener.accept())
                 .await
                 .unwrap()
                 .unwrap();
@@ -253,7 +253,8 @@ async fn network_hint_rechecks_gateway_before_backoff_and_is_not_proof_of_recove
             Some(&native),
         ),
     );
-    let ((), result) = timeout(Duration::from_secs(30), async {
+    // The hook replaces the fallback timer, so waiting for it would hang.
+    let ((), result) = timeout(Duration::from_secs(180), async {
         tokio::join!(server, client)
     })
     .await
@@ -269,7 +270,8 @@ async fn prolonged_gateway_outage_rechecks_health_before_one_native_submission()
         Message::assistant_text("first answer"),
         Message::user_with_images("second prompt", vec![("image/png".into(), "image".into())]),
     ];
-    timeout(Duration::from_secs(180), async {
+    // The backoffs advance this clock by about 110 s of the limit.
+    timeout(Duration::from_secs(600), async {
         let mut turn = Preflight::start(session, &messages).await;
         // Lose the first health response, then outlast a short retry budget.
         drop(turn.health().await);
@@ -331,7 +333,7 @@ async fn prolonged_gateway_outage_rechecks_health_before_one_native_submission()
 
 #[tokio::test]
 async fn lost_post_response_after_reconnect_does_not_restart_preflight() {
-    timeout(Duration::from_secs(180), async {
+    timeout(Duration::from_secs(600), async {
         let session = "preflight-lost-response";
         let mut turn = Preflight::start(session, &[Message::user("submit once")]).await;
         reject_health(turn.health().await, StatusCode::BAD_GATEWAY).await;
@@ -354,7 +356,7 @@ async fn lost_post_response_after_reconnect_does_not_restart_preflight() {
 async fn stop_during_health_backoff_prevents_submission() {
     use jcode_provider_core::recovery::{TurnStop, turn_stop};
 
-    timeout(Duration::from_secs(180), async {
+    timeout(Duration::from_secs(600), async {
         let session = "preflight-stop";
         let mut turn = Preflight::start(session, &[Message::user("do not submit")]).await;
         reject_health(turn.health().await, StatusCode::SERVICE_UNAVAILABLE).await;
@@ -369,7 +371,7 @@ async fn stop_during_health_backoff_prevents_submission() {
 
 #[tokio::test]
 async fn permanent_health_rejection_ends_recovery_without_submission() {
-    timeout(Duration::from_secs(180), async {
+    timeout(Duration::from_secs(600), async {
         let mut turn =
             Preflight::start("preflight-denied", &[Message::user("do not submit")]).await;
         reject_health(turn.health().await, StatusCode::SERVICE_UNAVAILABLE).await;

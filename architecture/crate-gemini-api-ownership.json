@@ -58,6 +58,7 @@
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "Mutex, mpsc, select! and spawned turns"},
         {"target": "external: tokio-stream", "kind": "static", "usage": "runtime", "evidence": "ReceiverStream exposes the event channel"},
         {"target": "crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs", "kind": "declaration", "usage": "test", "evidence": "lib.rs mod antigravity_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-antigravity-runtime/src/model_change_tests.rs", "kind": "declaration", "usage": "test", "evidence": "lib.rs mod model_change_tests", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs", "kind": "declaration", "usage": "test", "evidence": "lib.rs mod session_restore_tests", "relation": "module-declaration"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc and RwLock for bindings, Instant for cache freshness and HashSet for lost sessions"},
         {"target": "crates/jcode-provider-antigravity/src/catalog.rs", "kind": "static", "usage": "runtime", "evidence": "CatalogSnapshot definition behind the Antigravity re-export"}

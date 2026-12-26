@@ -277,6 +277,7 @@ fn account_failover_unknown_reset_not_retried_within_window() {
         world.set("claude-fox", FakeAccountBehavior::InStreamUsageLimitNoReset);
         let a = account_session(&world, "A", ActiveProvider::Claude, false);
         let rt = enter_test_runtime();
+        let before = chrono::Utc::now().timestamp();
         let _ = complete_text(&rt, &a).expect_err("both out");
         assert_eq!(world.requests().len(), 2);
         let until = crate::provider::account_failover::account_exhausted(
@@ -287,7 +288,7 @@ fn account_failover_unknown_reset_not_retried_within_window() {
         let window = crate::provider::account_failover::UNKNOWN_RESET_EXHAUSTION_SECS;
         let now = chrono::Utc::now().timestamp();
         assert!(
-            until >= now + window - 5 && until <= now + window,
+            until >= before + window && until <= now + window,
             "{until}"
         );
         for _ in 0..3 {
@@ -306,7 +307,7 @@ fn account_failover_return_home_still_limited_does_not_bounce() {
         store_claude_accounts(2);
         let world = Arc::new(FakeAccountWorld::default());
         let rt = enter_test_runtime();
-        let soon = chrono::Utc::now().timestamp() + 2;
+        let soon = chrono::Utc::now().timestamp() + HOUR;
         world.set(
             "claude-otter",
             FakeAccountBehavior::InStreamUsageLimit { resets_at: soon },
@@ -318,7 +319,7 @@ fn account_failover_return_home_still_limited_does_not_bounce() {
             "not before the reset"
         );
 
-        std::thread::sleep(std::time::Duration::from_millis(2_200));
+        pass_time(HOUR);
         // The provider still reports the old (now past) reset time.
         assert_eq!(
             a.return_account_home_if_reset(),
@@ -357,10 +358,10 @@ fn account_failover_return_home_still_limited_does_not_bounce() {
         crate::provider::account_failover::record_account_exhausted(
             AccountProviderKind::Claude,
             "claude-otter",
-            Some(chrono::Utc::now().timestamp() + 1),
+            Some(chrono::Utc::now().timestamp() + 2 * HOUR),
         );
         world.set("claude-otter", FakeAccountBehavior::Ok);
-        std::thread::sleep(std::time::Duration::from_millis(1_200));
+        pass_time(HOUR);
         assert_eq!(
             a.return_account_home_if_reset(),
             vec![AccountProviderKind::Claude]

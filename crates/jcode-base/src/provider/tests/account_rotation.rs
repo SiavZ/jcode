@@ -247,7 +247,7 @@ fn a_restarted_daemon_stays_off_a_spent_account_until_its_reset() {
     with_account_failover_env(|| {
         store_claude_accounts(2);
         let world = Arc::new(FakeAccountWorld::default());
-        let resets_at = chrono::Utc::now().timestamp() + 3;
+        let resets_at = chrono::Utc::now().timestamp() + HOUR;
         world.set(
             "claude-otter",
             FakeAccountBehavior::InStreamUsageLimit { resets_at },
@@ -272,7 +272,7 @@ fn a_restarted_daemon_stays_off_a_spent_account_until_its_reset() {
             after.return_account_home_if_reset()
         };
         assert!(restart().is_empty(), "claude-otter is still out of usage");
-        std::thread::sleep(std::time::Duration::from_millis(3_200));
+        pass_time(HOUR);
         assert_eq!(restart(), [AccountProviderKind::Claude]);
 
         // Another subscription under the same label is not the one that ran out.
@@ -280,7 +280,7 @@ fn a_restarted_daemon_stays_off_a_spent_account_until_its_reset() {
         crate::provider::account_failover::record_account_exhausted(
             kind,
             "claude-otter",
-            Some(resets_at + 3600),
+            Some(resets_at + HOUR),
         );
         assert!(restart().is_empty());
         crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
@@ -297,7 +297,7 @@ fn returns_home_after_reset_at_turn_start() {
     with_account_failover_env(|| {
         store_claude_accounts(2);
         let world = Arc::new(FakeAccountWorld::default());
-        let resets_at = chrono::Utc::now().timestamp() + 2;
+        let resets_at = chrono::Utc::now().timestamp() + HOUR;
         world.set(
             "claude-otter",
             FakeAccountBehavior::InStreamUsageLimit { resets_at },
@@ -314,7 +314,7 @@ fn returns_home_after_reset_at_turn_start() {
             Some("claude-fox".to_string())
         );
 
-        std::thread::sleep(std::time::Duration::from_millis(2_200));
+        pass_time(HOUR);
         world.set("claude-otter", FakeAccountBehavior::Ok);
         assert_eq!(
             a.return_account_home_if_reset(),
@@ -335,12 +335,12 @@ fn returns_home_after_reset_at_turn_start() {
         world.set(
             "claude-otter",
             FakeAccountBehavior::InStreamUsageLimit {
-                resets_at: chrono::Utc::now().timestamp() + 1,
+                resets_at: chrono::Utc::now().timestamp() + 2 * HOUR,
             },
         );
         assert_eq!(complete_text(&rt, &a).unwrap(), "hi from claude-fox");
         write_provider_config("account_failover_return_home = false");
-        std::thread::sleep(std::time::Duration::from_millis(1_200));
+        pass_time(HOUR);
         assert!(a.return_account_home_if_reset().is_empty());
         assert_eq!(
             a.account_pin(AccountProviderKind::Claude)

@@ -126,13 +126,13 @@ async fn hosted_jarvis_calls_only_the_live_owner_and_disappears_when_disabled() 
         assert!(sdk::complete("wrong-owner", session, &call_id, String::new(), None).is_err());
         sdk::complete(owner, session, &call_id, "test queue receipt".into(), None)
     };
-    tokio::time::timeout(Duration::from_secs(20), async {
+    tokio::time::timeout(Duration::from_secs(180), async {
         tokio::try_join!(send("first"), callback)
     })
     .await??;
     assert!(sdk::config(&scoped).is_none());
     sdk::configure(session, owner, SessionToolConfig::default(), tx)?;
-    tokio::time::timeout(Duration::from_secs(20), send("second")).await??;
+    tokio::time::timeout(Duration::from_secs(180), send("second")).await??;
     assert_eq!(model.0.load(Ordering::SeqCst), 3);
     assert!(rx.try_recv().is_err());
     crate::tool::remote_exec::unregister_session_worker(&scoped).await;

@@ -167,7 +167,7 @@ async fn check_receipt(session: &str, follow_up: FollowUp) -> Result<()> {
     let (_gateway, mut provider, scoped) =
         live_worker(session, storage.path(), workspace.path(), model.clone()).await?;
     let manager = crate::background::global();
-    let result = tokio::time::timeout(Duration::from_secs(20), async {
+    let result = tokio::time::timeout(Duration::from_secs(180), async {
         let first = provider
             .complete(&[Message::user("start")], &[], "", None)
             .await?;

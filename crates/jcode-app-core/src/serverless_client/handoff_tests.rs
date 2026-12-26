@@ -202,7 +202,8 @@ async fn after_submission(response: &[u8]) -> Result<String> {
         socket.read_exact(&mut body).await.unwrap();
         socket.get_mut().write_all(response).await.unwrap();
     };
-    tokio::time::timeout(Duration::from_secs(5), async {
+    // Only a hang guard: building the client can take seconds on a busy Mac.
+    tokio::time::timeout(Duration::from_secs(180), async {
         let ((), result) = tokio::join!(
             server,
             send_turn(&gateway, "delivery", "grant", "anthropic", "hello")

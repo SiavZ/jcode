@@ -118,6 +118,8 @@ struct SessionState {
     child: Option<Arc<ChildHandle>>,
     /// Claude session id to resume when the next child starts.
     resume_id: Option<String>,
+    /// Account of the last child, whose session `resume_id` is.
+    resume_account: Option<ClaudeCodeInstance>,
     /// Whether the current Claude session already saw this conversation.
     seeded: bool,
     /// Fingerprints of the last request and the native output it produced.

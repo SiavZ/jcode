@@ -120,7 +120,7 @@ async fn cancelling_before_the_turn_sends_never_delivers_the_prompt() {
 }
 
 /// A provider with a second account, `personal`, and that account's home.
-fn with_personal_account(fake: &Fake) -> (ClaudeCodeProvider, PathBuf) {
+pub(super) fn with_personal_account(fake: &Fake) -> (ClaudeCodeProvider, PathBuf) {
     let other_home = fake.root.join("personal");
     let provider = ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
         instances: vec![

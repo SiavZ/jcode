@@ -7,12 +7,18 @@ use super::*;
 pub(super) struct TurnProof {
     unsettled: usize,
     acted: bool,
+    /// The gateway named the turn's own request. An older one never does.
+    root_named: bool,
+    /// A request that was not named as the turn's own gave a complete answer.
+    other_ended: bool,
     refusal: Option<anyhow::Error>,
 }
 
 impl TurnProof {
     fn refusal(&mut self, body: &str) -> Option<anyhow::Error> {
-        if self.unsettled > 0 || self.acted {
+        // Without a named request the complete answer may be the turn's own.
+        let maybe_answered = self.other_ended && !self.root_named;
+        if self.unsettled > 0 || self.acted || maybe_answered {
             return None;
         }
         self.refusal
@@ -34,7 +40,10 @@ impl Call {
             proof: turn.clone(),
             root,
         };
-        call.turn().unsettled += 1;
+        let mut turn = call.turn();
+        turn.unsettled += 1;
+        turn.root_named |= root;
+        drop(turn);
         call
     }
 
@@ -69,6 +78,7 @@ impl Call {
             StreamEvent::ToolUseStart { .. } if runs_tools || !self.root => self.acted(),
             // The turn's own answer is complete, or its tools run next.
             StreamEvent::MessageEnd { .. } if self.root => self.acted(),
+            StreamEvent::MessageEnd { .. } => self.turn().other_ended = true,
             StreamEvent::SoftInterruptRelayed { .. } => self.acted(),
             event if crate::network_retry::stream_event_commits_work(event) => self.acted(),
             _ => {}

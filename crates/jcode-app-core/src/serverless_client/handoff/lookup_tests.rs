@@ -73,6 +73,10 @@ async fn explicit_stop_wakes_pending_receipt_get_and_cancels_once() {
                 .await
                 .unwrap();
             tokio::time::sleep(Duration::from_millis(20)).await;
+            // A frozen clock moves only when everybody waits for a timer, such
+            // as the polling backoff or the HTTP timeout.
+            tokio::time::pause();
+            let stopped = tokio::time::Instant::now();
             crate::turn_cancel_registry::remote::fire(session);
             crate::turn_cancel_registry::remote::fire(session);
             let (mut cancel, headers) = next_request(&listener).await;
@@ -82,16 +86,24 @@ async fn explicit_stop_wakes_pending_receipt_get_and_cancels_once() {
             assert_eq!(header(&headers, GRANT_HEADER), "grant");
             reply(&mut cancel, "application/json", "{}").await;
             // Keep a stalled GET open until the client has observed Stop.
-            lookup
+            (lookup, stopped)
         };
-        let (_held, result) = tokio::time::timeout(Duration::from_millis(1500), async {
-            tokio::join!(
-                server,
-                send_turn(&url, session, "grant", "anthropic", "hello")
-            )
-        })
-        .await
-        .expect("Stop waited for polling backoff or HTTP timeout");
+        let client = async {
+            let result = send_turn(&url, session, "grant", "anthropic", "hello").await;
+            let ended = tokio::time::Instant::now();
+            tokio::time::resume();
+            (result, ended)
+        };
+        let ((_held, stopped), (result, ended)) =
+            tokio::time::timeout(Duration::from_secs(180), async {
+                tokio::join!(server, client)
+            })
+            .await
+            .expect("Stop did not end the lookup");
+        assert!(
+            ended - stopped < Duration::from_secs(1),
+            "Stop waited for polling backoff or HTTP timeout: {session}"
+        );
         let error = result.unwrap_err();
         assert_eq!(turn_stop(&format!("{error:#}")), Some(TurnStop::Cancelled));
         assert!(
@@ -205,7 +217,7 @@ async fn lost_terminal_frame_recovers_from_real_gateway_transcript() {
     let grant = signer.issue(
         &TenantId::remote("recovery-tenant").unwrap(),
         "anthropic",
-        60,
+        600,
     );
     let gateway = ServerlessGateway::start_with_handlers(
         "127.0.0.1:0".parse().unwrap(),

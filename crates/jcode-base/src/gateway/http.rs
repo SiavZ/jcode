@@ -71,7 +71,7 @@ pub(super) async fn handle_http(
     let path = parts.next().unwrap_or("").split('?').next().unwrap_or("");
     let reply = match (method, path) {
         ("GET", "/health") => response(200, "OK", &serde_json::json!({"status":"ok", "version":jcode_build_meta::version(), "gateway":true, "working_dir":default_client_working_dir()}).to_string()),
-        ("POST", "/pair") => pair(&bytes[end+4..end+4+length], &authority),
+        ("POST", "/pair") => pair(&bytes[end+4..end+4+length], &authority).await,
         ("OPTIONS", _) => b"HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Max-Age: 86400\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
         _ => response(404, "Not Found", "{\"error\":\"Not found\"}"),
     };
@@ -79,7 +79,7 @@ pub(super) async fn handle_http(
     stream.shutdown().await?;
     Ok(())
 }
-fn pair(body: &[u8], authority: &Authority) -> Vec<u8> {
+async fn pair(body: &[u8], authority: &Authority) -> Vec<u8> {
     #[derive(serde::Deserialize)]
     struct Pair {
         code: String,
@@ -91,10 +91,10 @@ fn pair(body: &[u8], authority: &Authority) -> Vec<u8> {
         Ok(request) => request,
         Err(_) => return response(400, "Bad Request", "{\"error\":\"Invalid JSON\"}"),
     };
-    match authority.update(|registry| {
+    match authority.update_off_runtime(move |registry| {
         anyhow::ensure!(registry.validate_code(&request.code), "Invalid or expired pairing code");
         Ok(registry.pair_device(request.device_id, request.device_name, request.apns_token))
-    }) {
+    }).await {
         Ok(token) => response(200, "OK", &serde_json::json!({"token":token, "server_name":"jcode", "server_version":jcode_build_meta::version(), "working_dir":default_client_working_dir()}).to_string()),
         Err(error) if error.to_string() == "Invalid or expired pairing code" => response(401, "Unauthorized", "{\"error\":\"Invalid or expired pairing code\"}"),
         Err(error) => {

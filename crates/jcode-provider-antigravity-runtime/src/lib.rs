@@ -6,6 +6,7 @@
 // ├── crates/jcode-env/src/lib.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/model_change_tests.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/rpc.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/transport.rs
@@ -309,16 +310,19 @@ impl Provider for AntigravityProvider {
                     }
                     let (_, _, agent) = slot.as_mut().context("Missing ACP agent")?;
                     agent.validate_prompt(&task)?;
-                    prompt_started = true;
                     agent.prompt(&model, &task, &tx, || {
+                        prompt_started = true;
                         if let Some(opened) = opened.take() { let _ = opened.send(Ok(())); }
                     }).await
                 } => result
             };
             if let Err(error) = result {
-                if slot.is_some() && (!prompt_started || error.is::<rpc::ServiceUnavailable>()) {
-                    // Local rejection or a complete 503 RPC response leaves the transport usable.
-                    // Retain it even when the server cannot load old sessions.
+                if slot.as_ref().is_some_and(|(_, _, agent)| agent.answered())
+                    && (!prompt_started || error.is::<rpc::ServiceUnavailable>())
+                {
+                    // Local rejection, a refused model change or a complete 503 RPC response
+                    // leaves the transport usable. Retain it even when the server cannot load
+                    // old sessions: the same turn may be sent again, for example at a reset.
                     fail(opened, &tx, error).await;
                     return;
                 }
@@ -454,5 +458,7 @@ impl Provider for AntigravityProvider {
 #[path = "antigravity_tests.rs"]
 mod antigravity_tests;
 
+#[cfg(all(test, unix))]
+mod model_change_tests;
 #[cfg(all(test, unix))]
 mod session_restore_tests;

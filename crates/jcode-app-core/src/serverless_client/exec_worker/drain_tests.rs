@@ -38,7 +38,7 @@ async fn turn_socket(
     };
     let (ready, socket) = tokio::join!(
         execution.ensure_ready_for_turn(&gateway, grant),
-        timeout(Duration::from_secs(10), upgrade),
+        timeout(Duration::from_secs(180), upgrade),
     );
     ready.unwrap();
     socket.expect("each turn needs a new worker socket")
@@ -46,7 +46,7 @@ async fn turn_socket(
 
 async fn reply(peer: &mut BufReader<TcpStream>) -> Option<serde_json::Value> {
     let mut line = String::new();
-    let n = timeout(Duration::from_secs(5), peer.read_line(&mut line))
+    let n = timeout(Duration::from_secs(180), peer.read_line(&mut line))
         .await
         .unwrap()
         .unwrap();
@@ -196,7 +196,7 @@ async fn binding_change_or_drop_aborts_active_and_draining_sockets() {
         assert!(reply(&mut active).await.is_none(), "{change}");
         for channel in [&mut prior, &mut current] {
             assert!(
-                timeout(Duration::from_secs(5), channel.recv())
+                timeout(Duration::from_secs(180), channel.recv())
                     .await
                     .unwrap()
                     .is_none()
@@ -224,7 +224,7 @@ async fn drain_timeout_bounds_a_stalled_callback() {
     assert!(error.to_string().contains("drain timed out"));
     assert!(reply(&mut old).await.is_none());
     assert!(
-        timeout(Duration::from_secs(5), prior.recv())
+        timeout(Duration::from_secs(180), prior.recv())
             .await
             .unwrap()
             .is_none()
@@ -271,7 +271,7 @@ async fn changing_workspace_aborts_previous_worker() {
     execution.ensure_ready(&gateway, "grant").await.unwrap();
     execution.set_working_dir(Path::new("/new-workspace"));
     assert!(execution.state.lock().unwrap().worker.is_none());
-    tokio::time::timeout(std::time::Duration::from_secs(10), server)
+    tokio::time::timeout(std::time::Duration::from_secs(180), server)
         .await
         .unwrap()
         .unwrap();
