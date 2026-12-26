@@ -224,7 +224,11 @@ impl BackgroundTaskManager {
                 .filter(|task| !task.tool_name.starts_with("selfdev"))
                 .map(|task| {
                     let (notify, wake) = *task.delivery_flags.borrow();
-                    wakes.insert(task.task_id.clone(), wake);
+                    let recorded = ReloadWake {
+                        recorded: wake,
+                        left: false,
+                    };
+                    wakes.insert(task.task_id.clone(), recorded);
                     WaitedTask {
                         task_id: task.task_id.clone(),
                         status_path: task.status_path.clone(),
@@ -262,25 +266,33 @@ impl BackgroundTaskManager {
                 continue;
             }
             status.notify = task.notify;
-            let wake = task.wake && self.wakes_after_reload(&task.task_id);
+            let wake = lock_ignoring_poison(&self.reload_wakes)
+                .get(&task.task_id)
+                .is_some_and(|wake| wake.recorded);
             completions.push(self.completion_event(&status, wake).await);
         }
         if completions.is_empty() || self.append_pending_completions(completions.clone()).await {
             return;
         }
-        // The next daemon will not know of them. A host was not asked yet, since
-        // that was left to the next daemon: let this one ask.
-        let external =
-            crate::config::config().server.wake_mode == crate::config::WakeMode::External;
-        for completion in completions.into_iter().filter(|task| external && task.wake) {
-            lock_ignoring_poison(&self.reload_wakes).insert(completion.task_id.clone(), false);
-            Bus::global().publish(BusEvent::BackgroundTaskCompleted(completion));
+        // The next daemon will not know of them, so this one wakes for them. It
+        // gets those back that it had left to the record.
+        for completion in completions {
+            let wake = lock_ignoring_poison(&self.reload_wakes).remove(&completion.task_id);
+            if wake.is_some_and(|wake| wake.left) {
+                Bus::global().publish(BusEvent::BackgroundTaskCompleted(completion));
+            }
         }
     }
 
-    /// Whether a running reload leaves the wake of this task to the next daemon.
-    pub fn wakes_after_reload(&self, task_id: &str) -> bool {
-        lock_ignoring_poison(&self.reload_wakes).get(task_id) == Some(&true)
+    /// Leave the wake for this task to the next daemon, if a running reload
+    /// records it. When the record cannot take the task, it is published again.
+    pub fn leave_wake_to_reload(&self, task_id: &str) -> bool {
+        let mut wakes = lock_ignoring_poison(&self.reload_wakes);
+        let Some(wake) = wakes.get_mut(task_id) else {
+            return false;
+        };
+        wake.left |= wake.recorded;
+        wake.recorded
     }
 
     /// Say whether the next daemon wakes for this task, if a reload records it.
@@ -312,11 +324,19 @@ impl BackgroundTaskManager {
             crate::logging::warn(&format!("Cannot change a reload completion: {error:#}"));
             return false;
         }
-        if let Some(wakes) = lock_ignoring_poison(&self.reload_wakes).get_mut(task_id) {
-            *wakes = wake;
+        if let Some(known) = lock_ignoring_poison(&self.reload_wakes).get_mut(task_id) {
+            known.recorded = wake;
         }
         true
     }
+}
+
+/// The wake for a task that a reload waits for.
+pub(super) struct ReloadWake {
+    /// The record asks the next daemon for it.
+    recorded: bool,
+    /// This daemon did not start it, because the record asks for it.
+    left: bool,
 }
 
 /// A task a reload waits for, with the delivery it asked for.

@@ -94,27 +94,8 @@ fn attach_while(
 ) -> Heard {
     let id = id.to_string();
     daemon(&cli.restarted(), move |server| async move {
-        let mut bus = Bus::global().subscribe();
+        let bus = Bus::global().subscribe();
         let mut client = Client::connect(&server, &id, &[]).await;
-        let monitor = async {
-            loop {
-                if let Ok(BusEvent::BackgroundTaskCompleted(task)) = bus.recv().await
-                    && task.session_id == id
-                {
-                    crate::server::background_tasks::dispatch_background_task_completion(
-                        &task,
-                        &server.sessions,
-                        &server.soft_interrupt_queues,
-                        &server.swarm_state.members,
-                        &server.swarm_state.swarms_by_id,
-                        &server.event_history,
-                        &server.event_counter,
-                        &server.swarm_event_tx,
-                    )
-                    .await;
-                }
-            }
-        };
         let heard = StdMutex::new(Heard::default());
         let host = async {
             loop {
@@ -138,7 +119,7 @@ fn attach_while(
             }
         };
         tokio::select! {
-            () = monitor => {}
+            () = monitor(&server, &id, bus) => {}
             () = host => {}
             _ = futures::future::join(also, tokio::time::sleep(DAY / 2)) => {}
         }
@@ -355,7 +336,7 @@ fn a_reload_completion_the_old_daemon_ran_does_not_wake_again() {
         let mut client = Client::connect(&server, &session, &[]).await;
         client.until(attached).await;
         pass(Duration::from_secs(5)).await;
-        dispatch(&server, &session).await;
+        dispatch(&server, &finished(&session)).await;
         pass(Duration::from_secs(60)).await;
     });
     assert_eq!(runs(&cli, TASK), 1, "{:?}", cli.sent());
@@ -387,7 +368,7 @@ fn a_reload_completion_posted_to_a_t3_thread_does_not_wake_again() {
     crate::session_env::record_t3_host_env(&id, &env);
     let session = id.clone();
     daemon(&cli, move |server| async move {
-        dispatch(&server, &session).await;
+        dispatch(&server, &finished(&session)).await;
         let post = crate::server::background_tasks::DETACHED_T3_POSTS
             .lock()
             .unwrap()
@@ -404,10 +385,20 @@ fn a_reload_completion_posted_to_a_t3_thread_does_not_wake_again() {
     assert_eq!(runs(&cli, TASK), 0, "{:?}", cli.sent());
 }
 
-/// Dispatch the completion as the daemon's monitor does.
-async fn dispatch(server: &Server, id: &str) {
+/// Dispatch the ends of the tasks of a session, as the daemon does.
+async fn monitor(server: &Server, id: &str, mut bus: tokio::sync::broadcast::Receiver<BusEvent>) {
+    loop {
+        if let Ok(BusEvent::BackgroundTaskCompleted(task)) = bus.recv().await
+            && task.session_id == id
+        {
+            dispatch(server, &task).await;
+        }
+    }
+}
+
+async fn dispatch(server: &Server, task: &crate::bus::BackgroundTaskCompleted) {
     crate::server::background_tasks::dispatch_background_task_completion(
-        &finished(id),
+        task,
         &server.sessions,
         &server.soft_interrupt_queues,
         &server.swarm_state.members,
@@ -419,55 +410,5 @@ async fn dispatch(server: &Server, id: &str) {
     .await;
 }
 
-/// Attach a host to a daemon that reloads, and waits for a task that ends.
-fn reload_that_waits(cli: &Arc<Cli>, id: &str) -> Heard {
-    let session = id.to_string();
-    attach_while(cli, id, async move {
-        pass(Duration::from_secs(5)).await;
-        let tasks = crate::background::global();
-        let work = |output: std::path::PathBuf| async move {
-            tokio::time::sleep(Duration::from_secs(2)).await;
-            std::fs::write(output, TASK)?;
-            Ok(crate::background::TaskResult::completed(Some(0)))
-        };
-        tasks
-            .spawn_with_notify("bash", None, &session, true, true, work)
-            .await;
-        assert_eq!(tasks.abort_live_tasks_for_reload().await, 0);
-    })
-}
-
-/// R3A-1: a task ends while the reload waits for it, with a host attached. Only
-/// the next daemon asks the host.
-#[test]
-fn a_host_is_asked_once_for_a_reload_completion_of_the_wait() {
-    if !alone("a_host_is_asked_once_for_a_reload_completion_of_the_wait") {
-        return;
-    }
-    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
-    let _external = jcode_env::EnvVarGuard::set("JCODE_WAKE_MODE", "external");
-    let cli = Cli::new("");
-    let id = idle_session();
-    let shown = |wakes| Heard { notices: 1, wakes };
-    assert_eq!(reload_that_waits(&cli, &id), shown(0));
-    assert_eq!(attach(&cli, &id), shown(1));
-    assert_eq!(attach(&cli, &id), Heard::default());
-    assert_eq!(runs(&cli, TASK), 1, "{:?}", cli.sent());
-}
-
-/// R3A-1: the same, and the record cannot take the task. The next daemon will
-/// not know of it, so the old one asks.
-#[test]
-fn a_host_is_asked_at_once_for_a_reload_completion_the_record_cannot_take() {
-    if !alone("a_host_is_asked_at_once_for_a_reload_completion_the_record_cannot_take") {
-        return;
-    }
-    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
-    let _external = jcode_env::EnvVarGuard::set("JCODE_WAKE_MODE", "external");
-    let cli = Cli::new("");
-    let id = idle_session();
-    std::fs::create_dir_all(record()).unwrap();
-    assert_eq!(reload_that_waits(&cli, &id).wakes, 1);
-    assert_eq!(attach(&cli, &id), Heard::default());
-    assert_eq!(runs(&cli, TASK), 1, "{:?}", cli.sent());
-}
+#[path = "reload_wait.rs"]
+mod reload_wait;

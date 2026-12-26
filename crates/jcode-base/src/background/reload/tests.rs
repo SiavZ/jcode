@@ -130,7 +130,7 @@ async fn a_task_that_ends_while_the_reload_waits_is_recorded_at_once() -> Result
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let live = manager.is_live_task(&second);
-        assert!(manager.wakes_after_reload(&first));
+        assert!(manager.leave_wake_to_reload(&first));
         // One before its record is written, one after.
         assert!(manager.set_wake_after_reload(&first, false).await);
         assert!(manager.set_wake_after_reload(&second, false).await);
@@ -156,5 +156,47 @@ async fn a_task_that_ends_while_the_reload_waits_is_recorded_at_once() -> Result
         }
     }
     assert_eq!(shown, [(first, true), (second, true)]);
+    Ok(())
+}
+
+/// The record cannot take two tasks. A daemon that left the wake of one to the
+/// record gets that one back. It woke for the other itself.
+#[tokio::test]
+async fn only_a_wake_that_was_left_to_the_reload_comes_back() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let manager = BackgroundTaskManager::with_output_dir(dir.path().into());
+    std::fs::create_dir(dir.path().join("reload-pending-completions.json"))?;
+    let mut events = Bus::global().subscribe();
+    let (end, _) = tokio::sync::broadcast::channel::<()>(1);
+    let spawn = async || {
+        let mut ended = end.subscribe();
+        let wait = |_| async move {
+            ended.recv().await?;
+            Ok(crate::background::TaskResult::completed(Some(0)))
+        };
+        let spawned = manager.spawn_with_notify("bash", None, "refused", true, true, wait);
+        spawned.await.task_id
+    };
+    let (left, own) = (spawn().await, spawn().await);
+    let reload = manager.abort_live_tasks_for_reload_with_grace(Duration::from_secs(60));
+    let ends = async {
+        assert!(manager.leave_wake_to_reload(&left));
+        end.send(()).unwrap();
+    };
+    tokio::join!(biased; reload, ends);
+    let mut told = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let BusEvent::BackgroundTaskCompleted(task) = event
+            && task.session_id == "refused"
+        {
+            told.push(task.task_id);
+        }
+    }
+    let times = |id: &String| told.iter().filter(|told| *told == id).count();
+    assert_eq!((times(&left), times(&own)), (2, 1));
+    assert!(
+        !manager.leave_wake_to_reload(&left),
+        "this daemon wakes now"
+    );
     Ok(())
 }

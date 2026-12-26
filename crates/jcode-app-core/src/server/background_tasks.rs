@@ -211,9 +211,17 @@ async fn wake_for_background_completion(
     soft_interrupt_queues: &SessionInterruptQueues,
     swarm: LiveTurnSwarmContext,
 ) {
-    // A host names no wake in its answer. The next daemon asks it, so this one,
-    // which is about to end, must not.
-    if host_starts_turns() && crate::background::global().wakes_after_reload(task_id) {
+    // During a reload this daemon is about to end, and a turn it starts now ends
+    // with it. No client hands the record to a headless worker, but the next
+    // daemon continues a turn of it that was cut off.
+    let headless = {
+        let members = swarm.members.read().await;
+        let member = members.get(session_id);
+        member.is_some_and(|member| member.is_headless)
+    };
+    if (host_starts_turns() || !headless)
+        && crate::background::global().leave_wake_to_reload(task_id)
+    {
         return;
     }
     if emit_external_wake(
