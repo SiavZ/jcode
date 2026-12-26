@@ -151,7 +151,9 @@ pub(crate) fn lock_store(home: &Path, store_name: &str) -> Result<StoreLockGuard
             .unwrap_or_else(|e| e.into_inner());
     }
     if owner.thread.is_none() {
-        owner.file = Some(open_store_lock(&home, &path)?);
+        // A release wakes one waiter. If this is the one, it passes that on.
+        owner.file =
+            Some(open_store_lock(&home, &path).inspect_err(|_| lock.available.notify_one())?);
         owner.thread = Some(thread);
     }
     owner.depth += 1;

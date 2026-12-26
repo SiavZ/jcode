@@ -141,6 +141,38 @@ fn store_lock_provider_transactions_preserve_concurrent_accounts() {
     assert!(claude.iter().all(|a| a.access == "new" && a.expires == 42));
 }
 
+/// A release wakes one waiter. When that one could not open the lock file, it
+/// gave up without waking the next, which then waited forever for a free lock.
+#[cfg(unix)]
+#[test]
+fn a_waiter_that_cannot_open_the_store_lets_the_next_one_try() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
+    let home = tempfile::tempdir().unwrap();
+    let held = lock_store(home.path(), "auth.json").unwrap();
+    let (done_tx, done) = std::sync::mpsc::channel();
+    for _ in 0..2 {
+        let (home, done_tx) = (home.path().to_path_buf(), done_tx.clone());
+        std::thread::spawn(move || {
+            done_tx
+                .send(lock_store(&home, "auth.json").is_err())
+                .unwrap();
+        });
+    }
+    // The lock map, the holder and both waiters.
+    while Arc::strong_count(&held.lock) < 4 {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    // Others may write here now, so nobody opens the store any more.
+    std::fs::set_permissions(home.path(), std::fs::Permissions::from_mode(0o777)).unwrap();
+    drop(held);
+    for waiter in 1..=2 {
+        let refused = done.recv_timeout(Duration::from_secs(30));
+        assert_eq!(refused, Ok(true), "waiter {waiter}");
+    }
+}
+
 #[test]
 fn store_lock_rejects_invalid_names() {
     let home = tempfile::tempdir().unwrap();
