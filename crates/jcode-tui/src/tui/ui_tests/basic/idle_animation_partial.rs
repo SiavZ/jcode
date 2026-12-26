@@ -374,8 +374,9 @@ fn a_full_screen_overlay_stops_the_decorative_animation_cadence() {
 /// shrinks to zero rows, so nothing animates there either.
 #[test]
 fn animation_cadence_implies_the_renderer_published_animated_rows() {
-    let _lock = viewport_snapshot_test_lock();
     pin_full_tier();
+    let _idle_animation = IdleAnimationEnvGuard::enable();
+    let _lock = viewport_snapshot_test_lock();
     clear_flicker_frame_history_for_tests();
 
     let screens: Vec<(&str, TestState)> = vec![
@@ -394,6 +395,7 @@ fn animation_cadence_implies_the_renderer_published_animated_rows() {
         ),
     ];
 
+    let mut animated_frames = 0;
     for (name, state) in screens {
         for (width, height) in [(160u16, 48u16), (100, 40), (80, 24), (60, 12), (40, 8)] {
             let _ = render_full(&state, width, height);
@@ -405,8 +407,10 @@ fn animation_cadence_implies_the_renderer_published_animated_rows() {
                  cadence but no animated rows were published, so every tick \
                  becomes a full-frame render that changes nothing"
             );
+            animated_frames += usize::from(paces_animation);
         }
     }
+    assert!(animated_frames > 0, "no screen animated");
 }
 
 /// The cadence is derived from what the renderer last published, so the obvious
@@ -466,6 +470,8 @@ fn the_animation_can_still_start_from_a_state_with_nothing_published() {
 fn copying_only_the_animated_rows_matches_cloning_the_whole_frame() {
     use ratatui::layout::Rect;
 
+    pin_full_tier();
+    let _idle_animation = IdleAnimationEnvGuard::enable();
     let _lock = viewport_snapshot_test_lock();
     clear_flicker_frame_history_for_tests();
 
@@ -473,9 +479,8 @@ fn copying_only_the_animated_rows_matches_cloning_the_whole_frame() {
         let idle = idle_animation_state(1.0);
         let terminal = render_full(&idle, width, height);
         let base = terminal.backend().buffer().clone();
-        let Some(area) = crate::tui::ui::last_idle_animation_area() else {
-            continue;
-        };
+        let area = crate::tui::ui::last_idle_animation_area()
+            .unwrap_or_else(|| panic!("no animated rows at {width}x{height}"));
 
         // `optimized` mirrors the real path: one full seed, then per-tick copies
         // of just the animated rectangle. `naive` re-clones everything each tick.
