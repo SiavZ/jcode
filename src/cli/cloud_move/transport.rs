@@ -49,7 +49,12 @@ pub(super) fn retry_ssh<T>(host: &str, what: &str, mut op: impl FnMut() -> Resul
                         "connection to `{host}` dropped during {what}, retrying ({attempt}/{SSH_ATTEMPTS})"
                     ),
                 );
-                std::thread::sleep(std::time::Duration::from_secs(2 * attempt as u64));
+                let delay = if cfg!(test) {
+                    std::time::Duration::ZERO
+                } else {
+                    std::time::Duration::from_secs(2 * attempt as u64)
+                };
+                std::thread::sleep(delay);
                 attempt += 1;
             }
             other => return other,
@@ -523,6 +528,20 @@ impl Target {
             );
         }
         Ok(output.stdout)
+    }
+
+    /// Whether the host can confirm a finished return. Only an unknown command
+    /// means an older host: guessing "no" would drop the checkout protection.
+    pub(super) fn completion_supported(&self, host: &str) -> Result<bool> {
+        match retry_ssh(host, "completion probe", || {
+            self.run_remote(host, &["cloud", "complete-return", "--help"], None)
+        }) {
+            Ok(_) => Ok(true),
+            Err(error) if error.to_string().contains("unrecognized") => Ok(false),
+            Err(error) => {
+                Err(error.context("could not check how the cloud host completes a return"))
+            }
+        }
     }
 
     /// Same private channel as [`Self::exchange_credentials`], for the router
