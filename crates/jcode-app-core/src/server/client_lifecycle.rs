@@ -379,8 +379,6 @@ struct Connection<'a> {
     ask_user_responses: AskUserResponses,
     tool_approvals: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<Option<bool>>>>>,
     tool_approval_session: Option<String>,
-    // Held from Subscribe to the client's first `SetToolApproval`.
-    tool_approval_setup: Option<Arc<()>>,
     event_handle: tokio::task::JoinHandle<()>,
     stdin_forwarder: tokio::task::JoinHandle<()>,
 }

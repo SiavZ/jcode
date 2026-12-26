@@ -1,262 +1,175 @@
 // Purpose: Resolve a session client for gated agent calls and provider approval callbacks.
-// Invariants: Unroute only the matching sender, resolve the current client on each request and reject an explicit negative answer.
-// Outbound module/file tree:
-// crates/jcode-app-core/src/tool/client_approval.rs
-// ├── crates/jcode-app-core/src/tool/client_approval_tests.rs
-// ├── crates/jcode-app-core/src/tool/mod.rs
-// ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
-// ├── crates/jcode-base/src/logging.rs
-// ├── crates/jcode-base/src/storage.rs
-// ├── crates/jcode-base/src/util.rs
-// ├── crates/jcode-provider-core/src/lib.rs
-// ├── external: anyhow [runtime]
-// ├── external: serde_json [runtime]
-// ├── external: std [runtime]
-// └── external: tokio [runtime]
-// Inbound consuming file tree:
-// crates/jcode-app-core/src/tool/client_approval.rs
-// ├── crates/jcode-app-core/src/agent/planning.rs
-// ├── crates/jcode-app-core/src/tool/client_approval_tests.rs
-// ├── crates/jcode-app-core/src/tool/mod.rs
-// └── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// Invariants: Resolve the answering host on each request; with none left, only one that last declared full access, or a person's later prompt, lets a gated call run.
 //! Ask the attached client (an ACP host) to approve gated tool calls before they run.
 //! Off unless a connection routed the session's approvals to itself. A client that
-//! defers leaves the call to the session's own policy; one lost once asked rejects it.
+//! defers leaves the call to the session's own policy. Once no host routes the
+//! session, the notes on disk decide: see `client_approval_notes`.
 use super::{ClientInputRequest, ToolApprovalInputRequest, ToolContext, ToolExecutionMode};
 use anyhow::Result;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, RwLock};
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::Notify;
 
-type Client = UnboundedSender<ClientInputRequest>;
+#[path = "client_approval_notes.rs"]
+mod notes;
+#[path = "client_approval_routes.rs"]
+mod routing;
+use notes::exclusive;
+pub(crate) use notes::sweep as sweep_notes;
+pub(crate) use routing::waits_for_host;
+use routing::{Client, Route, read, routes, save_host};
+pub use routing::{bound, route, route_during_setup, stop_routing, turn_starts, unroute};
 
-/// The answering connection, and whether its host grants full access; `None`
-/// asks it at each turn start.
-type Host = (Client, Option<bool>);
-
-/// The answering host, one more clone per open approval, and the hosts it took
-/// over from: they answer again when it leaves.
-type Route = (Client, Option<bool>, Arc<()>, Vec<Host>);
-
-/// More refusals than this drop those of sessions that no longer exist.
-const MAX_REFUSALS: usize = 256;
-
-/// How long a turn waits for that answer. The ACP client may first spend 15 s
-/// posting the turn's wake to T3, then 3 s on each of two lookups.
+/// How long a turn waits for a host's access, or for a mute bridge's first
+/// word. The ACP client may first spend 15 s posting the turn's wake to T3,
+/// then 3 s on each of two lookups.
 const ACCESS_WAIT: std::time::Duration = std::time::Duration::from_secs(25);
 
-/// Session id -> the connection that answers its approvals. Kept apart from
-/// the Agent, whose input channel may belong to another attached client.
-static ROUTES: LazyLock<RwLock<HashMap<String, Route>>> = LazyLock::new(Default::default);
-/// Sessions a host routed, or a person sent a prompt to, in this daemon.
-static KNOWN: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(Default::default);
+/// Who answers a session may have changed: work kept for that looks again.
+static BACK: Notify = Notify::const_new();
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
-/// Notes of a session for a daemon that starts after this one: it has an
-/// approval nobody answered (`ROUTES` rules while it has the session) ...
-const LOST: &str = "lost-approvals";
-/// ... or a host answered its approvals once. That one stays.
-const HOSTED: &str = "approval-hosts";
-
-fn note(kind: &str, session_id: &str) -> Result<std::path::PathBuf> {
-    anyhow::ensure!(
-        !session_id.contains(['/', '\\']),
-        "not a session id: {session_id}"
-    );
-    Ok(crate::storage::jcode_dir()?.join(kind).join(session_id))
+fn back() {
+    BACK.notify_waiters();
+    super::ambient::nudge_schedule_runner();
 }
 
-/// Unreadable counts as noted: it is no permission.
-fn noted(kind: &str, session_id: &str) -> bool {
-    let noted = note(kind, session_id).and_then(|path| Ok(path.try_exists()?));
-    noted.unwrap_or(true)
-}
-
-/// Write the note. The caller holds a clone of the route, or its lock, so
-/// `forget` does not cross it.
-fn remember(kind: &str, session_id: &str) {
-    let written = note(kind, session_id).and_then(|path| {
-        if path.try_exists()? {
-            return Ok(());
+async fn until(done: impl Fn() -> bool) {
+    loop {
+        let back = BACK.notified();
+        tokio::pin!(back);
+        back.as_mut().enable();
+        if done() {
+            return;
         }
-        crate::util::run_blocking_io(|| crate::storage::write_bytes(&path, b""))
-    });
-    if let Err(error) = written {
-        crate::logging::warn(&format!(
-            "Could not note {session_id} under {kind}: {error:#}"
-        ));
+        back.await;
     }
 }
 
-fn known(session_id: &str) {
-    let mut known = KNOWN.write().unwrap_or_else(|e| e.into_inner());
-    known.insert(session_id.to_string());
+/// Whether a session made at `created` may go on at daemon start, when nobody
+/// is there: no host is responsible, or it left full access.
+pub(crate) fn runs_alone(session_id: &str, created: chrono::DateTime<chrono::Utc>) -> bool {
+    !waits_for_host(session_id)
+        && (notes::full(session_id).is_some() || !notes::predates_notes(created))
 }
 
-/// An earlier daemon left an open approval, or a host that is not back yet.
-fn left_by_earlier_daemon(session_id: &str) -> bool {
-    let known = KNOWN.read().unwrap_or_else(|e| e.into_inner());
-    noted(LOST, session_id) || (!known.contains(session_id) && noted(HOSTED, session_id))
+/// Wait until the session's host routes again or a person prompts.
+pub(crate) async fn host_or_person(session_id: &str) {
+    until(|| !waits_for_host(session_id)).await;
 }
 
-fn forget(session_id: &str) {
-    let removed = note(LOST, session_id).and_then(|path| match std::fs::remove_file(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
-        _ => Ok(()),
-    });
-    if let Err(error) = removed {
-        crate::logging::warn(&format!(
-            "Gated calls of {session_id} stay refused after a restart: {error:#}"
-        ));
-    }
-}
-
-/// Before `client` attaches to a session whose approvals it is going to route:
-/// it is asked from now on, after the host that answers already. While the
-/// caller keeps the result, a lost `client` counts as lost with an approval open.
-#[must_use]
-pub fn route_during_setup(session_id: &str, client: Client) -> Arc<()> {
-    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    remember(HOSTED, session_id);
-    known(session_id);
-    let route = routes
-        .entry(session_id.to_string())
-        .and_modify(|route| route.3.push((client.clone(), None)))
-        .or_insert_with(|| (client, None, Arc::default(), vec![]));
-    Arc::clone(&route.2)
-}
-
-/// Route this session's approvals to `client` (`set_tool_approval`).
-pub fn route(session_id: &str, client: Client, full_access: Option<bool>) {
-    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    remember(HOSTED, session_id);
-    known(session_id);
-    let (open, mut older) = match routes.remove(session_id) {
-        Some((host, access, open, mut older)) => {
-            older.push((host, access));
-            (open, older)
-        }
-        None => Default::default(),
+/// A bridge from before `routes_tool_approvals` drops what it is asked during
+/// its attach. Wait for its first word, or go on without it.
+async fn first_word(session_id: &str) {
+    let mute = || {
+        let routes = read();
+        let host = routes.get(session_id).and_then(Route::answering);
+        host.is_some_and(|host| host.mute)
     };
-    older.retain(|(host, _)| !host.is_closed() && !host.same_channel(&client));
-    if Arc::strong_count(&open) == 1 {
-        forget(session_id);
-    }
-    routes.insert(session_id.to_string(), (client, full_access, open, older));
-}
-
-/// Stop routing to `client`; a newer connection's route stays.
-pub fn unroute(session_id: &str, client: &Client) {
-    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    let Some(route) = routes.get_mut(session_id) else {
+    if !mute() {
         return;
-    };
-    route.3.retain(|(host, _)| !host.same_channel(client));
-    if route.0.same_channel(client) {
-        if Arc::strong_count(&route.2) > 1 {
-            refuse(route);
-            remember(LOST, session_id);
-            prune(&mut routes, MAX_REFUSALS, |id| {
-                crate::session::session_path(id).is_ok_and(|p| matches!(p.try_exists(), Ok(false)))
-            });
-        } else {
-            fall_back(&mut routes, session_id);
+    }
+    let spoken = until(|| !mute());
+    if tokio::time::timeout(ACCESS_WAIT, spoken).await.is_err() {
+        routing::drop_mute(session_id);
+    }
+}
+
+/// An open approval. It ends with an answer, a stopped turn or a lost client.
+struct Question {
+    session_id: String,
+    client: Client,
+    open: Option<Arc<()>>,
+    answered: bool,
+}
+
+impl Drop for Question {
+    fn drop(&mut self) {
+        exclusive(&self.session_id, || {
+            let Some(open) = self.open.take().map(|open| Arc::downgrade(&open)) else {
+                return;
+            };
+            let mut routes = routes();
+            // A route without this approval, or none, leaves its note alone.
+            let Some(route) = routes
+                .get_mut(&self.session_id)
+                .filter(|route| std::ptr::eq(Arc::as_ptr(&route.open), open.as_ptr()))
+            else {
+                return;
+            };
+            let answering = route.answering();
+            if !self.answered
+                && self.client.is_closed()
+                && answering.is_some_and(|host| host.client.same_channel(&self.client))
+            {
+                // Of a live client only `unroute` drops approvals, and it refuses then.
+                route.refused = true;
+            } else if answering.is_some() && Arc::strong_count(&route.open) == 1 {
+                drop(routes);
+                notes::none_open(&self.session_id);
+            }
+        });
+    }
+}
+
+enum Gate {
+    /// No host is responsible, or the last one left the session full access.
+    Free,
+    Ask(Question),
+    /// The host is gone, or a note is in the way.
+    Refuse(Option<anyhow::Error>),
+}
+
+fn gate(session_id: &str) -> Gate {
+    exclusive(session_id, || {
+        let host = read().get(session_id).and_then(|route| {
+            let client = route.answering()?.client.clone();
+            Some((client, Arc::clone(&route.open)))
+        });
+        let Some((client, open)) = host else {
+            return match notes::refuse(session_id) {
+                Ok(false) => Gate::Free,
+                Ok(true) => Gate::Refuse(None),
+                Err(error) => Gate::Refuse(Some(error)),
+            };
+        };
+        match notes::asking(session_id) {
+            Ok(()) => Gate::Ask(Question {
+                session_id: session_id.to_string(),
+                client,
+                open: Some(open),
+                answered: false,
+            }),
+            Err(error) => Gate::Refuse(Some(error)),
         }
-    }
+    })
 }
 
-/// Give the route to the last host still connected of those before it.
-fn fall_back(routes: &mut HashMap<String, Route>, session_id: &str) {
-    forget(session_id);
-    let Some((_, _, open, mut older)) = routes.remove(session_id) else {
-        return;
-    };
-    older.retain(|(host, _)| !host.is_closed());
-    if let Some((host, access)) = older.pop() {
-        // Its grant was for an earlier prompt: ask, or take none.
-        let access = access.map(|_| false);
-        routes.insert(session_id.to_string(), (host, access, open, older));
-    }
+/// An agent told only "not allowed" cannot tell the user how to go on.
+fn no_host(error: Option<anyhow::Error>) -> anyhow::Error {
+    let file = error.map_or(String::new(), |error| {
+        format!(" Jcode also {error:#}. Tell the user to repair or delete that file.")
+    });
+    anyhow::anyhow!(
+        "the app that approves this session's tool calls left while a request was open, or does not answer requests now. Calls that need approval stay refused until that app answers them again, which an editor may do only from its next prompt on, or the user sends a new message.{file}"
+    )
 }
 
-/// Past `max` refusals, drop those of sessions that are `gone`.
-fn prune(routes: &mut HashMap<String, Route>, max: usize, gone: impl Fn(&str) -> bool) {
-    if routes.values().filter(|route| route.0.is_closed()).count() > max {
-        routes.retain(|id, route| !route.0.is_closed() || !gone(id));
-    }
-}
-
-/// An approval was lost: a closed channel refuses every later one.
-fn refuse(route: &mut Route) {
-    (route.0, route.1) = (tokio::sync::mpsc::unbounded_channel().0, None);
-}
-
-/// A gone `client` lost an approval, so its route refuses; a newer route
-/// stays. Of a live client only `unroute` drops approvals, and it refuses then.
-fn lost(session_id: &str, client: &Client) {
-    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    if let Some(route) = routes.get_mut(session_id)
-        && client.is_closed()
-        && route.0.same_channel(client)
-    {
-        refuse(route);
-    }
-}
-
-/// An approval was answered: with no other open, a restart has nothing to refuse.
-fn answered(session_id: &str, asked: Route) {
-    let routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    let open = Arc::downgrade(&asked.2);
-    drop(asked);
-    if let Some(route) = routes.get(session_id)
-        && !route.0.is_closed()
-        && std::ptr::eq(Arc::as_ptr(&route.2), open.as_ptr())
-        && Arc::strong_count(&route.2) == 1
-    {
-        forget(session_id);
-    }
-}
-
-/// A person's prompt starts a turn: that lifts the refusal.
-pub fn turn_starts(session_id: &str) {
-    known(session_id);
-    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    if routes.get(session_id).is_none_or(|r| r.0.is_closed()) {
-        fall_back(&mut routes, session_id);
-    }
-}
-
-/// Whether a host answers this session's approvals, or did before it left. With
-/// no client attached the session's gated calls would run unasked.
-pub(crate) fn hosted(session_id: &str) -> bool {
-    client(session_id).is_some() || noted(HOSTED, session_id)
-}
-
-fn client(session_id: &str) -> Option<Route> {
-    ROUTES
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(session_id)
-        .cloned()
-        .or_else(|| {
-            left_by_earlier_daemon(session_id).then(|| {
-                let closed = tokio::sync::mpsc::unbounded_channel().0;
-                (closed, None, Arc::default(), vec![])
-            })
-        })
-}
-
+/// The host's answer. `None`: the session's own policy decides, as when no host
+/// is responsible. An error: there was nobody to ask.
 async fn ask(
     session_id: &str,
-    route: Route,
     tool_call_id: String,
     tool_name: String,
     input: Value,
-) -> Option<bool> {
-    let client = route.0.clone();
-    remember(LOST, session_id);
+) -> Result<Option<bool>> {
+    first_word(session_id).await;
+    let mut question = match gate(session_id) {
+        Gate::Free => return Ok(None),
+        Gate::Refuse(error) => return Err(no_host(error)),
+        Gate::Ask(question) => question,
+    };
     let (response_tx, response) = tokio::sync::oneshot::channel();
     let request = ToolApprovalInputRequest {
         request_id: format!(
@@ -268,29 +181,26 @@ async fn ask(
         input,
         response_tx,
     };
-    if client
-        .send(ClientInputRequest::ToolApproval(request))
-        .is_err()
-    {
+    let request = ClientInputRequest::ToolApproval(request);
+    if question.client.send(request).is_err() {
         crate::logging::debug("Tool approval client disconnected before receiving the request");
-        lost(session_id, &client);
-        return Some(false);
+        return Err(no_host(None));
     }
-    match response.await {
-        Ok(answer) => {
-            answered(session_id, route);
-            answer
-        }
-        Err(error) => {
-            crate::logging::debug(&format!("Tool approval response cancelled: {error}"));
-            lost(session_id, &client);
-            Some(false)
-        }
+    let Ok(answer) = response.await else {
+        crate::logging::debug("Tool approval client left without an answer");
+        return Err(no_host(None));
+    };
+    question.answered = true;
+    drop(question);
+    // A client that stopped routing meanwhile cannot leave the call to a policy.
+    if answer.is_none() && waits_for_host(session_id) {
+        return Err(no_host(None));
     }
+    Ok(answer)
 }
 
-/// Whether the host grants the starting turn full access. No answer means no.
-async fn ask_full_access(client: &Client) -> bool {
+/// The access the host names for the starting turn. No answer names none.
+async fn ask_full_access(client: &Client) -> Option<bool> {
     let (response_tx, response) = tokio::sync::oneshot::channel();
     let request = ClientInputRequest::FullAccessCheck {
         request_id: format!(
@@ -299,14 +209,26 @@ async fn ask_full_access(client: &Client) -> bool {
         ),
         response_tx,
     };
-    if client.send(request).is_err() {
-        return false;
-    }
+    client.send(request).ok()?;
     let answer = tokio::time::timeout(ACCESS_WAIT, response).await;
-    if !matches!(answer, Ok(Ok(Some(_)))) {
+    let answer = answer.ok().and_then(Result::ok).flatten();
+    if answer.is_none() {
         crate::logging::warn("The host did not answer a full access check; keeping approvals");
     }
-    matches!(answer, Ok(Ok(Some(true))))
+    answer
+}
+
+/// Note the access `client` just named, unless it does not answer any more.
+fn declare(session_id: &str, client: &Client, full: bool) {
+    exclusive(session_id, || {
+        let mut routes = routes();
+        let host = routes.get_mut(session_id).and_then(Route::answering_mut);
+        let host = host.filter(|host| host.client.same_channel(client) && host.full.is_some());
+        let Some(host) = host else { return };
+        host.full = Some(full);
+        drop(routes);
+        save_host(session_id, full);
+    });
 }
 
 /// Registry gate, after input transforms and hooks: an agent's gated call
@@ -322,31 +244,36 @@ pub(super) async fn admit(
     {
         return Ok(());
     }
-    let Some(route) = client(&ctx.session_id) else {
-        return Ok(());
-    };
-    let client = route.0.clone();
     let _held = crate::background::ToolHandoff::hold_current();
-    let answer = ask(
-        &ctx.session_id,
-        route,
-        ctx.tool_call_id.clone(),
-        name.to_string(),
-        input.clone(),
-    )
-    .await;
-    // `None`: the same as no client routed, which runs unasked.
-    // An agent told only "not allowed" cannot tell the user how to go on.
-    anyhow::ensure!(
-        answer != Some(false) || !client.is_closed(),
-        "This {name} call was not allowed: the app that approves this session's tool calls left while a request was open, or has not come back since Jcode restarted. Calls that need approval stay refused until the user sends a new message or that app connects again."
-    );
-    anyhow::ensure!(answer != Some(false), "This {name} call was not allowed.");
-    Ok(())
+    let (call, tool) = (ctx.tool_call_id.clone(), name.to_string());
+    match ask(&ctx.session_id, call, tool, input.clone()).await {
+        Ok(answer) => {
+            anyhow::ensure!(answer != Some(false), "This {name} call was not allowed.");
+            Ok(())
+        }
+        Err(reason) => anyhow::bail!("This {name} call was not allowed: {reason:#}"),
+    }
 }
 
-/// Approver for tools a provider runs itself (Claude Code), while routed. Only
-/// `native_tools` providers outside planning use full access, so only they ask.
+/// For a provider's turn that nobody has to be asked about: a host may attach
+/// while it runs, and answers from then on.
+fn later(session_id: &str, planning: bool) -> jcode_provider_core::LaterApprover {
+    let (waiting, session_id) = (session_id.to_string(), session_id.to_string());
+    jcode_provider_core::LaterApprover {
+        arrives: Arc::new(move || {
+            let session_id = waiting.clone();
+            Box::pin(async move { until(|| routing::answers(&session_id)).await })
+        }),
+        binding: Arc::new(move || {
+            let session_id = session_id.clone();
+            Box::pin(async move { binding(&session_id, planning, true).await })
+        }),
+    }
+}
+
+/// Approver for tools a provider runs itself (Claude Code), while a host is
+/// responsible. Only `native_tools` providers outside planning use full access,
+/// so only they ask.
 pub async fn binding(
     session_id: &str,
     planning: bool,
@@ -356,22 +283,49 @@ pub async fn binding(
         planning,
         ..Default::default()
     };
-    if let Some((host, full_access)) = client(session_id).map(|r| (r.0, r.1)) {
-        binding.full_access = match full_access {
-            Some(full_access) => full_access,
-            None => native_tools && !planning && ask_full_access(&host).await,
-        };
-        let session_id = session_id.to_string();
-        binding.approver = Some(Arc::new(move |tool_call_id, tool_name, input| {
-            // Resolved per call: the answering connection may have changed.
-            let client = client(&session_id);
-            let session_id = session_id.clone();
-            Box::pin(async move { ask(&session_id, client?, tool_call_id, tool_name, input).await })
-        }));
+    if native_tools {
+        first_word(session_id).await;
     }
+    let host = {
+        let routes = read();
+        let host = routes.get(session_id).and_then(Route::answering);
+        host.map(|host| (host.client.clone(), host.grant))
+    };
+    match host {
+        Some((_, Some(grant))) => binding.full_access = grant,
+        Some((client, None)) if native_tools && !planning => {
+            let named = ask_full_access(&client).await;
+            if let Some(full) = named {
+                declare(session_id, &client, full);
+            }
+            binding.full_access = named == Some(true);
+        }
+        Some(_) => {}
+        None if waits_for_host(session_id) => {}
+        None => {
+            binding.later = native_tools.then(|| later(session_id, planning));
+            return binding;
+        }
+    }
+    let session_id = session_id.to_string();
+    binding.approver = Some(Arc::new(move |tool_call_id, tool_name, input| {
+        // Resolved per call: the answering connection may have changed.
+        let session_id = session_id.clone();
+        Box::pin(async move {
+            let answer = ask(&session_id, tool_call_id, tool_name, input).await;
+            answer.unwrap_or_else(|reason| {
+                crate::logging::info(&format!("Refused a call of {session_id}: {reason:#}"));
+                Some(false)
+            })
+        })
+    }));
     binding
 }
 
 #[cfg(test)]
 #[path = "client_approval_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "client_approval_host_tests.rs"]
+mod host_tests;

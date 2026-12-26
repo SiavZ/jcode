@@ -10,6 +10,7 @@
 //! Verify that gated tool calls wait for the routed client and that unrouted sessions run unasked.
 //! Routes are per test session id; no daemon or provider runs.
 
+use super::notes::{LOST, path as note};
 use super::*;
 use serde_json::json;
 use tokio::sync::mpsc::unbounded_channel;
@@ -137,13 +138,19 @@ async fn a_client_lost_with_an_approval_open_refuses_until_a_route_or_a_turn() {
         Some((gate, request))
     };
 
-    // Nothing is open once the call was allowed or deferred.
+    // Nothing is open once the call was allowed or deferred: the access the
+    // host left decides, or a person's prompt.
     for answer in [Some(true), None] {
-        route(session, client.clone(), Some(false));
-        open(Some(answer)).await;
-        unroute(session, &client);
-        call(ctx.clone()).await.unwrap();
-        assert!(binding(session, false, true).await.approver.is_none());
+        for full in [false, true] {
+            route(session, client.clone(), Some(full));
+            open(Some(answer)).await;
+            unroute(session, &client);
+            assert_eq!(call(ctx.clone()).await.is_ok(), full);
+            let bound = binding(session, false, true).await;
+            assert_eq!(bound.approver.is_none(), full);
+            turn_starts(session);
+            call(ctx.clone()).await.unwrap();
+        }
     }
 
     for new_turn in [false, true] {
@@ -298,27 +305,6 @@ async fn the_older_host_is_asked_again_when_the_newer_one_leaves() {
         .unwrap();
 }
 
-/// F-B9-6: only the refusal of a session that is gone may be forgotten.
-#[test]
-fn refusals_of_gone_sessions_are_dropped_past_the_limit() {
-    let refusal = || {
-        let mut route = (unbounded_channel().0, None, Arc::default(), vec![]);
-        refuse(&mut route);
-        route
-    };
-    let (live, _requests) = unbounded_channel();
-    let mut routes: HashMap<String, Route> = ["kept", "gone-1", "gone-2"]
-        .map(|id| (id.to_string(), refusal()))
-        .into();
-    routes.insert("gone-live".into(), (live, None, Arc::default(), vec![]));
-    prune(&mut routes, 3, |id| id.starts_with("gone"));
-    assert_eq!(routes.len(), 4);
-    prune(&mut routes, 2, |id| id.starts_with("gone"));
-    let mut left: Vec<_> = routes.keys().map(String::as_str).collect();
-    left.sort_unstable();
-    assert_eq!(left, ["gone-live", "kept"]);
-}
-
 /// A2-3: only a question nobody answered outlives the process.
 #[tokio::test]
 async fn a_note_on_disk_refuses_what_the_map_no_longer_has() {
@@ -326,7 +312,7 @@ async fn a_note_on_disk_refuses_what_the_map_no_longer_has() {
     let session = "client-approval-note";
     let noted = || note(LOST, session).unwrap().exists();
     // What a restart does to the map.
-    let restart = || ROUTES.write().unwrap().remove(session);
+    let restart = || routes().remove(session);
     let ctx = ctx(session);
     let call = |ctx: ToolContext| async move { admit("bash", &json!({}), &ctx, false).await };
     let (client, mut requests) = unbounded_channel();
@@ -347,7 +333,7 @@ async fn a_note_on_disk_refuses_what_the_map_no_longer_has() {
     assert!(!noted(), "every question was answered");
 
     for typed in [true, false] {
-        remember(LOST, session);
+        crate::storage::write_bytes(&note(LOST, session).unwrap(), b"").unwrap();
         restart();
         let refused = call(ctx.clone()).await.unwrap_err().to_string();
         assert!(refused.contains("sends a new message"), "{refused}");
@@ -356,15 +342,14 @@ async fn a_note_on_disk_refuses_what_the_map_no_longer_has() {
         let native = bound.approver.unwrap()("call-2".into(), "Bash".into(), json!({}));
         assert_eq!(native.await, Some(false));
         // Attaching is not routing yet.
-        let setup = route_during_setup(session, client.clone());
+        route_during_setup(session, client.clone(), false);
         assert!(noted());
         unroute(session, &client);
-        drop(setup);
         call(ctx.clone()).await.unwrap_err();
         if typed {
             turn_starts(session);
         } else {
-            route(session, client.clone(), Some(false));
+            route(session, client.clone(), Some(true));
             assert!(!noted());
             unroute(session, &client);
         }
@@ -385,7 +370,8 @@ async fn a_host_setting_up_takes_over_from_the_one_that_answers() {
     let (older, mut older_requests) = unbounded_channel();
     let (newer, mut newer_requests) = unbounded_channel();
     route(session, older.clone(), Some(false));
-    let setup = route_during_setup(session, newer.clone());
+    route_during_setup(session, newer.clone(), false);
+    bound(session, &newer);
     let ask = || {
         let ctx = ctx(session);
         tokio::spawn(async move { admit("bash", &json!({}), &ctx, false).await })
@@ -397,15 +383,17 @@ async fn a_host_setting_up_takes_over_from_the_one_that_answers() {
     request.response_tx.send(Some(true)).unwrap();
     gate.await.unwrap().unwrap();
     unroute(session, &older);
-    ask().await.unwrap().unwrap_err();
-    drop(setup);
-    route(session, newer.clone(), Some(false));
-    let gate = ask();
-    let Some(ClientInputRequest::ToolApproval(request)) = newer_requests.recv().await else {
-        panic!("the new host answers once it routed");
-    };
-    request.response_tx.send(Some(true)).unwrap();
-    gate.await.unwrap().unwrap();
+    for routed in [false, true] {
+        if routed {
+            route(session, newer.clone(), Some(false));
+        }
+        let gate = ask();
+        let Some(ClientInputRequest::ToolApproval(request)) = newer_requests.recv().await else {
+            panic!("the new host answers, routed: {routed}");
+        };
+        request.response_tx.send(Some(true)).unwrap();
+        gate.await.unwrap().unwrap();
+    }
     unroute(session, &newer);
-    ask().await.unwrap().unwrap();
+    ask().await.unwrap().unwrap_err();
 }

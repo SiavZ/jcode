@@ -91,7 +91,7 @@ async fn a_queued_wake_asks_the_host_that_is_still_setting_up() {
         let session = saved_session();
         queue_wake(&session);
         let mut turn = cold(home, &session, true).await;
-        let asked = tokio::time::timeout(Duration::from_secs(8), turn.asked()).await;
+        let asked = tokio::time::timeout(Duration::from_secs(120), turn.asked()).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(turn.runs(), 0, "ran before the host was asked");
         let request_id = asked.expect("the host is asked");
@@ -143,7 +143,10 @@ async fn a_host_lost_during_its_setup_refuses_until_a_person_types() {
     let home = IsolatedReloadRecoveryEnv::new();
     let session = saved_session();
     let mut turn = cold(home, &session, true).await;
-    until(&mut turn.reader, |e| matches!(e, ServerEvent::Done { id: 1 })).await;
+    until(&mut turn.reader, |e| {
+        matches!(e, ServerEvent::Done { id: 1 })
+    })
+    .await;
     let mut side = tui(&turn).await;
     tokio::io::AsyncWriteExt::shutdown(&mut turn.writer)
         .await
@@ -259,3 +262,6 @@ fn a_daemon_restart_keeps_the_refusal_until_a_route_or_a_typed_prompt() {
     }
     assert_eq!(runs, [(0, 1); 4], "(the wake, all)");
 }
+
+#[path = "tool_approvals_hosts.rs"]
+mod hosts;

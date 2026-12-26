@@ -166,12 +166,16 @@ impl Connection<'_> {
                 let pre_resume_session_id = self.client_session_id.clone();
                 let queued = session::queued_before_attach(&target_session_id);
                 // The attach publishes the session and runs its queued wakes
-                // before this client can send `SetToolApproval`.
-                if routes_tool_approvals && self.tool_approval_session.is_none() {
-                    self.tool_approval_setup = Some(tool::client_approval::route_during_setup(
+                // before this client can send `SetToolApproval`. A bridge from
+                // before `routes_tool_approvals` may route too: wait for its word.
+                let older_bridge =
+                    !routes_tool_approvals && client_instance_id.as_deref() == Some("acp");
+                if (routes_tool_approvals || older_bridge) && self.tool_approval_session.is_none() {
+                    tool::client_approval::route_during_setup(
                         &target_session_id,
                         self.stdin_req_tx.clone(),
-                    ));
+                        older_bridge,
+                    );
                     self.tool_approval_session = Some(target_session_id.clone());
                 }
                 self.agent = with_client_terminal_env(
@@ -225,6 +229,7 @@ impl Connection<'_> {
                 )
                 .await;
                 if self.client_session_id == target_session_id {
+                    tool::client_approval::bound(&target_session_id, &self.stdin_req_tx);
                     self.deliver_reload_completions(queued);
                     self.finish_subscribe(id, subscribe_working_dir, selfdev, false)
                         .await;
@@ -236,8 +241,6 @@ impl Connection<'_> {
                         "Target-aware subscribe failed to bind {} from temporary {}; closing temporary client connection {}",
                         target_session_id, pre_resume_session_id, self.client_connection_id
                     ));
-                    // It was never this session's host.
-                    self.tool_approval_setup = None;
                     return Ok(Dispatch::Disconnect);
                 }
             } else {
