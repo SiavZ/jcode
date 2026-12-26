@@ -179,6 +179,11 @@ impl Drop for RefreshFinished {
     }
 }
 fn try_spawn_refresh(usage: Arc<RwLock<ActiveUsage>>) {
+    // A test's lookup would outlive its lock and refill the login index while
+    // the next test uses it. Tests that need a lookup await it themselves.
+    if cfg!(test) {
+        return;
+    }
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
         return;
     };
