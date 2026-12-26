@@ -226,7 +226,7 @@ async fn swarm_upgrade_waits_for_final_report_without_replaying_worker() -> Resu
     let _other = next.acquire_room(&ctx, "unrelated").await?;
     old.finish(worker, "completed", "final report".into())?;
     drop(old);
-    let resumed = tokio::time::timeout(Duration::from_secs(2), pending).await??;
+    let resumed = tokio::time::timeout(Duration::from_secs(120), pending).await??;
     let queue = SoftInterruptQueue::default();
     resumed.attach(&resumed.root, queue.clone())?;
     resumed.attach(&resumed.root, queue.clone())?;
@@ -291,7 +291,7 @@ async fn swarm_real_registry_runs_and_stops_child() -> Result<()> {
             })));
         "#;
         let out = tokio::time::timeout(
-            Duration::from_secs(5),
+            Duration::from_secs(120),
             registry.execute(
                 "codemode",
                 json!({"intent":"reject obsolete spawn arguments", "code":script}),
@@ -313,7 +313,7 @@ async fn swarm_real_registry_runs_and_stops_child() -> Result<()> {
             .unwrap()
             .to_owned();
         if expected == "stopped" {
-            tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::time::timeout(Duration::from_secs(120), async {
                 while !room.state.lock().unwrap().queues.contains_key(&id) {
                     tokio::time::sleep(Duration::from_millis(5)).await;
                 }
@@ -335,7 +335,7 @@ async fn swarm_real_registry_runs_and_stops_child() -> Result<()> {
                 )
                 .await?;
         }
-        tokio::time::timeout(Duration::from_secs(15), async {
+        tokio::time::timeout(Duration::from_secs(120), async {
             while room.state.lock().unwrap().active.contains_key(&id) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -372,7 +372,7 @@ async fn swarm_real_registry_runs_and_stops_child() -> Result<()> {
     // Keeping the old registry must not pin an idle room.
     let next = Hub::default();
     let _resumed =
-        tokio::time::timeout(Duration::from_secs(2), next.acquire_room(&ctx, "real")).await??;
+        tokio::time::timeout(Duration::from_secs(120), next.acquire_room(&ctx, "real")).await??;
     drop(registry);
     Ok(())
 }

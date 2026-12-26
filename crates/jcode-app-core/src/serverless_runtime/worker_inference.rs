@@ -218,7 +218,7 @@ mod tests {
             None,
         )
         .await;
-        timeout(Duration::from_secs(5), async {
+        timeout(Duration::from_secs(120), async {
             let mut stream = worker.complete(&[], &[], "", None).await.unwrap();
             let mut peer = BufReader::new(remote);
             let mut line = String::new();

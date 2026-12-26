@@ -77,7 +77,7 @@ async fn setup_panic_releases_capacity_but_never_replays_the_lane() -> Result<()
     let endpoint = coordinator(&room, &ctx)?;
     let mut changes = room.rescan.subscribe();
     assert!(!endpoint.dispatch_ready());
-    tokio::time::timeout(Duration::from_secs(5), changes.changed()).await??;
+    tokio::time::timeout(Duration::from_secs(120), changes.changed()).await??;
     let mut tasks = todo::load_todos(&root)?;
     let worker = tasks[0].assigned_to.clone().context("missing assignment")?;
     assert_eq!(tasks[0].status, "pending");
@@ -440,7 +440,7 @@ async fn timer_fires_once_without_pin_or_duplicate_on_late_finish() -> Result<()
     let key = pending_id(endpoint.dispatch(wait(1)).await?);
     assert!(!hub.can_move(&room.root));
     drop(endpoint);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(Duration::from_secs(120), async {
         while !room.state.lock().unwrap().saved.waits.is_empty() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

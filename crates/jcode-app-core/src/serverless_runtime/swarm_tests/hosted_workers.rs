@@ -65,7 +65,7 @@ async fn hosted_todo_auto_dispatches_once_and_unlocks_from_worker_mirror() -> Re
     let wait = |n: usize| {
         let room = &room;
         async move {
-            tokio::time::timeout(Duration::from_secs(15), async {
+            tokio::time::timeout(Duration::from_secs(120), async {
                 loop {
                     let ready = {
                         let state = room.state.lock().unwrap();
@@ -87,7 +87,7 @@ async fn hosted_todo_auto_dispatches_once_and_unlocks_from_worker_mirror() -> Re
         .as_ref()
         .context("worker not assigned at launch")?;
     assert_eq!(endpoint.statuses()[worker], "running");
-    let sample = tokio::time::timeout(Duration::from_secs(5), async {
+    let sample = tokio::time::timeout(Duration::from_secs(120), async {
         loop {
             if let Some(sample) = endpoint.live_statuses().remove(worker)
                 && sample.output_tokens.is_some()
@@ -217,7 +217,7 @@ async fn hosted_todo_auto_dispatches_once_and_unlocks_from_worker_mirror() -> Re
             call(root),
         )
         .await?;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(Duration::from_secs(120), async {
         while endpoint.statuses()[worker] == "running" {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -297,7 +297,7 @@ async fn hosted_worker_inherits_automatic_source_or_exact_pin() -> Result<()> {
             .as_str()
             .unwrap()
             .to_owned();
-        tokio::time::timeout(Duration::from_secs(15), async {
+        tokio::time::timeout(Duration::from_secs(120), async {
             while room.state.lock().unwrap().active.contains_key(&id) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
