@@ -27,6 +27,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use anyhow::Result;
 use jcode_message_types::{Message, StreamEvent, ToolDefinition};
@@ -343,9 +344,7 @@ impl ClaudeCodeProvider {
             let approval = turn::TurnApproval::new(&child, binding, configured_mode);
             let rate_limits = self.rate_limits.clone();
             let usage_key = child.launch.instance.id.clone();
-            let generation = child
-                .usage_generation
-                .load(std::sync::atomic::Ordering::Acquire);
+            let generation = child.usage_generation.load(Ordering::Acquire);
             let usage_label = account.clone();
             let on_rate_limits = move |limits: ClaudeCodeRateLimits| {
                 if let Some(usage) = limits.account_usage(usage_label.clone()) {
