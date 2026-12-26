@@ -19,15 +19,20 @@ fn saved_route_id(route: Value) -> String {
         .clone()
 }
 
-#[tokio::test]
-async fn auth_never_again_late_claude_ack_and_reload_keep_the_selected_instance() {
-    let (client, daemon) = crate::transport::stream_pair().unwrap();
-    let (reader, writer) = client.into_split();
-    let session = DaemonSession::new("fixture".into(), reader, writer, 1);
+fn claude_routes() -> (Value, Value) {
     let default = json!({"model":"shared","provider":"Claude Code",
         "api_method":"claude-code","available":true,"detail":""});
     let work = json!({"model":"shared","provider":"Claude Code (work)",
         "api_method":"claude-code:work","available":true,"detail":""});
+    (default, work)
+}
+
+#[tokio::test]
+async fn auth_never_again_late_claude_ack_keeps_the_selected_instance() {
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let session = DaemonSession::new("fixture".into(), reader, writer, 1);
+    let (default, work) = claude_routes();
     let target = saved_route_id(work.clone());
     opened_on_openai(&session, vec![default.clone(), work.clone()]).await;
 
@@ -85,20 +90,69 @@ async fn auth_never_again_late_claude_ack_and_reload_keep_the_selected_instance(
     assert_eq!(state.current_model_id().unwrap(), target);
     assert!(state.apply_model_event(&ack(0, None)));
     assert_eq!(state.current_model_id().unwrap(), default_id);
+}
 
-    // A new ACP process receives the instance separately from the provider name.
-    let mut reopened = SessionUiState::default();
-    subscriptions::apply_catalog(
-        &mut reopened,
-        serde_json::from_value(json!({
-            "type":"history","id":2,"session_id":"fixture","messages":[],
-            "provider_name":"Claude Code","provider_model":"shared",
-            "available_model_routes":[default, work],
-            "account_labels":[{"provider":"claude-code","label":"work","pinned":true}]
-        }))
-        .unwrap(),
+#[tokio::test]
+async fn auth_never_again_cold_resume_snapshot_cannot_reset_the_claude_account() {
+    // On a cold restore older daemons send the subscription's ModelChanged after Done.
+    // T3 sees its saved choice at load and skips SetRoute, then listens to idle updates.
+    let (default, work) = claude_routes();
+    let target = saved_route_id(work.clone());
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let (read, mut write) = daemon.into_split();
+    let mut lines = BufReader::new(read).lines();
+    let peer = async {
+        while let Some(line) = lines.next_line().await.unwrap() {
+            match serde_json::from_str::<Request>(&line).unwrap() {
+                Request::Subscribe { id, .. } => {
+                    emit(
+                        &mut write,
+                        json!({"type":"history","id":id,"session_id":"fixture","messages":[]}),
+                    )
+                    .await;
+                    emit(&mut write, json!({"type":"done","id":id})).await;
+                    emit(
+                        &mut write,
+                        json!({"type":"model_changed","id":id,
+                        "model":"shared","provider_name":"Claude Code"}),
+                    )
+                    .await;
+                }
+                Request::SetSessionEnv { id, .. } => {
+                    emit(&mut write, json!({"type":"done","id":id})).await
+                }
+                Request::GetModelCatalog { id, .. } => {
+                    emit(&mut write, json!({
+                        "type":"history","id":id,"session_id":"fixture","messages":[],
+                        "provider_name":"Claude Code","provider_model":"shared",
+                        "available_model_routes":[default, work],
+                        "account_labels":[{"provider":"claude-code","label":"work","pinned":true}]
+                    })).await;
+                    break;
+                }
+                other => panic!("unexpected restore request {other:?}"),
+            }
+        }
+    };
+    let runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Auto, None, None);
+    let load = runtime.attach_existing_session_connected(
+        "fixture".into(),
+        "/acp-test".into(),
+        false,
+        Default::default(),
+        reader,
+        writer,
     );
-    assert_eq!(session_models(&reopened).unwrap()["currentModelId"], target);
+    let (reopened, ()) = tokio::join!(load, peer);
+    let reopened = reopened.unwrap();
+    drop(write);
+    let snapshot = reopened.read_event().await.unwrap();
+    assert!(matches!(snapshot, ServerEvent::ModelChanged { id: 1, .. }));
+    let mut state = reopened.ui_state.lock().await;
+    assert_eq!(session_models(&state).unwrap()["currentModelId"], target);
+    state.apply_model_event(&snapshot);
+    assert_eq!(session_config_options(&state)[0]["currentValue"], target);
 }
 
 /// A daemon that serves `routes` on catalog fetches and applies route switches.

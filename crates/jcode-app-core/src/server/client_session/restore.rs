@@ -404,6 +404,9 @@ pub(super) async fn restore_session(
             });
             history_result?;
             let history_sent_ms = resume_start.elapsed().as_millis();
+            // Report the restored context window after History, but before Done. Otherwise
+            // already-running ACP clients replay this snapshot over the newer account catalog.
+            send_event_to_targets([client_event_tx], model_changed);
             send_event_to_targets([client_event_tx], ServerEvent::Done { id });
             // Re-send the swarm plan AFTER the History payload: the client
             // clears its plan snapshot on session change, so without this the
@@ -423,12 +426,6 @@ pub(super) async fn restore_session(
                 soft_interrupt_queues,
             )
             .await;
-            // Report the restored route for the same reason: a resuming client
-            // never saw a ModelChanged, so it would keep budgeting the session
-            // from its own inert provider and fall back to the generic 200K
-            // default. Measured: a route whose catalog entry carries 1000000
-            // displayed 200000 after every resume.
-            send_event_to_targets([client_event_tx], model_changed);
             // Resolve project-local MCP config against the restored session's
             // working dir captured before publication (issue #420).
             session_mcp::register(

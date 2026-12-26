@@ -163,7 +163,12 @@ impl AcpRuntime {
                             .await?;
                     }
                 }
-                ServerEvent::Done { id: 1 } => break,
+                ServerEvent::Done { id: 1 } => {
+                    // Older daemons send the subscription's ModelChanged after Done.
+                    // Its provider-only snapshot predates the account-aware catalog below.
+                    state.confirmed_model_request = 1;
+                    break;
+                }
                 ServerEvent::Error { id: 1, message, .. } => anyhow::bail!(message),
                 other => {
                     if self.profile.is_extended() {
