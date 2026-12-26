@@ -112,7 +112,20 @@ pub fn anthropic_catalog_scope_for_route(oauth: bool) -> String {
     } else {
         use sha2::{Digest, Sha256};
         let key = super::super::anthropic::load_anthropic_api_key().unwrap_or_default();
-        format!("api-key::{:x}", Sha256::digest(key.as_bytes()))
+        let endpoint = jcode_env::var("JCODE_ANTHROPIC_API_BASE")
+            .or_else(|_| jcode_env::var("ANTHROPIC_BASE_URL"))
+            .unwrap_or_else(|_| String::new());
+        let endpoint = endpoint.trim().trim_end_matches('/');
+        let base = match endpoint {
+            "" => "https://api.anthropic.com/v1",
+            _ => endpoint.strip_suffix("/messages").unwrap_or(endpoint),
+        };
+        let digest = Sha256::new()
+            .chain_update(key.as_bytes())
+            .chain_update([0])
+            .chain_update(base.as_bytes())
+            .finalize();
+        format!("api-key::endpoint-v1::{digest:x}")
     }
 }
 

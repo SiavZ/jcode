@@ -541,6 +541,30 @@ fn test_subscription_filters_do_not_activate_from_saved_credentials_alone() {
 }
 
 #[test]
+fn anthropic_catalog_distinguishes_direct_endpoints_with_the_same_key() {
+    with_clean_provider_test_env(|| {
+        let _key = jcode_env::EnvVarGuard::set("ANTHROPIC_API_KEY", "catalog-fixture");
+        let _base =
+            jcode_env::EnvVarGuard::set("JCODE_ANTHROPIC_API_BASE", "https://one.example/v1/");
+        let first = anthropic_catalog_scope_for_route(false);
+        let oauth = anthropic_catalog_scope_for_route(true);
+        populate_anthropic_models_for_scope(&first, vec!["claude-future-fixture".into()]);
+        let _same = jcode_env::EnvVarGuard::set(
+            "JCODE_ANTHROPIC_API_BASE",
+            "https://one.example/v1/messages",
+        );
+        assert_eq!(anthropic_catalog_scope_for_route(false), first);
+        let _other =
+            jcode_env::EnvVarGuard::set("JCODE_ANTHROPIC_API_BASE", "https://two.example/v1");
+        let second = anthropic_catalog_scope_for_route(false);
+        assert_ne!(first, second);
+        assert!(!first.contains("catalog-fixture") && !first.contains("one.example"));
+        assert!(cached_anthropic_model_ids_for_scope(&second).is_none());
+        assert_eq!(oauth, anthropic_catalog_scope_for_route(true));
+    });
+}
+
+#[test]
 fn test_anthropic_catalog_scopes_isolate_routes_accounts_and_api_keys() {
     with_clean_provider_test_env(|| {
         crate::env::set_var("ANTHROPIC_API_KEY", "catalog-key-a");
