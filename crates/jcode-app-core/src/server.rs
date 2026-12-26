@@ -26,6 +26,7 @@
 // ├── crates/jcode-app-core/src/server/client_session.rs
 // ├── crates/jcode-app-core/src/server/client_state.rs
 // ├── crates/jcode-app-core/src/server/client_writer.rs
+// ├── crates/jcode-app-core/src/server/closed_session.rs
 // ├── crates/jcode-app-core/src/server/comm_await.rs
 // ├── crates/jcode-app-core/src/server/comm_control.rs
 // ├── crates/jcode-app-core/src/server/comm_plan.rs

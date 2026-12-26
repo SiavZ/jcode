@@ -84,13 +84,7 @@ async fn model_catalog_prefetch_and_forced_refresh_preserve_live_turns_and_last_
     std::fs::write(fake.root.join("initialize.json"), "{").unwrap();
     assert!(provider.refresh_model_catalog().await.is_err());
     assert_eq!(provider.available_models_display(), vec![second_model]);
-    assert_eq!(
-        fake.inputs()
-            .iter()
-            .filter(|row| row["message"]["type"] == "user")
-            .count(),
-        2
-    );
+    assert_eq!(follow_up::sent_prompts(&fake).len(), 2);
     provider.shutdown().await;
 }
 
@@ -245,11 +239,7 @@ async fn stale_wake_ends_with_message_end_and_sends_nothing() {
     let wake = wake_after(&provider, "session-fake-stale", "selfdone").await;
     assert!(!provider.is_stale_wake(&wake), "its output is still held");
     follow_up::drain_stale_wake(&provider, &wake).await;
-    let prompts = fake
-        .inputs()
-        .iter()
-        .filter(|row| row["message"]["type"] == "user")
-        .count();
+    let prompts = follow_up::sent_prompts(&fake).len();
     assert_eq!(prompts, 2, "the stale wake is not sent to Claude Code");
     provider.shutdown().await;
 }
@@ -344,11 +334,7 @@ async fn exit_after_adopted_output_is_an_error() {
     let events = follow_up::adopt_wake(&provider, &wake, "selfexit").await;
     assert!(text(&events).contains("continued"), "{events:?}");
     assert!(!errors(&events).is_empty(), "{events:?}");
-    let prompts = fake
-        .inputs()
-        .iter()
-        .filter(|row| row["message"]["type"] == "user")
-        .count();
+    let prompts = follow_up::sent_prompts(&fake).len();
     assert_eq!(prompts, 1, "the wake is not sent as a prompt");
     provider.shutdown().await;
 }
@@ -442,11 +428,7 @@ async fn self_started_turn_wakes_the_session_and_is_adopted_without_a_prompt() {
         "held tool request served: {shown}"
     );
     assert!(errors(&events).is_empty(), "{events:?}");
-    let prompts = fake
-        .inputs()
-        .iter()
-        .filter(|row| row["message"]["type"] == "user")
-        .count();
+    let prompts = follow_up::sent_prompts(&fake).len();
     assert_eq!(prompts, 1, "the wake is not sent to Claude Code");
     provider.shutdown().await;
 }
@@ -483,11 +465,7 @@ async fn background_subagent_follow_up_is_adopted_and_its_idle_call_refused() {
     assert!(errors(&events).is_empty(), "{events:?}");
     assert_eq!(text(&events), " subagent said denied");
     assert!(ended(&events), "{events:?}");
-    let prompts = fake
-        .inputs()
-        .iter()
-        .filter(|row| row["message"]["type"] == "user")
-        .count();
+    let prompts = follow_up::sent_prompts(&fake).len();
     assert_eq!(prompts, 1, "the wake is not sent to Claude Code");
     provider.shutdown().await;
 }

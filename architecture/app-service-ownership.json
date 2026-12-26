@@ -1470,6 +1470,7 @@
         {"target": "crates/jcode-app-core/src/server/client_session.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod client_session", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/client_state.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod client_state", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/client_writer.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod client_writer", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/server/closed_session.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod closed_session", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/comm_await.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod comm_await", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/comm_control.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod comm_control", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/comm_plan.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod comm_plan", "relation": "module-declaration"},
