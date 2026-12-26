@@ -39,6 +39,9 @@ async fn cancelling_a_coordinator_cancels_waiting_descendant_without_active_turn
     let parent = format!("{id}-parent");
     let (mut worker, _events) = member(&id, Some(&parent));
     worker.status = "rate_limited".to_string();
+    // Other tests save a "swarm-1" to whatever runtime folder is set.
+    let swarm = format!("{id}-swarm");
+    worker.swarm_id = Some(swarm.clone());
     let members = Arc::new(RwLock::new(HashMap::from([(id.clone(), worker)])));
     let swarms = Arc::new(RwLock::new(HashMap::new()));
     let mut plan = crate::server::VersionedPlan::new();
@@ -53,7 +56,7 @@ async fn cancelling_a_coordinator_cancels_waiting_descendant_without_active_turn
         blocked_by: vec![],
     });
     crate::server::swarm_persistence::persist_swarm_state(
-        "swarm-1",
+        &swarm,
         Some(&plan),
         Some(&parent),
         &[members.read().await[&id].clone()],
@@ -70,7 +73,7 @@ async fn cancelling_a_coordinator_cancels_waiting_descendant_without_active_turn
         "a second process must not resurrect the canceled worker"
     );
     assert_eq!(
-        recovered.plans["swarm-1"].items[0].content,
+        recovered.plans[&swarm].items[0].content,
         "preserve original assignment"
     );
     assert!(
