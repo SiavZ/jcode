@@ -2828,7 +2828,7 @@
     ["crates/jcode-base/src/transcript_sample/turns.rs", "code", "rust", "jcode-base", "phase00-crate-jcode-base", "00", "phase00-crate-jcode-base", 230, "reviewed", "verified"],
     ["crates/jcode-base/src/transport/mod.rs", "code", "rust", "jcode-base", "phase00-crate-jcode-base", "00", "phase00-crate-jcode-base", 103, "reviewed", "verified"],
     ["crates/jcode-base/src/usage.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 396, "reviewed", "verified"],
-    ["crates/jcode-base/src/usage/accessors.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 343, "reviewed", "verified"],
+    ["crates/jcode-base/src/usage/accessors.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 348, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/account_fetch.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 267, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/account_probes.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 362, "reviewed", "verified"],
     ["crates/jcode-base/src/usage/accounts.rs", "code", "rust", "jcode-base", "phase08-client-providers", "08", "phase00-crate-jcode-base", 247, "reviewed", "verified"],
