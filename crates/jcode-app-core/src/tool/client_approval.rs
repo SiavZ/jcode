@@ -1,5 +1,28 @@
 // Purpose: Resolve a session client for gated agent calls and provider approval callbacks.
 // Invariants: Resolve the answering host on each request; with none left, only one that last declared full access, or a person's later prompt, lets a gated call run.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/client_approval.rs
+// ├── crates/jcode-app-core/src/tool/client_approval_host_tests.rs
+// ├── crates/jcode-app-core/src/tool/client_approval_notes.rs
+// ├── crates/jcode-app-core/src/tool/client_approval_routes.rs
+// ├── crates/jcode-app-core/src/tool/client_approval_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/client_approval.rs
+// ├── crates/jcode-app-core/src/agent/planning.rs
+// ├── crates/jcode-app-core/src/tool/client_approval_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_dispatch.rs
 //! Ask the attached client (an ACP host) to approve gated tool calls before they run.
 //! Off unless a connection routed the session's approvals to itself. A client that
 //! defers leaves the call to the session's own policy. Once no host routes the

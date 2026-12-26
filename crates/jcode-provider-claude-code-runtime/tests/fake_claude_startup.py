@@ -4,6 +4,7 @@
 # crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py
 # ├── external: json [test]
 # ├── external: os [test]
+# ├── external: select [test]
 # ├── external: sys [test]
 # ├── external: time [test]
 # └── external: uuid [test]

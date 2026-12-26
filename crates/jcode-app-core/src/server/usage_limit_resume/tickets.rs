@@ -5,6 +5,7 @@
 // ├── crates/jcode-app-core/src/server/account_usage.rs
 // ├── crates/jcode-app-core/src/server/swarm.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets/unattended.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume_state.rs
 // ├── crates/jcode-app-core/src/session_accounts.rs
 // ├── crates/jcode-base/src/logging.rs

@@ -4,6 +4,7 @@
 //! crates/jcode-app-core/src/ambient/runner_tests.rs
 //! ├── crates/jcode-app-core/src/ambient/runner.rs
 //! ├── crates/jcode-app-core/src/ambient/runner_durable_tests.rs
+//! ├── crates/jcode-app-core/src/ambient/runner_hosted_tests.rs
 //! ├── crates/jcode-app-core/src/ambient/runner_live_delivery_tests.rs
 //! ├── crates/jcode-base/src/config.rs
 //! ├── crates/jcode-base/src/provider/mod.rs

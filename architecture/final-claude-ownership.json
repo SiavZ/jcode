@@ -1719,6 +1719,7 @@
       "tests": ["crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs"],
       "registrations": ["lib.rs mod turn"],
       "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/src/turn/approval.rs", "kind": "static", "usage": "runtime", "evidence": "mod approval and TurnApproval"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "mod protocol and handle_control"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "ChildHandle"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/process/launch.rs", "kind": "static", "usage": "runtime", "evidence": "detach_turn"},
@@ -2113,6 +2114,7 @@
       "outbound": [
         {"target": "external: json", "kind": "static", "usage": "test", "evidence": "import:json"},
         {"target": "external: os", "kind": "static", "usage": "test", "evidence": "import:os"},
+        {"target": "external: select", "kind": "static", "usage": "test", "evidence": "import:select"},
         {"target": "external: sys", "kind": "static", "usage": "test", "evidence": "import:sys"},
         {"target": "external: time", "kind": "static", "usage": "test", "evidence": "import:time"},
         {"target": "external: uuid", "kind": "static", "usage": "test", "evidence": "import:uuid"}
@@ -2136,6 +2138,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs", "kind": "declaration", "usage": "test", "evidence": "mod file_routing", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/follow_up.rs", "kind": "static", "usage": "test", "evidence": "mod follow_up and adopt"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs", "kind": "static", "usage": "test", "evidence": "mod harness and Fake"},
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/late_host.rs", "kind": "declaration", "usage": "test", "evidence": "mod late_host", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod native_cases_1", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod native_cases_2", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs", "kind": "declaration", "usage": "test", "evidence": "mod profile_sources", "relation": "module-declaration"},
