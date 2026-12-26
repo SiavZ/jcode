@@ -110,6 +110,7 @@ use tokio::sync::{RwLock, broadcast};
 mod eligibility;
 pub(super) use eligibility::{
     idle_live_agent, live_session_owes_continuation, member_accepts_automatic_turn,
+    queued_turn_waits,
 };
 mod execution;
 mod prompts;

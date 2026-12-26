@@ -51,6 +51,7 @@ pub(super) async fn reap_idle_spawned_workers(
     for session_id in candidates {
         // Re-validate under the current map: status may have changed between
         // candidate collection and removal (a resumed/reassigned worker).
+        let queue = soft_interrupt_queues.read().await.get(&session_id).cloned();
         let still_reapable = {
             let members = swarm_state.members.read().await;
             members.get(&session_id).is_some_and(|member| {
@@ -59,6 +60,10 @@ pub(super) async fn reap_idle_spawned_workers(
                     && (member.status == "ready"
                         || swarm::member_status_is_terminal(&member.status))
                     && member.last_status_change.elapsed() >= idle_after
+                    // Not idle: its input runs once the disk takes it.
+                    && !queue
+                        .as_ref()
+                        .is_some_and(|queue| live_turn::queued_turn_waits(member, queue))
             })
         };
         if !still_reapable {

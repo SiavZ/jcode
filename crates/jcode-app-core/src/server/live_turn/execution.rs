@@ -36,7 +36,7 @@
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/live_turn/durable_error_tests.rs
 // └── crates/jcode-app-core/src/server/live_turn/wake.rs
-use super::eligibility::member_accepts_explicit_turn;
+use super::eligibility::{member_accepts_explicit_turn, starts_turn};
 use super::*;
 use tokio::sync::{OwnedMutexGuard, mpsc};
 
@@ -388,7 +388,6 @@ pub(super) fn run_stranded_locked(
     mut agent: tokio::sync::OwnedMutexGuard<Agent>,
     swarm: LiveTurnSwarmContext,
 ) -> futures::future::BoxFuture<'static, bool> {
-    use jcode_agent_runtime::SoftInterruptSource;
     Box::pin(async move {
         let queue = agent.soft_interrupt_queue();
         // A wake whose output a turn already showed has nothing to run.
@@ -409,13 +408,6 @@ pub(super) fn run_stranded_locked(
         {
             return false;
         }
-        let starts_turn = |message: &SoftInterruptMessage| {
-            crate::soft_interrupt_store::is_restored_prompt(message)
-                || matches!(
-                    message.source,
-                    SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
-                )
-        };
         let waits = queue
             .lock()
             .is_ok_and(|queue| queue.iter().any(starts_turn));

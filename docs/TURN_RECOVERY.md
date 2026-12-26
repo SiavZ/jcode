@@ -85,6 +85,8 @@ synced too. Code: `crates/jcode-base/src/soft_interrupt_store.rs` and
   runs the message when a save works. A failed save is never read as an account
   limit, whatever the system calls it ("Disk quota exceeded"). A relay prompt that
   found the session idle never waited: its sender is told that it failed.
+- A spawned swarm worker whose queued message still waits this way is not idle.
+  The sweep that closes idle workers leaves it until the message ran.
 - If the session moved to another machine during the turn, nothing is saved here
   and the message stays queued on this machine.
 - If the transcript is saved and only the folding of its journal into the

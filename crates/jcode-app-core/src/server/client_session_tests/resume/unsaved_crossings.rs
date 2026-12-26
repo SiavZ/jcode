@@ -262,3 +262,45 @@ fn a_limit_during_a_disk_failure_is_not_lost() {
         "(fails, killed, told of it, warned, sent while it failed, sent)"
     );
 }
+
+/// The sweep that removes idle workers keeps one whose wake waits for the disk.
+/// Once the wake ran, the worker is idle and goes.
+#[test]
+fn a_worker_whose_wake_waits_for_the_disk_is_not_swept() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    let (session, sent) = (id.clone(), cli.clone());
+    let seen = daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(attached).await;
+        let sweep = async || {
+            let hour = Duration::from_secs(3600);
+            let long_ago = std::time::Instant::now().checked_sub(hour).unwrap();
+            if let Some(member) = server.swarm_state.members.write().await.get_mut(&session) {
+                member.report_back_to_session_id = Some("owner".into());
+                member.role = "agent".into();
+                member.last_status_change = long_ago;
+            }
+            crate::server::worker_reaper::reap_idle_spawned_workers(
+                &server.sessions,
+                &server.swarm_state,
+                &server.channel_subscriptions,
+                &server.channel_subscriptions_by_session,
+                &server.soft_interrupt_queues,
+            )
+            .await;
+            // Not the count: other tests leave members in a shared folder.
+            let members = server.swarm_state.members.read().await;
+            !members.contains_key(&session)
+        };
+        disk(&session, false);
+        send(&server, &session, "wake").await;
+        assert_eq!(lines(&mut client, Duration::from_secs(1)).await.len(), 1);
+        let waiting = sweep().await;
+        disk(&session, true);
+        pass(DAY / 4).await;
+        (waiting, runs(&sent, DONE), sweep().await)
+    });
+    assert_eq!(seen, (false, 1, true), "(swept, ran, swept after it ran)");
+}

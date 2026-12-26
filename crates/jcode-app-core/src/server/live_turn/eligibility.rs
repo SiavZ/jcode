@@ -23,6 +23,7 @@
 // └── crates/jcode-app-core/src/server/live_turn/wake.rs
 use crate::agent::Agent;
 use crate::server::{SessionAgents, SwarmMember};
+use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{OwnedMutexGuard, RwLock};
@@ -45,6 +46,29 @@ pub(super) fn member_accepts_explicit_turn(member: &SwarmMember) -> bool {
         "stopped" | "completed" | "done" | "suspended" | "paused"
     ) && !crate::server::usage_limit_resume::has_pending_resume(&member.session_id)
         && !crate::server::usage_limit_resume::replacement_pending(&member.session_id)
+}
+
+/// Queued input that gets a turn of its own when no running turn reads it.
+pub(super) fn starts_turn(message: &SoftInterruptMessage) -> bool {
+    crate::soft_interrupt_store::is_restored_prompt(message)
+        || matches!(
+            message.source,
+            SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
+        )
+}
+
+/// Whether an idle session still waits to run queued input, for example until
+/// the disk takes its transcript again.
+pub(in crate::server) fn queued_turn_waits(
+    member: &SwarmMember,
+    queue: &SoftInterruptQueue,
+) -> bool {
+    member_accepts_automatic_turn(member)
+        && queue
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .any(starts_turn)
 }
 
 /// An explicit resume sweep continues unanswered work, never an empty or
