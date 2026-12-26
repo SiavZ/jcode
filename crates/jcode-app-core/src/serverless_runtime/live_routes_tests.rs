@@ -296,7 +296,8 @@ async fn byok_gateway_renews_claude_in_place_before_first_inference() -> Result<
         .await?;
         let reply = reqwest::Client::builder()
             .no_proxy()
-            .timeout(std::time::Duration::from_secs(6))
+            // It only ends a hung test: 110 copies at once passed 6 s.
+            .timeout(std::time::Duration::from_secs(120))
             .build()?
             .post(format!(
                 "http://{}/v1/sessions/renewal/turn",
