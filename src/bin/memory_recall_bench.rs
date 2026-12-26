@@ -897,12 +897,9 @@ fn cmd_judge(args: &[String]) -> Result<()> {
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
         .collect();
+    let queries = inputs.len();
     eprintln!(
-        "Judging {} queries with model {} backend={} (concurrency {})",
-        inputs.len(),
-        model,
-        backend,
-        concurrency
+        "Judging {queries} queries with model {model} backend={backend} (concurrency {concurrency})"
     );
 
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -929,17 +926,19 @@ fn cmd_judge(args: &[String]) -> Result<()> {
                     };
                     let prompt = build_judge_prompt(&input);
                     let n = input.candidates.len();
-                    let mut relevant_ids = Vec::new();
                     // Retry once on transient failure.
                     for attempt in 0..2 {
                         match sidecar.complete(JUDGE_SYSTEM, &prompt).await {
                             Ok(resp) => {
                                 let idxs = parse_judge_response(&resp, n);
-                                relevant_ids = idxs
+                                let relevant_ids = idxs
                                     .into_iter()
                                     .map(|i| input.candidates[i].id.clone())
                                     .collect();
-                                break;
+                                return Some(GoldRecord {
+                                    qid: input.qid,
+                                    relevant_ids,
+                                });
                             }
                             Err(e) => {
                                 if attempt == 1 {
@@ -950,18 +949,21 @@ fn cmd_judge(args: &[String]) -> Result<()> {
                             }
                         }
                     }
-                    GoldRecord {
-                        qid: input.qid,
-                        relevant_ids,
-                    }
+                    None
                 }
             })
             .buffer_unordered(concurrency)
+            .filter_map(futures::future::ready)
             .collect::<Vec<_>>()
             .await
     });
 
     let out_path = bench_root().join("labels/gold.jsonl");
+    anyhow::ensure!(
+        !results.is_empty(),
+        "no query was judged; {} was not changed",
+        out_path.display()
+    );
     if let Some(parent) = out_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -978,11 +980,9 @@ fn cmd_judge(args: &[String]) -> Result<()> {
     }
     std::fs::write(&out_path, out)?;
     println!(
-        "Judged {} queries -> {} ({} with >=1 relevant, {} total labels)",
+        "Judged {} of {queries} queries -> {} ({with_rel} with >=1 relevant, {total} total labels)",
         results.len(),
-        out_path.display(),
-        with_rel,
-        total
+        out_path.display()
     );
     Ok(())
 }
@@ -1221,10 +1221,7 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
         // Build (qid, focused_query, pool_candidates) for judged queries only.
         let mut jobs: Vec<ExtractionJob> = Vec::new();
         for q in &queries {
-            let Some(rel) = gold.get(&q.qid) else {
-                continue;
-            };
-            if rel.is_empty() {
+            if gold.get(&q.qid).is_none_or(Vec::is_empty) {
                 continue;
             }
             let q_emb = embedding::embed(&q.query)?;
@@ -1261,13 +1258,9 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
             };
             jobs.push((q.qid.clone(), rq, cands));
         }
+        let job_count = jobs.len();
         eprintln!(
-            "llm_rerank: reranking {} queries (pool={}) with {} backend={} (concurrency {})",
-            jobs.len(),
-            rerank_pool,
-            model,
-            backend,
-            concurrency
+            "llm_rerank: reranking {job_count} queries (pool={rerank_pool}) with {model} backend={backend} (concurrency {concurrency})"
         );
 
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -1310,11 +1303,11 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
                             (LLM_RERANK_SYSTEM, build_rerank_prompt(&query, &cands))
                         };
                         let prompt_chars = system.len() + prompt.len();
-                        let mut ranked_ids: Vec<String> = Vec::new();
-                        let mut note = String::new();
                         for attempt in 0..2 {
                             match sidecar.complete(system, &prompt).await {
                                 Ok(resp) => {
+                                    let mut ranked_ids: Vec<String>;
+                                    let mut note = String::new();
                                     if synth {
                                         let (used, n_text) = parse_synth_response(&resp, n);
                                         ranked_ids =
@@ -1334,7 +1327,8 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
                                             }
                                         }
                                     }
-                                    break;
+                                    let note_chars = note.len();
+                                    return Some((qid, ranked_ids, note, prompt_chars, note_chars));
                                 }
                                 Err(e) => {
                                     if attempt == 1 {
@@ -1346,13 +1340,18 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
                                 }
                             }
                         }
-                        (qid, ranked_ids, note.clone(), prompt_chars, note.len())
+                        None
                     }
                 })
                 .buffer_unordered(concurrency)
+                .filter_map(futures::future::ready)
                 .collect::<Vec<_>>()
                 .await
         });
+        anyhow::ensure!(
+            job_count == 0 || !raw.is_empty(),
+            "every {config} model call failed"
+        );
 
         // For synth: save the notes + cost proxy for human review, and report
         // average prompt/output sizes (the real lever is cost/latency, not the
@@ -1726,8 +1725,7 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
     let mut empty_injected = 0usize; // total wrongly-injected memories on empty-gold
     if empty_aware {
         for q in &queries {
-            let is_empty = gold.get(&q.qid).map(|r| r.is_empty()).unwrap_or(true);
-            if !is_empty {
+            if !ranking_metrics::is_empty_gold(gold.get(&q.qid)) {
                 continue;
             }
             empty_q += 1;
@@ -1774,7 +1772,7 @@ fn cmd_metrics(args: &[String]) -> Result<()> {
         let Some(rel) = gold.get(&q.qid) else {
             continue;
         };
-        if rel.is_empty() {
+        if rel.is_empty() || (!llm_rerank_map.is_empty() && !llm_rerank_map.contains_key(&q.qid)) {
             continue;
         }
         judged += 1;
