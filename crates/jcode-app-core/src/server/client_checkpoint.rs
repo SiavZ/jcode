@@ -119,6 +119,15 @@ impl RestoreContext<'_> {
         );
     }
 
+    fn failed(&self, id: u64, message: String) {
+        let _ = self.events.send(ServerEvent::Error {
+            id,
+            message,
+            retry_after_secs: None,
+            server_resumes: false,
+        });
+    }
+
     async fn history(&self, id: u64, conversation_changed: bool) -> Result<()> {
         if conversation_changed {
             crate::server::fanout_session_event(
@@ -171,12 +180,7 @@ impl RestoreContext<'_> {
             .end_reload_wakes(self.session_id, ran)
             .await;
         if !settled {
-            let _ = self.events.send(ServerEvent::Error {
-                id,
-                message: "Cannot rewind: the record of finished background tasks could not be saved. Check the free disk space and try again.".to_string(),
-                retry_after_secs: None,
-                server_resumes: false,
-            });
+            self.failed(id, "Cannot rewind: the record of finished background tasks could not be saved. Check the free disk space and try again.".to_string());
         }
         settled
     }
@@ -229,12 +233,7 @@ impl RestoreContext<'_> {
             send_swarm_plan_to_session(self.session_id, self.members, self.plans).await;
         }
         if let Err(message) = result {
-            let _ = self.events.send(ServerEvent::Error {
-                id,
-                message,
-                retry_after_secs: None,
-                server_resumes: false,
-            });
+            self.failed(id, message);
         }
         Ok(())
     }
@@ -291,12 +290,7 @@ impl RestoreContext<'_> {
                 if conversation_changed {
                     self.history(id, conversation_changed).await?;
                 }
-                let _ = self.events.send(ServerEvent::Error {
-                    id,
-                    message,
-                    retry_after_secs: None,
-                    server_resumes: false,
-                });
+                self.failed(id, message);
             }
         }
         Ok(())
