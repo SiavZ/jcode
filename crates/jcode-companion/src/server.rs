@@ -419,7 +419,15 @@ pub async fn run(options: CompanionOptions) -> Result<()> {
         let companion = companion.clone();
         async move {
             loop {
-                let (stream, _) = listener.accept().await?;
+                let stream = match listener.accept().await {
+                    Ok((stream, _)) => stream,
+                    // Often temporary, for example too many open files.
+                    Err(error) => {
+                        jcode_base::logging::warn(&format!("companion: accept: {error}"));
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        continue;
+                    }
+                };
                 let companion = companion.clone();
                 tokio::spawn(async move {
                     if let Err(error) = serve(stream, &companion).await {
@@ -438,7 +446,7 @@ pub async fn run(options: CompanionOptions) -> Result<()> {
         _ = maintenance => Ok(()),
     };
     companion.release_power();
-    // A signal or accept error can win the race with the next tick.
+    // A signal can win the race with the next tick.
     #[cfg(unix)]
     if let Ok(_lock) = lock_socket_dir(&options.socket)
         && socket_identity(&options.socket).is_ok_and(|identity| identity == Some(binding.identity))
