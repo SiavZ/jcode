@@ -208,16 +208,14 @@ fn test_disconnected_key_handler_runs_model_picker_locally() {
 fn test_disconnected_key_handler_runs_reload_locally() {
     use std::time::SystemTime;
 
+    // Three tests make this launcher, so each needs a home of its own.
+    with_temp_jcode_home(|| {
     let mut app = create_test_app();
     let exe = crate::build::launcher_binary_path().expect("launcher binary path");
-    let mut created = false;
-    if !exe.exists() {
-        if let Some(parent) = exe.parent() {
-            std::fs::create_dir_all(parent).expect("create launcher dir");
-        }
-        std::fs::write(&exe, "test").expect("write launcher binary fixture");
-        created = true;
+    if let Some(parent) = exe.parent() {
+        std::fs::create_dir_all(parent).unwrap();
     }
+    std::fs::write(&exe, "test").unwrap();
 
     app.client_binary_mtime = Some(SystemTime::UNIX_EPOCH);
     app.input = "/reload".to_string();
@@ -229,10 +227,7 @@ fn test_disconnected_key_handler_runs_reload_locally() {
     assert!(app.queued_messages().is_empty());
     assert!(app.reload_requested.is_some());
     assert!(app.should_quit);
-
-    if created {
-        let _ = std::fs::remove_file(&exe);
-    }
+    });
 }
 
 #[test]

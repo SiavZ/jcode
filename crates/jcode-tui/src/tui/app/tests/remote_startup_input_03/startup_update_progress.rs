@@ -20,44 +20,37 @@ use super::*;
 fn test_has_newer_binary_detection() {
     use std::time::{Duration, SystemTime};
 
+    // Three tests make this launcher, so each needs a home of its own.
+    with_temp_jcode_home(|| {
     let mut app = create_test_app();
     let exe = crate::build::launcher_binary_path().unwrap();
 
-    let mut created = false;
-    if !exe.exists() {
-        if let Some(parent) = exe.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        std::fs::write(&exe, "test").unwrap();
-        created = true;
+    if let Some(parent) = exe.parent() {
+        std::fs::create_dir_all(parent).unwrap();
     }
+    std::fs::write(&exe, "test").unwrap();
 
     app.client_binary_mtime = Some(SystemTime::UNIX_EPOCH);
     assert!(app.has_newer_binary());
 
     app.client_binary_mtime = Some(SystemTime::now() + Duration::from_secs(3600));
     assert!(!app.has_newer_binary());
-
-    if created {
-        let _ = std::fs::remove_file(&exe);
-    }
+    });
 }
 
 #[test]
 fn test_reload_requests_exit_when_newer_binary() {
     use std::time::{Duration, SystemTime};
 
+    // Three tests make this launcher, so each needs a home of its own.
+    with_temp_jcode_home(|| {
     let mut app = create_test_app();
     let exe = crate::build::launcher_binary_path().unwrap();
 
-    let mut created = false;
-    if !exe.exists() {
-        if let Some(parent) = exe.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        std::fs::write(&exe, "test").unwrap();
-        created = true;
+    if let Some(parent) = exe.parent() {
+        std::fs::create_dir_all(parent).unwrap();
     }
+    std::fs::write(&exe, "test").unwrap();
 
     app.client_binary_mtime = Some(SystemTime::UNIX_EPOCH);
     app.input = "/reload".to_string();
@@ -74,10 +67,7 @@ fn test_reload_requests_exit_when_newer_binary() {
     app.submit_input();
     assert!(app.reload_requested.is_none());
     assert!(!app.should_quit);
-
-    if created {
-        let _ = std::fs::remove_file(&exe);
-    }
+    });
 }
 
 #[test]
