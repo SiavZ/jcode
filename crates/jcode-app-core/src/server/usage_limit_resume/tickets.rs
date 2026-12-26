@@ -5,6 +5,7 @@
 // ├── crates/jcode-app-core/src/server/account_usage.rs
 // ├── crates/jcode-app-core/src/server/swarm.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets/unattended.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume_state.rs
 // ├── crates/jcode-app-core/src/session_accounts.rs
 // ├── crates/jcode-base/src/logging.rs
@@ -16,6 +17,7 @@
 // ├── external: tokio [runtime]
 // └── external: tokio_util [runtime]
 use super::{Agent, ResumeState, durable};
+pub(in crate::server) use durable::parked as parked_sessions;
 use futures::FutureExt;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -304,6 +306,9 @@ pub(in crate::server) fn running_wait(session_id: &str) -> Option<ResumeState> {
     }
 }
 
+mod unattended;
+pub(in crate::server) use unattended::{go_on_unattended, unattended};
+
 /// The durable wait of a session no task in this daemon is running: its
 /// runner died with the previous daemon.
 pub(super) fn orphaned_wait(session_id: &str) -> Option<ResumeState> {
@@ -344,6 +349,20 @@ impl ResumeTicket {
             result = operation => result,
         };
         self.is_current().then_some(result)
+    }
+
+    /// Wait out the limit, and then for whoever answers the session's tool
+    /// approvals: without them the retry would only be refused.
+    pub(super) async fn outwait(&self, limit: impl Future<Output = bool>) -> Option<bool> {
+        let wait = async {
+            let ready = limit.await;
+            if ready {
+                crate::tool::client_approval::host_or_person(&self.session_id).await;
+            }
+            ready
+        };
+        self.run_if_current(crate::runtime_activity::wait_without_activity(wait))
+            .await
     }
 
     /// Sleep `delay`. Returns false when the resume was cancelled or replaced.

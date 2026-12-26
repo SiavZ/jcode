@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/server/last_turn_failure.rs
 // ├── crates/jcode-app-core/src/server/session_manager_tests.rs
+// ├── crates/jcode-app-core/src/server/session_vacancy.rs
 // ├── crates/jcode-app-core/src/server/swarm_turn_cancel.rs
 // ├── crates/jcode-app-core/src/session_env.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
@@ -105,6 +106,8 @@ type AgentMap = HashMap<String, AgentHandle>;
 
 #[path = "last_turn_failure.rs"]
 mod last_turn_failure;
+#[path = "session_vacancy.rs"]
+mod session_vacancy;
 pub(super) use last_turn_failure::FailureCategory;
 
 #[derive(Default)]
@@ -239,7 +242,7 @@ impl SessionManager {
         F: FnOnce() -> Fut,
         Fut: std::future::Future<Output = Result<AgentHandle>>,
     {
-        let slot = self.reserve(session_id).await;
+        let slot = self.reserve_vacant(session_id).await;
         if let Some(agent) = slot.existing().await {
             return Ok(agent);
         }
@@ -391,24 +394,6 @@ impl SessionReservation<'_> {
                 owner.restore_session_deferring_save(&self.session_id, working_dir)
             })?;
             super::run_blocking_io(|| owner.persist_restored_session());
-        }
-        Ok(())
-    }
-
-    /// Must precede restoration, which itself may persist session state.
-    pub(super) fn ensure_vacant(&self) -> Result<()> {
-        let mut owners = self
-            .manager
-            .owners
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        owners.retain(|_, owner| owner.strong_count() > 0);
-        if owners
-            .get(&self.session_id)
-            .and_then(Weak::upgrade)
-            .is_some()
-        {
-            bail!("Session {} still has a runtime owner", self.session_id);
         }
         Ok(())
     }

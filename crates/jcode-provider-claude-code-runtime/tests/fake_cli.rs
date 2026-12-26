@@ -14,6 +14,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/follow_up.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/late_host.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
@@ -53,6 +54,8 @@ mod failed_restart;
 #[path = "cases/file_routing.rs"]
 mod file_routing;
 mod history_continuity;
+#[path = "cases/late_host.rs"]
+mod late_host;
 #[path = "cases/replay.rs"]
 mod replay;
 #[path = "cases/rewind.rs"]

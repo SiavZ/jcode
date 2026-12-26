@@ -6286,6 +6286,13 @@
       ],
       "outbound": [
         {
+          "target": "crates/jcode-app-core/src/server/usage_limit_resume/tickets/unattended.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod unattended",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/server/usage_limit_resume.rs",
           "kind": "static",
           "usage": "runtime",

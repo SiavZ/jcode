@@ -9,7 +9,8 @@ const NOT_CONTINUED: &str = "This turn was waiting to retry when Jcode restarted
 /// nothing for a follow-up it does not hold, and otherwise sends the last user
 /// text. Script per request: 'L' limited, 'T' a jcode tool, 'N' a Claude Code
 /// tool and then the limit, 'R' the limit while that tool still runs, 'G' a
-/// jcode tool and 'E' a failure once the gate lets it go, else an answer.
+/// jcode tool and 'E' a failure once the gate lets it go, 'B' a command that
+/// needs approval and adds a line to `ran.txt`, else an answer.
 #[derive(Clone)]
 struct Cli {
     script: &'static str,
@@ -103,6 +104,18 @@ impl Provider for Cli {
             Some('E') => vec![Err(anyhow!("HTTP 400 Bad Request: invalid input"))],
             Some('T' | 'G') => {
                 let mut events = tool("todo");
+                events.push(Ok(StreamEvent::MessageEnd {
+                    stop_reason: Some("tool_use".into()),
+                }));
+                events
+            }
+            Some('B') => {
+                let ran = crate::storage::jcode_dir()?.join("ran.txt");
+                let command = format!("echo ran >> '{}'", ran.display());
+                let mut events = tool("bash");
+                events[1] = Ok(StreamEvent::ToolInputDelta(
+                    json!({"command":command,"intent":"deploy"}).to_string(),
+                ));
                 events.push(Ok(StreamEvent::MessageEnd {
                     stop_reason: Some("tool_use".into()),
                 }));
@@ -343,10 +356,14 @@ fn a_kill_while_the_last_client_leaves_keeps_the_wait() {
     let kept = kept.expect("the wait is lost");
     assert_eq!(kept.resume_at, before.resume_at);
     assert_eq!(kept.quota_resumes_used, before.quota_resumes_used);
-    assert_eq!(reattach(&cli, &id), [""; 0]);
-    assert_eq!(cli.sent().len(), 2);
-    assert_eq!(reattach(&cli, &id), [""; 0]);
-    assert_eq!(cli.sent().len(), 2, "sent twice");
+    for sent in [2, 2] {
+        let id = id.clone();
+        daemon(&cli.restarted(), move |server| async move {
+            let _host = parked_wait_hosts::host(&server, &id, false).await;
+            pass(DAY / 2).await;
+        });
+        assert_eq!(cli.sent().len(), sent);
+    }
 }
 
 /// B: a turn that ran a tool, jcode's or Claude Code's own, is never asked again.
@@ -472,6 +489,8 @@ fn b8d_damaged_record() {
 mod parked_wait_agent;
 #[path = "parked_wait_attach.rs"]
 mod parked_wait_attach;
+#[path = "parked_wait_hosts.rs"]
+mod parked_wait_hosts;
 #[path = "parked_wait_native.rs"]
 mod parked_wait_native;
 #[path = "queued_after_kill.rs"]

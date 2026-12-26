@@ -97,6 +97,16 @@ impl AcpRuntime {
         self.attach_existing_session_connected(id, cwd, replay, mcp_servers, reader, writer)
             .await
     }
+    /// Attach only to copy the session: this connection never answers its
+    /// approvals, so it must not become the host that is gone afterwards.
+    pub(super) async fn attach_to_copy(&self, id: String, cwd: PathBuf) -> Result<DaemonSession> {
+        let (reader, writer) = self.connect_daemon().await?;
+        let session = self
+            .attach_connected(id, cwd, false, Default::default(), reader, writer, false)
+            .await?;
+        permission::set_tool_approval(&session, false).await;
+        Ok(session)
+    }
     pub(super) async fn attach_existing_session_connected(
         &self,
         target: String,
@@ -106,8 +116,22 @@ impl AcpRuntime {
         reader: ReadHalf,
         writer: WriteHalf,
     ) -> Result<DaemonSession> {
+        let routes = self.routes_idle_approvals();
+        self.attach_connected(target, cwd, replay, mcp_servers, reader, writer, routes)
+            .await
+    }
+    #[allow(clippy::too_many_arguments)]
+    async fn attach_connected(
+        &self,
+        target: String,
+        cwd: PathBuf,
+        replay: bool,
+        mcp_servers: AcpMcpServers,
+        reader: ReadHalf,
+        writer: WriteHalf,
+        mut routes_approvals: bool,
+    ) -> Result<DaemonSession> {
         let mut session = DaemonSession::new(String::new(), reader, writer, 2);
-        let mut routes_approvals = self.routes_idle_approvals();
         if let Some(old) = self.sessions.lock().await.get(&target) {
             session.adopt_reported_turn(old);
             routes_approvals |= old.prompt_running.load(Ordering::SeqCst);

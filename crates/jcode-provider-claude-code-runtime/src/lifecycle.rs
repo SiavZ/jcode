@@ -29,7 +29,7 @@ use super::*;
 /// restart; `plan` and `auto` change what Claude Code does on its own. A
 /// restart would lose a follow-up Claude Code started after the approving
 /// client unbound.
-fn serves_permission_mode(launched: &str, wanted: &str) -> bool {
+pub(crate) fn serves_permission_mode(launched: &str, wanted: &str) -> bool {
     launched == wanted || launched == "default" && !matches!(wanted, "plan" | "auto")
 }
 
@@ -107,11 +107,16 @@ impl ClaudeCodeProvider {
             let same_token = child.account_token.lock().await.as_ref()
                 == instance.env.get(settings::OAUTH_TOKEN_ENV);
             // Full access needs the native CLI mode, even on a previously supervised session.
-            let serves_mode = if binding.full_access && permission_mode == "bypassPermissions" {
-                launch.spec.permission_mode == permission_mode
+            let mode = child.permission_mode();
+            let mut serves_mode = if binding.full_access && permission_mode == "bypassPermissions" {
+                mode == permission_mode
             } else {
-                serves_permission_mode(&launch.spec.permission_mode, permission_mode)
+                serves_permission_mode(&mode, permission_mode)
             };
+            // It was launched for this mode and left it for a client that asks.
+            if !serves_mode && launch.spec.permission_mode == permission_mode {
+                serves_mode = child.set_permission_mode(permission_mode).await.is_ok();
+            }
             let checks = [
                 ("alive", child.is_alive()),
                 ("account", same_home),
@@ -144,9 +149,7 @@ impl ClaudeCodeProvider {
             let keep_for_follow_up = child.is_alive()
                 && same_home
                 && child.holds_self_turn()
-                && (serves_mode
-                    || (permission_mode != "plan"
-                        && launch.spec.permission_mode != "bypassPermissions"));
+                && (serves_mode || (permission_mode != "plan" && mode != "bypassPermissions"));
             let mut reusable = failed.is_empty() || keep_for_follow_up;
             if reusable && child.model() != model {
                 let request = serde_json::json!({"subtype": "set_model", "model": model});

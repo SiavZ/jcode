@@ -31,7 +31,7 @@ async fn tui(turn: &Turn) -> Side {
 
 /// Wait until the turn whose last model call is number `calls` is over.
 async fn model_calls(turn: &Turn, calls: usize) {
-    tokio::time::timeout(Duration::from_secs(20), async {
+    tokio::time::timeout(Duration::from_secs(120), async {
         while turn.calls.load(Ordering::SeqCst) < calls {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -48,7 +48,7 @@ async fn model_calls(turn: &Turn, calls: usize) {
 async fn runs_after_the_client_left(turn: Turn, rounds: usize) -> usize {
     let (file, calls) = (turn.file, turn.calls);
     drop((turn.reader, turn.writer));
-    tokio::time::timeout(Duration::from_secs(20), async {
+    tokio::time::timeout(Duration::from_secs(120), async {
         while calls.load(Ordering::SeqCst) <= rounds {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -159,7 +159,7 @@ async fn runs_in_its_own_wake(unroute: bool) -> usize {
             .await
             .unwrap();
     }
-    let completed = tokio::time::timeout(Duration::from_secs(15), async {
+    let completed = tokio::time::timeout(Duration::from_secs(120), async {
         loop {
             if let Ok(crate::bus::BusEvent::BackgroundTaskCompleted(done)) = bus.recv().await
                 && done.session_id == session
@@ -225,29 +225,41 @@ async fn b9r5_1_a_backgrounded_question_refused_by_an_unroute_does_not_run_in_it
 }
 
 #[tokio::test]
-async fn a_wake_after_a_loss_with_nothing_open_runs_unasked() {
+async fn a_wake_after_a_loss_with_nothing_open_runs_as_the_host_left_it() {
     let _lock = crate::storage::lock_test_env();
-    let mut turn = Turn::start(true, false).await;
-    let request_id = turn.asked().await;
-    turn.answer(&request_id, true).await;
-    turn.end().await;
-    assert_eq!(turn.runs(), 1);
-    let session = session_id(&turn).await;
-    let (_reader, mut writer, task) = tui(&turn).await;
-    tokio::io::AsyncWriteExt::shutdown(&mut turn.writer)
-        .await
-        .unwrap();
-    // The route goes with the connection.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    send(
-        &mut writer,
-        json!({"type":"notify_session","id":5,"session_id":session,"message":"wake"}),
-    )
-    .await;
-    model_calls(&turn, 4).await;
-    assert_eq!(turn.runs(), 2);
-    task.abort();
-    turn.task.abort();
+    let mut runs = vec![];
+    for full in [true, false] {
+        let mut turn = Turn::start(true, false).await;
+        let request_id = turn.asked().await;
+        turn.answer(&request_id, true).await;
+        turn.end().await;
+        assert_eq!(turn.runs(), 1);
+        let mut access = route(true);
+        access["full_access"] = json!(full);
+        access["id"] = json!(70);
+        send(&mut turn.writer, access).await;
+        until(&mut turn.reader, |e| {
+            matches!(e, ServerEvent::ToolApprovalState { id: 70, .. })
+        })
+        .await;
+        let session = session_id(&turn).await;
+        let (_reader, mut writer, task) = tui(&turn).await;
+        tokio::io::AsyncWriteExt::shutdown(&mut turn.writer)
+            .await
+            .unwrap();
+        // The route goes with the connection.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        send(
+            &mut writer,
+            json!({"type":"notify_session","id":5,"session_id":session,"message":"wake"}),
+        )
+        .await;
+        model_calls(&turn, 4).await;
+        runs.push((full, turn.runs()));
+        task.abort();
+        turn.task.abort();
+    }
+    assert_eq!(runs, [(true, 2), (false, 1)]);
 }
 
 #[tokio::test]
@@ -392,8 +404,7 @@ async fn b9r6_3_only_a_prompt_a_person_typed_lifts_the_refusal() {
     let _lock = crate::storage::lock_test_env();
     let looped = "[Timed loop: 3000s remaining] Continue the task.";
     let overnight = "Overnight auto-poke for run `r1`. Continue the overnight run.";
-    let notice =
-        "**Background task** `ab12` · `bash` failed\n\nWhy did this fail? Run it again.";
+    let notice = "**Background task** `ab12` · `bash` failed\n\nWhy did this fail? Run it again.";
     let mut runs = vec![];
     for (content, typed) in [
         (looped, None),

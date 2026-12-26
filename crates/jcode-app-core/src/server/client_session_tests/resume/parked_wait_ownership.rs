@@ -13,13 +13,16 @@ struct Client {
 }
 
 impl Client {
-    /// Connect as the ACP bridge does for `session/load`, sending `requests`
-    /// right behind the subscribe, before the daemon has answered it.
+    /// Connect as an editor's ACP bridge does for `session/load`, which says
+    /// that it routes no approvals between prompts. `requests` follow right
+    /// behind, before the daemon has answered the subscribe.
     async fn connect(server: &Server, id: &str, requests: &[serde_json::Value]) -> Self {
         let mut lines = json!({"type":"subscribe","id":1,"target_session_id":id,
             "client_instance_id":"acp","supports_turn_identity":true})
         .to_string();
-        for request in requests {
+        let route = json!({"type":"set_tool_approval","id":90,"enabled":false,
+            "checks_access":true});
+        for request in std::iter::once(&route).chain(requests) {
             lines.push_str(&format!("\n{request}"));
         }
         Self::open(server, &lines).await

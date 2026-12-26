@@ -27,7 +27,6 @@
 // ├── crates/jcode-app-core/src/server/client_session/resume.rs
 // └── crates/jcode-app-core/src/server/client_session_tests.rs
 use super::*;
-use crate::server::state::send_event_to_targets;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn cleanup_detached_source_session_if_unused(
@@ -159,9 +158,9 @@ pub(super) async fn can_restore_session(
     client_has_local_history: bool,
     client_connections: &Arc<RwLock<HashMap<String, ClientConnectionInfo>>>,
     client_debug_state: &Arc<RwLock<ClientDebugState>>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
+    writer: &Arc<Mutex<WriteHalf>>,
     resume_start: Instant,
-) -> bool {
+) -> Result<bool> {
     let conflicting_live_client = {
         let connections = client_connections.read().await;
         connections
@@ -268,18 +267,6 @@ pub(super) async fn can_restore_session(
                     session_id, client_connection_id, conflict.client_id
                 ));
             }
-            send_event_to_targets(
-                [client_event_tx],
-                ServerEvent::Error {
-                    id,
-                    message: format!(
-                        "Session '{}' is already live but could not be shared safely with this connection.",
-                        session_id
-                    ),
-                    retry_after_secs: Some(1),
-                    server_resumes: false,
-                },
-            );
             crate::logging::event_warn(
                 "SESSION_LIFECYCLE",
                 vec![
@@ -291,9 +278,23 @@ pub(super) async fn can_restore_session(
                     ("elapsed_ms", resume_start.elapsed().as_millis().to_string()),
                 ],
             );
-            return false;
+            // Not queued: a refused subscribe ends its connection.
+            crate::server::client_writer::write_direct_event(
+                writer,
+                &ServerEvent::Error {
+                    id,
+                    message: format!(
+                        "Session '{}' is already live but could not be shared safely with this connection.",
+                        session_id
+                    ),
+                    retry_after_secs: Some(1),
+                    server_resumes: false,
+                },
+            )
+            .await?;
+            return Ok(false);
         }
     }
 
-    true
+    Ok(true)
 }

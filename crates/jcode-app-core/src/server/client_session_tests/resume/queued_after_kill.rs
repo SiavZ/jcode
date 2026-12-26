@@ -223,7 +223,8 @@ fn a_phone_prompt_the_kill_caught_in_the_queue_runs_once() {
 #[test]
 fn a_restored_phone_prompt_does_not_lift_the_refusal_of_a_lost_approval() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
-    let cli = Cli::new("");
+    // Its turn calls a command that needs approval, then answers.
+    let cli = Cli::new("B");
     let id = idle_session();
     let session = id.clone();
     daemon(&cli, move |server| async move {
@@ -236,8 +237,10 @@ fn a_restored_phone_prompt_does_not_lift_the_refusal_of_a_lost_approval() {
     let lost = crate::storage::jcode_dir().unwrap().join("lost-approvals");
     crate::storage::write_bytes(&lost.join(&id), b"").unwrap();
     restart(&cli, &id, DAY / 2);
-    assert_eq!(runs(&cli, PHONE), 1, "{:?}", cli.sent());
-    assert!(lost.join(&id).exists(), "gated calls would run unasked");
+    assert_eq!(runs(&cli, PHONE), 2, "{:?}", cli.sent());
+    let ran = crate::storage::jcode_dir().unwrap().join("ran.txt");
+    assert!(!ran.exists(), "the command ran unasked");
+    assert!(lost.join(&id).exists(), "the next one would run unasked");
 }
 
 #[test]
@@ -294,3 +297,55 @@ fn a_client_that_comes_back_at_once_waits_for_its_old_runtime_to_go() {
 
 #[path = "queued_identity.rs"]
 mod queued_identity;
+#[path = "queued_lift.rs"]
+mod queued_lift;
+
+/// Its agent was busy at the disconnect, so the close is still to be saved.
+#[test]
+fn a_client_that_comes_back_at_once_waits_for_the_save_of_a_busy_runtime() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        client.until(attached).await;
+        let old = server.sessions.read().await[&id].clone();
+        let busy = old.lock_owned().await;
+        drop((client.reader, client.writer));
+        client.served.await.unwrap().unwrap();
+        assert!(!server.sessions.read().await.contains_key(&id));
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            drop(busy);
+        });
+        let mut back = Client::connect(&server, &id, &[]).await;
+        back.until(|event| {
+            assert!(!matches!(event, ServerEvent::Error { .. }), "{event:?}");
+            attached(event)
+        })
+        .await;
+        assert!(server.sessions.read().await.contains_key(&id));
+    });
+}
+
+/// The daemon closes the refused connection at once, which must not take the
+/// reason with it.
+#[test]
+fn a_refused_attach_says_why_before_its_connection_closes() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        client.until(attached).await;
+        let _stays = server.sessions.read().await[&id].clone();
+        client.disconnect().await;
+        let mut refused = Client::connect(&server, &id, &[]).await;
+        refused
+            .until(|event| {
+                matches!(event, ServerEvent::Error { id: 1, message, .. }
+                    if message.contains("still has a runtime owner"))
+            })
+            .await;
+    });
+}

@@ -26,6 +26,7 @@
 // ├── external: tempfile [test]
 // └── external: tokio [test]
 use super::*;
+use tokio::io::{AsyncReadExt, BufReader};
 
 struct IsolatedConcurrencyEnv {
     _home: tempfile::TempDir,
@@ -69,7 +70,7 @@ async fn restore_for_concurrency_test(
 ) -> Result<Arc<Mutex<Agent>>> {
     let mut client_selfdev = false;
     let mut client_session_id = source_id.to_owned();
-    let (stream, _peer) = crate::transport::stream_pair()?;
+    let (stream, peer) = crate::transport::stream_pair()?;
     let (_, writer) = stream.into_split();
     let writer = Arc::new(Mutex::new(writer));
     let (client_event_tx, mut client_event_rx) = mpsc::unbounded_channel();
@@ -133,14 +134,22 @@ async fn restore_for_concurrency_test(
         false,
     )
     .await;
+    // A refused attach ends its connection, which drops what is only queued.
     while let Ok(event) = client_event_rx.try_recv() {
-        if let ServerEvent::Error { message, .. } = event {
-            assert_eq!(
-                target_id, "missing-concurrency-target",
-                "resume failed: {message}"
-            );
-        }
+        assert!(!matches!(event, ServerEvent::Error { .. }), "{event:?}");
     }
+    drop(writer);
+    let mut written = String::new();
+    BufReader::new(peer).read_to_string(&mut written).await?;
+    let refused = written.lines().any(|line| {
+        matches!(serde_json::from_str(line).unwrap(), ServerEvent::Error { id: 1, message, .. }
+            if message.starts_with("Failed to restore session: "))
+    });
+    assert_eq!(
+        refused,
+        target_id == "missing-concurrency-target",
+        "{written}"
+    );
     result
 }
 

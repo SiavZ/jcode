@@ -57,6 +57,7 @@ async fn until(
     reader: &mut BufReader<crate::transport::ReadHalf>,
     predicate: impl Fn(&ServerEvent) -> bool,
 ) -> ServerEvent {
+    // A new session runs `git status` first, which can take long.
     tokio::time::timeout(Duration::from_secs(120), async {
         loop {
             let mut line = String::new();

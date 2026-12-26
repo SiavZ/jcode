@@ -167,6 +167,12 @@ pub struct ChildHandle {
     pub tools: StdMutex<Vec<ToolDefinition>>,
     /// Model the child currently runs (changes with control `set_model`).
     model: StdMutex<String>,
+    /// Permission mode it is in (changes with control `set_permission_mode`).
+    pub(crate) permission_mode: StdMutex<String>,
+    /// Waits for a client that starts to answer for the session.
+    pub(crate) approver_wait: StdMutex<Option<tokio::task::AbortHandle>>,
+    /// Stopped inside a turn, because it could not be made to ask.
+    pub(crate) cannot_ask: std::sync::atomic::AtomicBool,
     /// Claude Code background tasks mirrored into jcode's task rows.
     background: crate::background::BackgroundTasks,
     pub(crate) tasks: crate::tasks::NativeTasks,
@@ -445,6 +451,7 @@ impl ChildHandle {
 
 impl Drop for ChildHandle {
     fn drop(&mut self) {
+        self.replace_approver_wait(None);
         self.release_usage();
     }
 }

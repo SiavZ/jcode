@@ -449,7 +449,6 @@ pub(in crate::server) async fn handle_client(
         ask_user_responses,
         tool_approvals,
         tool_approval_session: None,
-        tool_approval_setup: None,
         event_handle,
         stdin_forwarder,
     };

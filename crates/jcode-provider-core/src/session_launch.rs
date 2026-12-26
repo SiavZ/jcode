@@ -46,6 +46,19 @@ pub type ToolApprover = std::sync::Arc<
         + Sync,
 >;
 
+type Later<T> = std::sync::Arc<
+    dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send>> + Send + Sync,
+>;
+
+/// A client may start to answer for a session while its turn runs.
+#[derive(Clone)]
+pub struct LaterApprover {
+    /// Resolves once one is there. From then on no call may run unasked.
+    pub arrives: Later<()>,
+    /// The binding that then holds. The client may first be asked its access.
+    pub binding: Later<ToolApprovalBinding>,
+}
+
 /// How a provider that runs its own tools must gate them for this session.
 #[derive(Clone, Default)]
 pub struct ToolApprovalBinding {
@@ -55,4 +68,6 @@ pub struct ToolApprovalBinding {
     pub full_access: bool,
     /// Set when the attached client answers approval prompts.
     pub approver: Option<ToolApprover>,
+    /// Set without an approver, when a client may still come.
+    pub later: Option<LaterApprover>,
 }

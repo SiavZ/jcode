@@ -15,15 +15,15 @@
 //! crates/jcode-app-core/src/ambient/delivery.rs
 //! ├── crates/jcode-app-core/src/ambient.rs
 //! └── crates/jcode-app-core/src/ambient/delivery_tests.rs
-use super::ScheduledItem;
 use super::delivery_types::{DeliveryRecord, DeliveryState};
 use super::persistence::ScheduledQueue;
+use super::{ScheduleTarget, ScheduledItem};
 use crate::storage;
 use anyhow::Result;
 use chrono::Utc;
 
 #[cfg(test)]
-use super::{AmbientManager, Priority, ScheduleRequest, ScheduleTarget};
+use super::{AmbientManager, Priority, ScheduleRequest};
 
 #[cfg(test)]
 #[path = "delivery_tests.rs"]
@@ -43,6 +43,19 @@ impl DeliveryRecord {
             DeliveryState::Pending | DeliveryState::Claimed { .. } => Some(self.item.scheduled_for),
             DeliveryState::Retry { retry_at, .. } => Some(self.item.scheduled_for.max(retry_at)),
             _ => None,
+        }
+    }
+
+    /// Its gated calls would be refused, because the app that approves the
+    /// session's calls is away. The task stays queued until that is back or a
+    /// person prompts.
+    pub(super) fn held(&self) -> bool {
+        match &self.item.target {
+            ScheduleTarget::Ambient => false,
+            ScheduleTarget::Session { session_id }
+            | ScheduleTarget::Spawn {
+                parent_session_id: session_id,
+            } => crate::tool::client_approval::waits_for_host(session_id),
         }
     }
 }
@@ -101,6 +114,7 @@ impl ScheduledQueue {
             }
             let mut candidates: Vec<_> = records.iter_mut().filter(|r| {
                 r.item.target.is_direct_delivery() == direct && r.due_at().is_some_and(|at| at <= now)
+                    && !r.held()
             }).collect();
             candidates.sort_by(|a, b| b.item.priority.cmp(&a.item.priority)
                 .then_with(|| a.item.scheduled_for.cmp(&b.item.scheduled_for)));

@@ -103,14 +103,6 @@ pub(super) async fn restore_session(
         "[TIMING] resume pre-restore: session={}, pre_lock={}ms",
         session_id, pre_lock_ms
     ));
-    // A client that just left holds the unloaded runtime until its connection
-    // ended. One that comes back at once waits for that instead of failing.
-    for _ in 0..50 {
-        if resume_guard.ensure_vacant().is_ok() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
     let restored = resume_guard
         .restore_new(detached, working_dir_override, *client_selfdev)
         .await;
@@ -466,18 +458,6 @@ pub(super) async fn restore_session(
             );
         }
         Err(error) => {
-            send_event_to_targets(
-                [client_event_tx],
-                ServerEvent::Error {
-                    id,
-                    message: format!(
-                        "Failed to restore session: {}",
-                        crate::util::format_error_chain(&error)
-                    ),
-                    retry_after_secs: None,
-                    server_resumes: false,
-                },
-            );
             crate::logging::event_warn(
                 "SESSION_LIFECYCLE",
                 vec![
@@ -489,6 +469,20 @@ pub(super) async fn restore_session(
                     ("elapsed_ms", resume_start.elapsed().as_millis().to_string()),
                 ],
             );
+            // A refused subscribe ends its connection, which drops what is only queued.
+            crate::server::client_writer::write_direct_event(
+                writer,
+                &ServerEvent::Error {
+                    id,
+                    message: format!(
+                        "Failed to restore session: {}",
+                        crate::util::format_error_chain(&error)
+                    ),
+                    retry_after_secs: None,
+                    server_resumes: false,
+                },
+            )
+            .await?;
             return Ok(Arc::clone(source_agent));
         }
     }

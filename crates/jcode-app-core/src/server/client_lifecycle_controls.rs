@@ -158,17 +158,23 @@ impl Connection<'_> {
                 full_access,
                 checks_access,
             } => {
-                self.tool_approval_setup = None;
                 // Routing the same session again keeps its open approvals.
                 if let Some(session) = self
                     .tool_approval_session
                     .take_if(|routed| !enabled || *routed != self.client_session_id)
                 {
-                    tool::client_approval::unroute(&session, &self.stdin_req_tx);
+                    if session == self.client_session_id {
+                        tool::client_approval::stop_routing(&session, &self.stdin_req_tx);
+                    } else {
+                        tool::client_approval::unroute(&session, &self.stdin_req_tx);
+                    }
                     self.tool_approvals.lock().await.clear();
                 }
                 let mut approvals = self.tool_approvals.lock().await;
-                approvals.retain(|id, _| !id.starts_with("full-access-"));
+                // This route names no access: an open check still asks for it.
+                if full_access || !checks_access {
+                    approvals.retain(|id, _| !id.starts_with("full-access-"));
+                }
                 if enabled {
                     tool::client_approval::route(
                         &self.client_session_id,

@@ -172,14 +172,13 @@ async fn approving_client_answers_native_permission_requests() {
         let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = asked.clone();
         provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
-            planning: false,
-            full_access: false,
             approver: Some(Arc::new(move |id, name, input: Value| {
                 seen.lock()
                     .unwrap()
                     .push((id, name, input["file_path"].clone()));
                 Box::pin(async move { answer })
             })),
+            ..Default::default()
         });
         let events = run_turn(&provider, &[Message::user("perm Bash")], None).await;
         assert_eq!(text(&events), expected, "{answer:?}");
@@ -207,9 +206,9 @@ async fn full_access_tracks_the_host_on_a_reused_session() {
         ("default", "permission:deny"),
     ] {
         provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
-            planning: false,
             full_access: mode == "bypassPermissions",
             approver: Some(Arc::new(|_, _, _| Box::pin(async { Some(false) }))),
+            ..Default::default()
         });
         messages.push(Message::user("perm Bash"));
         let events = run_turn(&provider, &messages, None).await;
@@ -228,6 +227,7 @@ async fn planning_binding_launches_plan_mode_and_denies_edits() {
         planning: true,
         full_access: true,
         approver: Some(Arc::new(|_, _, _| Box::pin(async { Some(true) }))),
+        later: None,
     });
     let events = run_turn(&provider, &[Message::user("perm Write")], None).await;
     assert_eq!(text(&events), "permission:deny");
@@ -243,9 +243,9 @@ async fn unanswered_approval_keeps_a_restrictive_configured_mode() {
         ..fake.settings()
     });
     provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
-        planning: false,
         full_access: true,
         approver: Some(Arc::new(|_, _, _| Box::pin(async { None }))),
+        ..Default::default()
     });
     let events = run_turn(&provider, &[Message::user("perm Bash")], None).await;
     assert_eq!(text(&events), "permission:deny");

@@ -177,7 +177,15 @@ impl Server {
     }
 
     pub(super) async fn recover_headless_sessions_on_startup(&self) {
+        if let Err(error) = crate::tool::client_approval::sweep_notes() {
+            crate::logging::warn(&format!("Could not sweep the approval notes: {error:#}"));
+        }
         headless_recovery::recover(self).await;
+        if let Err(error) = self.runtime().resume_unattended_waits().await {
+            crate::logging::warn(&format!(
+                "Parked waits stay for their next attach: {error:#}"
+            ));
+        }
     }
 
     pub(super) async fn finish_startup_after_bind(

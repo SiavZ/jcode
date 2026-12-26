@@ -4,6 +4,7 @@
 //! crates/jcode-app-core/src/ambient/runner_tests.rs
 //! ├── crates/jcode-app-core/src/ambient/runner.rs
 //! ├── crates/jcode-app-core/src/ambient/runner_durable_tests.rs
+//! ├── crates/jcode-app-core/src/ambient/runner_hosted_tests.rs
 //! ├── crates/jcode-app-core/src/ambient/runner_live_delivery_tests.rs
 //! ├── crates/jcode-base/src/config.rs
 //! ├── crates/jcode-base/src/provider/mod.rs
@@ -32,6 +33,8 @@ use std::time::Duration;
 
 #[path = "runner_durable_tests.rs"]
 mod durable;
+#[path = "runner_hosted_tests.rs"]
+mod hosted;
 #[path = "runner_live_delivery_tests.rs"]
 mod live_delivery;
 
