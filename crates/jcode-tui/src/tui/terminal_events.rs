@@ -33,8 +33,8 @@ const INPUT_IDLE_AFTER: Duration = Duration::from_secs(60);
 /// How often to re-check whether runtime queries became enabled (config
 /// change) when nothing else needs the timer.
 const DISABLED_RECHECK_INTERVAL: Duration = Duration::from_secs(60);
-const PREFIX_TIMEOUT: Duration = Duration::from_millis(250);
-const REPORT_TIMEOUT: Duration = Duration::from_secs(2);
+pub(super) const PREFIX_TIMEOUT: Duration = Duration::from_millis(250);
+pub(super) const REPORT_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_REPORT_LEN: usize = 40;
 
 static THEME_REDRAW_PENDING: AtomicBool = AtomicBool::new(false);

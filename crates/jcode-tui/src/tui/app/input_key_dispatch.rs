@@ -12,6 +12,9 @@ impl App {
         let mut code = code;
         let mut modifiers = modifiers;
         ctrl_bracket_fallback_to_esc(&mut code, &mut modifiers);
+        if self.consume_terminal_reply_key(code, modifiers, text_input.as_deref()) {
+            return Ok(());
+        }
 
         if self.handle_ssh_login_key(code, modifiers, text_input.as_deref()) {
             return Ok(());

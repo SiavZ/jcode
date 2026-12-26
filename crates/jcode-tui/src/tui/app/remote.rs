@@ -190,7 +190,7 @@ pub(super) async fn handle_tick(app: &mut App, remote: &mut RemoteConnection) ->
     needs_redraw |= app.poll_experience_feedback();
     needs_redraw |= app.poll_oauth_account_telemetry();
     needs_redraw |= app.poll_ssh_login_onboarding();
-    needs_redraw |= app.flush_pending_resize_redraw();
+    needs_redraw |= app.flush_pending_resize_redraw() | app.release_stale_terminal_reply();
     app.maybe_capture_runtime_memory_heartbeat();
     app.maybe_release_idle_heap();
     needs_redraw |= app.poll_idle_hibernation();
@@ -1967,15 +1967,15 @@ pub(super) fn handle_disconnected_key_event(app: &mut App, event: KeyEvent) -> R
 
 fn handle_disconnected_key_internal(
     app: &mut App,
-    code: KeyCode,
-    modifiers: KeyModifiers,
+    mut code: KeyCode,
+    mut modifiers: KeyModifiers,
     text_input: Option<String>,
 ) -> Result<()> {
-    let mut code = code;
-    let mut modifiers = modifiers;
     ctrl_bracket_fallback_to_esc(&mut code, &mut modifiers);
 
-    if app.handle_ssh_login_key(code, modifiers, text_input.as_deref()) {
+    if app.consume_terminal_reply_key(code, modifiers, text_input.as_deref())
+        || app.handle_ssh_login_key(code, modifiers, text_input.as_deref())
+    {
         return Ok(());
     }
 

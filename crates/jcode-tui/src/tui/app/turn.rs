@@ -260,6 +260,7 @@ impl App {
                     // Redraw periodically
                     _ = redraw_interval.tick() => {
                         let _ = self.flush_pending_resize_redraw();
+                        self.release_stale_terminal_reply();
                         let ops = self.stream_buffer.flush_smooth_frame();
                         self.apply_stream_ops(ops);
                         // Poll for background compaction completion during streaming

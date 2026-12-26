@@ -21,7 +21,10 @@ where
 {
     let draw = tokio::select! {
         event = events.next() => return handle_terminal_event_while_disconnected(app, terminal, event),
-        _ = redraw.tick() => true,
+        _ = redraw.tick() => {
+            app.release_stale_terminal_reply();
+            true
+        }
         event = bus.recv() => match event {
             Ok(BusEvent::ClipboardPasteCompleted(result)) => app.handle_clipboard_paste_completed(result),
             // Only clipboard completions are part of disconnected input.
@@ -41,6 +44,37 @@ mod tests {
     use crate::bus::{ClipboardPasteCompleted, ClipboardPasteContent, ClipboardPasteKind};
     use ratatui::backend::TestBackend;
     use tokio::time::{Duration, Instant};
+
+    #[test]
+    fn terminal_color_replies_show_held_text_on_a_disconnected_redraw() {
+        let _lock = crate::storage::lock_test_env();
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::env::EnvVarGuard::set("JCODE_HOME", home.path());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let mut app = App::new_for_remote(None);
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        crate::tui::app::input::handle_text_input(&mut app, "\x1b]1");
+        assert!(app.input.is_empty());
+        app.terminal_reply_filter.held_at =
+            std::time::Instant::now().checked_sub(Duration::from_secs(60));
+        let source = crate::bus::Bus::new_isolated_for_tests();
+        let mut rx = source.subscribe();
+        let mut redraw = tokio::time::interval(Duration::from_secs(60));
+        let mut events = futures::stream::pending();
+        rt.block_on(disconnected_input(
+            &mut app,
+            &mut terminal,
+            &mut events,
+            &mut rx,
+            &mut redraw,
+        ))
+        .unwrap();
+        assert_eq!(app.input, "1");
+    }
 
     #[tokio::test]
     async fn clipboard_completion_draws_without_another_key_or_connection() {

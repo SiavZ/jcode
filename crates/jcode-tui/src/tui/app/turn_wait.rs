@@ -125,6 +125,7 @@ impl App {
                 }
                 _ = ticks.tick() => {
                     self.flush_pending_resize_redraw();
+                    self.release_stale_terminal_reply();
                     true
                 }
                 Some(event) = async { Some(bus.as_mut()?.recv().await) } => {
