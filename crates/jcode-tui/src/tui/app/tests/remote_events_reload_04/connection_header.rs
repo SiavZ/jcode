@@ -148,7 +148,8 @@ fn test_new_for_remote_uses_startup_stub_without_loading_full_transcript() {
 /// neutralized. Remote header tests assert on startup-phase labels, which are
 /// only shown when no model hint is known; a sibling test that persisted a
 /// config `default_model` (shared test home) or exported `JCODE_MODEL` would
-/// otherwise leak a concrete model into the header.
+/// otherwise leak a concrete model into the header. Tests that set
+/// `app.session.model` need it too: a leaked model outranks that one.
 fn with_neutral_remote_model_hints<T>(f: impl FnOnce() -> T) -> T {
     let _guard = crate::storage::lock_test_env();
     let prev_model = jcode_env::var_os("JCODE_MODEL");
@@ -311,6 +312,7 @@ fn test_remote_tui_state_shows_reconnecting_phase_in_header() {
 
 #[test]
 fn test_remote_header_keeps_known_model_during_brief_loading_session_phase() {
+    with_neutral_remote_model_hints(|| {
     // Routine bootstrap: the model is already known (session stub / config
     // hint), so a short LoadingSession phase must not flash "loading session…"
     // over it. That pre-settle churn is exactly what made spawns look unstable.
@@ -328,10 +330,12 @@ fn test_remote_header_keeps_known_model_during_brief_loading_session_phase() {
         crate::tui::TuiState::provider_model(&app),
         "loading session… 5s"
     );
+    });
 }
 
 #[test]
 fn test_remote_effort_identity_falls_back_to_session_model_before_history() {
+    with_neutral_remote_model_hints(|| {
     // Before the server History payload lands, remote_provider_name/model are
     // None, but the session stub already knows the model. Effort cycling must
     // work off that hint instead of reporting "not available".
@@ -356,4 +360,5 @@ fn test_remote_effort_identity_falls_back_to_session_model_before_history() {
     let (provider, model) = app.remote_effort_identity();
     assert_eq!(provider.as_deref(), Some("openai"));
     assert_eq!(model.as_deref(), Some("gpt-5.3-codex"));
+    });
 }
