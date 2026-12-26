@@ -160,7 +160,7 @@ pub(crate) fn ensure_model_allowed_for_subscription(model: &str) -> Result<()> {
     Ok(())
 }
 
-/// Dynamic cache of model context window sizes, populated from API at startup.
+/// Fallback context windows for unscoped models and configured profiles.
 static CONTEXT_LIMIT_CACHE: std::sync::LazyLock<RwLock<HashMap<String, usize>>> =
     std::sync::LazyLock::new(|| RwLock::new(HashMap::new()));
 
@@ -290,7 +290,6 @@ use model_catalog_state::{
 pub fn reset_model_catalog_services_for_tests() {
     OPENAI_MODEL_CATALOG_SERVICE.reset_for_tests();
     ANTHROPIC_MODEL_CATALOG_SERVICE.reset_for_tests();
-    // Scoped catalog hydration also seeds the unscoped context fallback.
     CONTEXT_LIMIT_CACHE.write().unwrap().clear();
 }
 
@@ -613,11 +612,9 @@ pub fn context_limit_for_model_with_provider(
     model: &str,
     provider_hint: Option<&str>,
 ) -> Option<usize> {
-    context_limit_for_model_with_provider_and_cache(
-        model,
-        provider_hint,
-        cached_context_limit_for_model,
-    )
+    context_limit_for_model_with_provider_and_cache(model, provider_hint, |id| {
+        model_catalog_state::context_limit_for_route(id, provider_hint)
+    })
 }
 
 pub fn resolve_model_capabilities(model: &str, provider_hint: Option<&str>) -> ModelCapabilities {
@@ -1106,6 +1103,7 @@ mod catalog_ownership_tests {
     fn hydration_moves_only_selected_scope_without_mutating_disk() {
         let _env = crate::storage::lock_test_env();
         let dir = tempfile::tempdir().unwrap();
+        let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", dir.path());
         let path = dir.path().join("catalog.json");
         let file_name = path.to_str().unwrap();
         let selected = "catalog-ownership-selected".to_string();
@@ -1151,7 +1149,9 @@ mod catalog_ownership_tests {
         );
         assert_eq!(service.observed_at("account::selected"), Some(observed_at));
         assert_eq!(service.model_ids("endpoint::other"), None);
-        assert_eq!(cached_context_limit_for_model(&selected), Some(1_000_000));
+        let limit = service.context_limit("account::selected", &selected);
+        assert_eq!(limit, Some(1_000_000));
+        assert_eq!(cached_context_limit_for_model(&selected), None);
         assert_eq!(cached_context_limit_for_model(&other), None);
         for scope in ["missing", "empty", "invalid"] {
             assert_eq!(
@@ -1176,7 +1176,6 @@ mod catalog_ownership_tests {
                 .len(),
             4
         );
-        CONTEXT_LIMIT_CACHE.write().unwrap().remove(&selected);
     }
 }
 
