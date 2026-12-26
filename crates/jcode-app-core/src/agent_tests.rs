@@ -11,6 +11,7 @@
 // ├── crates/jcode-app-core/src/agent_tests/concurrency.rs
 // ├── crates/jcode-app-core/src/agent_tests/concurrency_construction.rs
 // ├── crates/jcode-app-core/src/agent_tests/deferred_tools.rs
+// ├── crates/jcode-app-core/src/agent_tests/delivery_commit.rs
 // ├── crates/jcode-app-core/src/agent_tests/desktop_selfdev.rs
 // ├── crates/jcode-app-core/src/agent_tests/guardrail_recovery.rs
 // ├── crates/jcode-app-core/src/agent_tests/interrupt_delivery.rs
@@ -134,6 +135,9 @@ mod credential_route_tests;
 #[path = "agent_tests_additional_tests.rs"]
 mod additional_working_directory_moves_preserve_first_active_session_origin;
 
+#[cfg(unix)]
+#[path = "agent_tests/delivery_commit.rs"]
+mod delivery_commit;
 #[path = "agent_tests/guardrail_recovery.rs"]
 mod guardrail_recovery;
 #[path = "agent_tests/interrupt_delivery.rs"]

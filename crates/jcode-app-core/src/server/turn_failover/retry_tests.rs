@@ -228,3 +228,33 @@ async fn headless_retries_at_most_three_distinct_backups() -> anyhow::Result<()>
     assert!(error.to_string().contains("account 3"), "{error:#}");
     Ok(())
 }
+
+/// The disk's own words can sound like an account limit ("Disk quota
+/// exceeded"). The text here is one a real save can be made to fail with.
+#[tokio::test]
+async fn a_failed_save_switches_no_account_and_waits_for_no_limit() -> anyhow::Result<()> {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let _on = jcode_env::EnvVarGuard::set("JCODE_SAME_PROVIDER_ACCOUNT_FAILOVER", "true");
+    let relay = QuotaRelay::new(2)?;
+    let selected = relay.selected.lock().unwrap().clone();
+    let mut agent = relay.agent();
+    let sessions = crate::storage::jcode_dir()?.join("sessions");
+    std::fs::create_dir_all(&sessions)?;
+    let broken = sessions.join(format!("{}.rewind-pending.json", agent.session_id()));
+    let text = "usage limit reached: quota exceeded, temporarily unavailable";
+    std::fs::write(broken, serde_json::to_vec(text)?)?;
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let error = process_locked_message_with_server_failover(&mut agent, "work", vec![], None, tx)
+        .await
+        .unwrap_err();
+    assert!(format!("{error:#}").contains(text), "{error:#}");
+    assert_eq!(*relay.selected.lock().unwrap(), selected);
+    assert!(relay.calls.lock().unwrap().is_empty());
+    let decision = crate::server::usage_limit_resume::decide(&error, 0);
+    let limit = crate::server::usage_limit_resume::UsageLimitDecision::NotUsageLimit;
+    assert_eq!(
+        std::mem::discriminant(&decision),
+        std::mem::discriminant(&limit)
+    );
+    Ok(())
+}

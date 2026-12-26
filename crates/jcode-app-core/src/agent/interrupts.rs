@@ -4,6 +4,7 @@
 // crates/jcode-app-core/src/agent/interrupts.rs
 // ├── crates/jcode-agent-runtime/src/lib.rs
 // ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/interrupts/commit.rs
 // ├── crates/jcode-app-core/src/agent/interrupts/delivery.rs
 // ├── crates/jcode-app-core/src/agent/session_access.rs
 // ├── crates/jcode-app-core/src/agent/turn_ownership.rs
@@ -64,7 +65,9 @@ fn frozen_snapshot_memory_profile(
     })
 }
 
+mod commit;
 mod delivery;
+pub(super) use commit::DeliveryState;
 #[derive(Debug, Clone)]
 pub(super) struct InjectedSoftInterrupt {
     pub(super) content: String,
@@ -127,9 +130,13 @@ impl Agent {
             self.session_id(),
             late,
             |queued, queued_at| {
-                let id = queued.client_id.as_deref();
-                if let Some(id) = id.and_then(crate::soft_interrupt_store::delivery_id) {
-                    return self.session.messages.iter().any(|m| m.id == id);
+                if let Some(id) = queued.client_id.as_deref() {
+                    let delivery = crate::soft_interrupt_store::delivery_id(id);
+                    let named = delivery.unwrap_or(id);
+                    let found = self.session.messages.iter().any(|m| m.id == named);
+                    if found || delivery.is_some() {
+                        return found;
+                    }
                 }
                 let found = delivered.iter().position(|(message, at)| {
                     queued_at > 0 && *at >= queued_at && delivery::is_input(message, queued)

@@ -66,22 +66,6 @@ pub(super) fn is_input(
 }
 
 impl Agent {
-    /// Drop the disk copies of messages that the saved transcript holds, or that
-    /// have nothing to run.
-    pub(crate) fn forget_soft_interrupts(&self, client_ids: Vec<String>) {
-        if client_ids.is_empty() {
-            return;
-        }
-        if let Err(error) =
-            crate::soft_interrupt_store::remove_by_client_ids(self.session_id(), &client_ids)
-        {
-            logging::warn(&format!(
-                "Failed to drop delivered messages of {}: {error:#}",
-                self.session_id()
-            ));
-        }
-    }
-
     /// Name the input just added to the transcript after the queued message it
     /// delivers, so that a restore finds it.
     pub(in crate::agent) fn name_delivery(&mut self, client_id: Option<&str>) {
@@ -194,16 +178,20 @@ impl Agent {
             });
         }
 
-        if let Err(error) = self.session.save() {
+        let saved = self.commit_deliveries(ids(&messages));
+        if !matches!(saved, Ok(true)) {
             // Nothing read them yet: they stay queued and on disk.
-            self.session.truncate_messages(start);
+            self.take_back_input(start);
             self.soft_interrupt_queue
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .splice(0..0, messages);
-            return Err(error.context("Could not save the queued messages"));
+            return match saved {
+                Err(error) => Err(error.context("Could not save the queued messages")),
+                // The session moved away: the turn loop stops at its next step.
+                Ok(_) => Ok(Vec::new()),
+            };
         }
-        self.forget_soft_interrupts(ids(&messages));
         logging::info(&format!(
             "AGENT_SOFT_INTERRUPT_INJECT_COMMIT session={} groups={} total_content_bytes={}",
             self.session_id(),
@@ -283,14 +271,9 @@ impl Agent {
             }],
             role,
         );
-        self.name_delivery(client_ids.first().map(String::as_str));
-        match self.session.save() {
-            Ok(()) => self.forget_soft_interrupts(client_ids.clone()),
-            Err(error) => logging::warn(&format!(
-                "Failed to persist relayed soft interrupt for {}: {error:#}",
-                self.session_id()
-            )),
-        }
+        let held = |id: &&String| crate::soft_interrupt_store::delivery_id(id).is_some();
+        self.name_delivery(client_ids.iter().find(held).map(String::as_str));
+        self.commit_relayed(&client_ids);
         ServerEvent::SoftInterruptInjected {
             content,
             display_role: soft_interrupt_protocol_display_role(role),

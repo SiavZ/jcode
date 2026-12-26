@@ -366,7 +366,11 @@ impl Agent {
         // the next turn when it disappeared.
         if let Some(reminder) = system_reminder {
             let reminder_start = self.session.messages.len();
-            self.append_turn_system_reminder(&reminder)?;
+            // The input is saved and must get its answer. The next save writes
+            // the reminder too.
+            if let Err(error) = self.append_turn_system_reminder(&reminder) {
+                logging::warn(&format!("Turn reminder not saved yet: {error:#}"));
+            }
             self.emit_context_messages_since(reminder_start, &event_tx);
         }
 

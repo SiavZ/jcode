@@ -53,6 +53,10 @@ struct PersistedSoftInterrupt {
     /// The daemon alone holds it: no client keeps it to send it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     held: bool,
+    /// The transcript entry that delivers this message together with another
+    /// one: an older gateway joins messages into one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    joined: Option<String>,
 }
 
 /// What a restore puts before the delivery id of a person's prompt that only
@@ -73,7 +77,19 @@ pub fn delivery_id(client_id: &str) -> Option<&str> {
     id.starts_with("delivery_").then_some(id)
 }
 
-/// A person's prompt that a dead process or an unloaded session left behind.
+/// A person's prompt that no client will send again and no task waits for: a
+/// drain of the queue runs it.
+pub fn mark_prompt(message: &mut SoftInterruptMessage) {
+    if let Some(id) = &mut message.client_id
+        && message.source == SoftInterruptSource::User
+        && !is_restored_id(id)
+    {
+        *id = format!("{RESTORED_PROMPT}:{id}");
+    }
+}
+
+/// A person's prompt that a dead process, an unloaded session or a failed save
+/// left behind.
 pub fn is_restored_prompt(message: &SoftInterruptMessage) -> bool {
     message.client_id.as_deref().is_some_and(is_restored_id)
 }
@@ -90,8 +106,20 @@ impl PersistedSoftInterrupt {
         }
     }
 
+    /// Whether `id` names this entry, with or without the mark of a restore, or
+    /// the transcript entry it was joined into.
+    fn is(&self, id: &str) -> bool {
+        let bare = |id| delivery_id(id).unwrap_or(id);
+        let mut names = self.client_id.iter().chain(&self.joined);
+        names.any(|name| bare(name.as_str()) == bare(id))
+    }
+
     fn is_ours(&self) -> bool {
         self.owner.as_deref() == Some(process_instance_token())
+    }
+
+    fn keeps(&self, message: &SoftInterruptMessage) -> bool {
+        message.client_id.as_deref().is_some_and(|id| self.is(id))
     }
 
     fn owned(mut self) -> Self {
@@ -148,6 +176,7 @@ impl From<SoftInterruptMessage> for PersistedSoftInterrupt {
             queued_at: chrono::Utc::now().timestamp_millis(),
             owner: None,
             held: false,
+            joined: None,
         }
     }
 }
@@ -230,22 +259,25 @@ fn write(session_id: &str, entries: &[PersistedSoftInterrupt]) -> Result<()> {
 pub fn append(session_id: &str, mut interrupt: SoftInterruptMessage) -> Result<()> {
     interrupt.client_id.get_or_insert_with(new_delivery_id);
     update(session_id, |entries| {
-        let known = |entry: &PersistedSoftInterrupt| entry.client_id == interrupt.client_id;
-        if entries.iter().any(known) {
-            return false;
+        let new = !entries.iter().any(|entry| entry.keeps(&interrupt));
+        if new {
+            entries.push(PersistedSoftInterrupt::held(&interrupt));
         }
-        entries.push(PersistedSoftInterrupt::held(&interrupt));
-        true
+        new
     })
 }
 
 /// Keep a copy of a message this process also puts in the live queue. Call it
-/// under the queue's lock. A failed write does not stop the live delivery.
+/// under the queue's lock. A failed write does not stop the live delivery. A
+/// message that goes back to the queue has its copy already.
 pub fn add(session_id: &str, interrupt: &mut SoftInterruptMessage) {
     interrupt.client_id.get_or_insert_with(new_delivery_id);
     let added = update(session_id, |entries| {
-        entries.push(PersistedSoftInterrupt::held(interrupt).owned());
-        true
+        let new = !entries.iter().any(|entry| entry.keeps(interrupt));
+        if new {
+            entries.push(PersistedSoftInterrupt::held(interrupt).owned());
+        }
+        new
     });
     warn_unsaved(session_id, added);
 }
@@ -279,7 +311,7 @@ pub fn snapshot(session_id: &str, pending: &mut [SoftInterruptMessage]) -> Resul
                 message.client_id.get_or_insert_with(new_delivery_id);
                 let known = entries
                     .iter()
-                    .position(|entry| entry.is_ours() && entry.client_id == message.client_id);
+                    .position(|entry| entry.is_ours() && entry.keeps(message));
                 match known {
                     Some(index) => entries.remove(index),
                     None => PersistedSoftInterrupt::from(message.clone()).owned(),
@@ -311,9 +343,14 @@ pub fn restore(
                 entries.push(entry);
                 continue;
             }
-            if delivered(&entry.clone().into(), entry.queued_at) {
+            let mut queued = SoftInterruptMessage::from(entry.clone());
+            if entry.joined.is_some() {
+                queued.client_id.clone_from(&entry.joined);
+            }
+            if delivered(&queued, entry.queued_at) {
                 continue;
             }
+            entry.joined = None;
             let id = match entry.client_id.take() {
                 // The mark of an older version has no id.
                 Some(id) if id != RESTORED_PROMPT => id,
@@ -376,16 +413,39 @@ pub fn clear(session_id: &str) -> Result<()> {
 pub fn remove_by_client_ids(session_id: &str, client_ids: &[String]) -> Result<Vec<String>> {
     let mut removed = Vec::new();
     update(session_id, |entries| {
-        entries.retain(|entry| match &entry.client_id {
-            Some(id) if client_ids.contains(id) => {
-                removed.push(id.clone());
-                false
+        entries.retain(|entry| {
+            let gone = client_ids.iter().any(|id| entry.is(id));
+            if gone {
+                removed.extend(entry.client_id.clone());
             }
-            _ => true,
+            !gone
         });
         !removed.is_empty()
     })?;
     Ok(removed)
+}
+
+/// Whether a copy of one of these messages is still here.
+pub fn holds_any(session_id: &str, client_ids: &[String]) -> Result<bool> {
+    let entries = read(session_id)?;
+    Ok(entries
+        .iter()
+        .any(|entry| client_ids.iter().any(|id| entry.is(id))))
+}
+
+/// The transcript entry `delivery` is about to deliver all of these messages.
+/// Say so first: a restore must not run one of them that is not named there.
+pub fn join(session_id: &str, client_ids: &[String], delivery: &str) -> Result<()> {
+    update(session_id, |entries| {
+        let mut joined = false;
+        for entry in entries.iter_mut().filter(|entry| !entry.is(delivery)) {
+            if client_ids.iter().any(|id| entry.is(id)) {
+                entry.joined = Some(delivery.to_string());
+                joined = true;
+            }
+        }
+        joined
+    })
 }
 
 #[cfg(test)]

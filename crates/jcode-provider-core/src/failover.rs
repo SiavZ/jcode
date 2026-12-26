@@ -27,6 +27,10 @@
 // └── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
 use serde::{Deserialize, Serialize};
 
+/// How the error of a failed session save starts. The disk failed, not the
+/// account, whatever the system calls it ("Disk quota exceeded").
+pub const SESSION_SAVE_FAILED: &str = "Could not save the session";
+
 const PROVIDER_FAILOVER_PROMPT_PREFIX: &str = "[jcode-provider-failover]";
 
 /// Preflight result shared across the worker's string-only inference boundary.
@@ -212,6 +216,7 @@ pub fn classify_failover_error_message(message: &str) -> FailoverDecision {
     let message = message.trim_start();
     if message.starts_with(PROVIDER_FAILOVER_PROMPT_PREFIX)
         || message.starts_with("No tokens/providers left:")
+        || message.contains(SESSION_SAVE_FAILED)
         || is_content_policy_error(message)
     {
         return FailoverDecision::None;
@@ -410,6 +415,10 @@ pub fn parse_http_status_message(message: &str) -> Option<u16> {
 /// (400, 401, 402, 403, 404, 405, 406, 422) are rejected before the wording
 /// is checked.
 pub fn is_provider_overload_message(message: &str) -> bool {
+    // "Resource temporarily unavailable" can be the disk's answer to a save.
+    if message.contains(SESSION_SAVE_FAILED) {
+        return false;
+    }
     let status = parse_http_status_message(message);
     if matches!(status, Some(400 | 401 | 402 | 403 | 404 | 405 | 406 | 422)) {
         return false;

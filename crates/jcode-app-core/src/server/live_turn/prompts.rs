@@ -48,9 +48,11 @@ pub(in crate::server) async fn take_back_unread_prompt(
         let mut queue = queue
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let index = queue
-            .iter()
-            .position(|message| message.client_id.as_deref() == Some(delivery))?;
+        let index = queue.iter().position(|message| {
+            // A failed save marks the id when it queues the message again.
+            let id = message.client_id.as_deref();
+            id.and_then(crate::soft_interrupt_store::delivery_id) == Some(delivery)
+        })?;
         queue.remove(index)
     };
     Some((guard, message))

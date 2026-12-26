@@ -150,6 +150,12 @@ pub(super) struct SessionPersistState {
     pub(super) transcript_stripped: bool,
 }
 
+/// Whether one of `messages` waited in the queue file, which drops its copy.
+pub(super) fn delivers(messages: &[StoredMessage]) -> bool {
+    let mut ids = messages.iter().map(|message| message.id.as_str());
+    ids.any(|id| crate::soft_interrupt_store::delivery_id(id).is_some())
+}
+
 pub(super) fn metadata_requires_snapshot(
     prev: &SessionJournalMeta,
     current: &SessionJournalMeta,

@@ -57,11 +57,15 @@ impl Agent {
     }
 
     /// A rewind keeps the session id, so a restart would read the disk copies.
-    fn discard_queued_input(&self) {
+    /// `delivered`: what the transcript held before. The copy of such a message
+    /// can still be there, and nothing would show that it ran.
+    fn discard_queued_input(&self, delivered: Vec<String>) {
         let queued = self.soft_interrupt_queue.lock();
         let queued = std::mem::take(&mut *queued.unwrap_or_else(|error| error.into_inner()));
-        let ids = queued.into_iter().filter_map(|message| message.client_id);
-        self.forget_soft_interrupts(ids.collect());
+        let mut ids = delivered;
+        ids.extend(queued.into_iter().filter_map(|message| message.client_id));
+        ids.extend(self.take_undropped());
+        self.forget_soft_interrupts(ids);
     }
 
     pub(super) fn checkpoint_user_input(
@@ -114,13 +118,14 @@ impl Agent {
         mode: jcode_session_types::RewindMode,
     ) -> Result<jcode_session_types::RewindResult, String> {
         let previous_len = self.session.messages.len();
+        let delivered = self.delivered_ids();
         let undo = (mode == jcode_session_types::RewindMode::ConversationOnly
             && checkpoint_id.starts_with("assistant:"))
         .then(|| self.capture_rewind_undo_snapshot());
         let result = self.session.rewind_checkpoint(checkpoint_id, mode).await;
         if mode.restores_conversation() && self.session.messages.len() < previous_len {
             self.provider_session_id = None;
-            self.discard_queued_input();
+            self.discard_queued_input(delivered);
             self.reset_runtime_state_for_session_change();
             // The broad reset clears the old slot. Assistant rewind only changes
             // the transcript, so its retained sidecar metadata can support undo.
@@ -244,11 +249,12 @@ impl Agent {
         let removed = message_count - message_index;
         self.invalidate_rewind_observation()?;
         let previous_len = self.session.messages.len();
+        let delivered = self.delivered_ids();
         let undo = self.capture_rewind_undo_snapshot();
         let result = self.session.rewind_conversation_to_len(stored_len);
         if self.session.messages.len() < previous_len {
             self.provider_session_id = None;
-            self.discard_queued_input();
+            self.discard_queued_input(delivered);
             self.reset_runtime_state_for_session_change();
             self.reset_after_rewind();
             self.rewind_undo_snapshot = Some(undo);
@@ -269,6 +275,7 @@ impl Agent {
 
         let current_count = self.session.rewind_target_count();
         let restored = snapshot.visible_message_count.saturating_sub(current_count);
+        let delivered = self.delivered_ids();
         let previous_ids: Vec<_> = self.session.messages.iter().map(|m| m.id.clone()).collect();
         let result = self.session.restore_rewind_messages(snapshot.messages);
         let changed = !self
@@ -281,7 +288,7 @@ impl Agent {
             // Never resume the old provider branch, even when undo restores its
             // transcript. Reset also consumes the one-slot in-memory snapshot.
             self.provider_session_id = None;
-            self.discard_queued_input();
+            self.discard_queued_input(delivered);
             self.reset_runtime_state_for_session_change();
             self.reset_after_rewind();
             self.provider_conversation_reset_pending = true;
