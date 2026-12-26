@@ -59,5 +59,12 @@ fn a_snapshot_is_synced_when_its_journal_delivered_a_queued_message() -> Result<
     session.save()?;
     assert!(!session_journal_path(&session.id)?.exists());
     assert_eq!(crate::storage::SYNCED_WRITES.get() - synced, 1);
+    // And every later one: it replaces the synced snapshot, the next its backup.
+    for title in ["second", "third"] {
+        let synced = crate::storage::SYNCED_WRITES.get();
+        session.title = Some(title.into());
+        session.save()?;
+        assert_eq!(crate::storage::SYNCED_WRITES.get() - synced, 1, "{title}");
+    }
     Ok(())
 }

@@ -68,15 +68,17 @@ disk. It gets a delivery id there, which is also its id in the transcript. The
 copy goes away once the transcript that holds that id is synced to the disk, or
 when a person cancels the message or rewinds past it, also after its delivery. A
 copy that could not be removed is removed with the next save that delivers a
-message or with a rewind. Code: `crates/jcode-base/src/soft_interrupt_store.rs`
-and `crates/jcode-app-core/src/agent/interrupts/commit.rs`.
+message or with a rewind. A full rewrite of a transcript that holds such an id is
+synced too. Code: `crates/jcode-base/src/soft_interrupt_store.rs` and
+`crates/jcode-app-core/src/agent/interrupts/commit.rs`.
 
 - If the transcript cannot be saved, the turn ends with an error before the model
   gets the message, and the message is queued again. The same holds for the
   message a wake, phone or queued relay turn starts with. The daemon tries the
   disk again after 2 seconds, then with growing pauses of at most 5 minutes, and
   runs the message when a save works. A failed save is never read as an account
-  limit, whatever the system calls it ("Disk quota exceeded").
+  limit, whatever the system calls it ("Disk quota exceeded"). A relay prompt that
+  found the session idle never waited: its sender is told that it failed.
 - If the session moved to another machine during the turn, nothing is saved here
   and the message stays queued on this machine.
 - If the transcript is saved and only the folding of its journal into the

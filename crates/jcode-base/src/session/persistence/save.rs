@@ -78,9 +78,7 @@
 // └── crates/jcode-tui/src/tui/session_picker_tests/ranking.rs
 use super::*;
 use crate::session::MAX_SESSION_JOURNAL_BYTES;
-use crate::session::journal::{
-    PersistVectorMode, SessionJournalEntry, delivers, metadata_requires_snapshot,
-};
+use crate::session::journal::{PersistVectorMode, SessionJournalEntry, metadata_requires_snapshot};
 
 /// Snapshot files at or above this size journal metadata-only changes
 /// instead of rewriting the whole transcript.
@@ -335,7 +333,6 @@ impl Session {
             let append_ms = append_start.elapsed().as_millis();
             match append_result {
                 Ok(()) => {
-                    self.persist_state.journal_delivers |= delivers(&entry.append_messages);
                     self.reset_persist_state(true);
                     let journal_stat_start = Instant::now();
                     let journal_bytes_after = file_len_or_zero(&journal_path);

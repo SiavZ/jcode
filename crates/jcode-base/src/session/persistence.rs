@@ -268,9 +268,9 @@ impl Session {
         }
         self.guard_snapshot_shrink(snapshot_path, journal_path);
         self.trim_env_snapshots();
-        // The queue dropped its copy of a message once this journal was synced.
-        // The snapshot that replaces the journal must not be less than that.
-        if self.persist_state.journal_delivers {
+        // The queue dropped its copy of a message once the transcript was
+        // synced. No later snapshot that replaces it may be less than that.
+        if super::journal::delivers(&self.messages) {
             storage::write_json(snapshot_path, self)?;
         } else {
             storage::write_json_fast(snapshot_path, self)?;
@@ -278,7 +278,6 @@ impl Session {
         if journal_path.exists() {
             let _ = std::fs::remove_file(journal_path);
         }
-        self.persist_state.journal_delivers = false;
         self.reset_persist_state(true);
         Ok(())
     }

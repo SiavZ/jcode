@@ -109,7 +109,6 @@ impl Session {
             replay_events_mode: PersistVectorMode::Clean,
             last_meta: Some(self.journal_meta()),
             transcript_stripped: self.persist_state.transcript_stripped,
-            journal_delivers: self.persist_state.journal_delivers,
         };
     }
 
