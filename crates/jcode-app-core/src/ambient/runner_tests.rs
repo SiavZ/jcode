@@ -32,6 +32,8 @@ use std::time::Duration;
 
 #[path = "runner_durable_tests.rs"]
 mod durable;
+#[path = "runner_hosted_tests.rs"]
+mod hosted;
 #[path = "runner_live_delivery_tests.rs"]
 mod live_delivery;
 

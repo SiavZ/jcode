@@ -212,11 +212,13 @@ impl ScheduledQueue {
         if latest != before {
             storage::write_json(&self.path, &latest)?;
         }
+        let now = Utc::now();
         let next_due = |direct| {
             latest
                 .iter()
                 .filter(|r| r.item.target.is_direct_delivery() == direct)
-                .filter_map(DeliveryRecord::due_at)
+                // What brings a held task's host back also wakes the runner.
+                .filter_map(|r| r.due_at().filter(|at| *at > now || !r.held()))
                 .min()
         };
         self.next_ambient = next_due(false);
