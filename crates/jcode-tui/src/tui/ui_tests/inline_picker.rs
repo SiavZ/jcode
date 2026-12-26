@@ -66,6 +66,24 @@ fn model_picker_state() -> TestState {
 }
 
 #[test]
+fn login_picker_rows_show_the_route_detail_when_it_fits() {
+    let _lock = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _env = crate::env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let mut state = model_picker_state();
+    let picker = state.inline_interactive_state.as_mut().unwrap();
+    picker.kind = crate::tui::PickerKind::Login;
+    picker.entries[0].name = "Sign in".into();
+    let detail = "requires Claude Pro or Max subscription";
+    picker.entries[0].options[0].detail = detail.into();
+    for (width, shown) in [(120, true), (36, false)] {
+        let rows = render_inline_picker(&state, width, 12);
+        let row = rows.iter().find(|row| row.contains("Sign in")).unwrap();
+        assert_eq!(row.contains(detail), shown, "{row}");
+    }
+}
+
+#[test]
 fn model_picker_hotkey_hint_renders_above_the_box() {
     let state = model_picker_state();
     let lines = render_inline_picker(&state, 80, 12);
