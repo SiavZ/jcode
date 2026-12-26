@@ -48,7 +48,7 @@ impl ServerRuntime {
         if !crate::tool::client_approval::runs_alone(session_id, created) {
             return Ok(());
         }
-        let slot = self.sessions.reserve(session_id).await;
+        let slot = self.sessions.reserve_vacant(session_id).await;
         if slot.existing().await.is_some() {
             return Ok(());
         }

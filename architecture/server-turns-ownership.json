@@ -6900,6 +6900,13 @@
           "evidence": "mod last_turn_failure and Record, FailureCategory"
         },
         {
+          "target": "crates/jcode-app-core/src/server/session_vacancy.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod session_vacancy",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/server/session_manager_tests.rs",
           "kind": "declaration",
           "usage": "test",

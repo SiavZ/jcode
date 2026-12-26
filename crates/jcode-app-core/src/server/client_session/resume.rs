@@ -121,7 +121,12 @@ pub(in crate::server) async fn handle_resume_session(
     // Serialize the check as well as restoration: a waiter must re-check the
     // published target instead of restoring a second runtime into its source.
     // Never hold a sessions/connections/agent guard while acquiring this gate.
-    let resume_guard = sessions.reserve(&session_id).await;
+    // A client that comes back at once waits for its old runtime to go.
+    let resume_guard = if require_live {
+        sessions.reserve(&session_id).await
+    } else {
+        sessions.reserve_vacant(&session_id).await
+    };
     // Migration may replace the transcript on disk, but not runtime ownership.
     // Refresh the canonical idle owner in place instead of restoring a second
     // Agent into this connection's temporary placeholder.

@@ -299,3 +299,31 @@ fn a_client_that_comes_back_at_once_waits_for_its_old_runtime_to_go() {
 mod queued_identity;
 #[path = "queued_lift.rs"]
 mod queued_lift;
+
+/// Its agent was busy at the disconnect, so the close is still to be saved.
+#[test]
+fn a_client_that_comes_back_at_once_waits_for_the_save_of_a_busy_runtime() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        client.until(attached).await;
+        let old = server.sessions.read().await[&id].clone();
+        let busy = old.lock_owned().await;
+        drop((client.reader, client.writer));
+        client.served.await.unwrap().unwrap();
+        assert!(!server.sessions.read().await.contains_key(&id));
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            drop(busy);
+        });
+        let mut back = Client::connect(&server, &id, &[]).await;
+        back.until(|event| {
+            assert!(!matches!(event, ServerEvent::Error { .. }), "{event:?}");
+            attached(event)
+        })
+        .await;
+        assert!(server.sessions.read().await.contains_key(&id));
+    });
+}
