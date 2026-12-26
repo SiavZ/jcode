@@ -138,7 +138,10 @@ async fn run_reserved_relay_turn(
     text: &str,
     swarm_members: Arc<RwLock<HashMap<String, SwarmMember>>>,
 ) -> Result<String> {
-    crate::tool::client_approval::turn_starts(session_id);
+    // One that waited in the queue may be from before the host left.
+    if agent.turn_delivery.is_none() {
+        crate::tool::client_approval::turn_starts(session_id);
+    }
     let start_message_index = agent.message_count();
     let (fallback, _) = tokio::sync::mpsc::unbounded_channel();
     let events = TurnEventChannel::new(session_id.into(), swarm_members, fallback, &lease);
