@@ -128,3 +128,41 @@ async fn joined_messages_of_an_older_gateway_do_not_run_again() {
     assert_eq!(again, Vec::<String>::new());
     assert_eq!(copies(&id), 0);
 }
+
+/// An older gateway joined a reload's completion behind another message, and
+/// only that one is named in the transcript. The reload record could not be
+/// rewritten, so the next attach queues the completion again.
+#[tokio::test]
+async fn a_completion_joined_behind_another_message_does_not_run_again() {
+    let _env = jcode_base::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut agent = agent();
+    let id = agent.session_id().to_string();
+    let completion = |task: &str| SoftInterruptMessage {
+        content: format!("**Background task** `{task}` · `bash` · ✓ completed · 1.0s · exit 0"),
+        images: vec![],
+        urgent: false,
+        source: WAKE,
+        client_id: Some(crate::soft_interrupt_store::completion_delivery(task)),
+    };
+    agent.queue_soft_interrupt("first".into(), vec![], false, WAKE);
+    crate::soft_interrupt_store::append(&id, completion("ran")).unwrap();
+    agent.adopt_late_soft_interrupts();
+    let queue = agent.soft_interrupt_queue();
+    let sent = std::mem::take(&mut *queue.lock().unwrap());
+    let text = sent.iter().map(|m| m.content.as_str());
+    let text = text.collect::<Vec<_>>().join("\n\n");
+    let ids = sent.into_iter().filter_map(|m| m.client_id).collect();
+    agent.record_relayed_soft_interrupt(text, None, ids);
+    assert_eq!(copies(&id), 0);
+    drop(agent);
+    for task in ["ran", "ran_not"] {
+        crate::soft_interrupt_store::append(&id, completion(task)).unwrap();
+    }
+    let provider = Arc::new(NativeAutoCompactionProvider);
+    let mut agent = Agent::new(provider, Registry::empty());
+    agent.restore_session(&id).unwrap();
+    let queue = agent.soft_interrupt_queue();
+    let queue = queue.lock().unwrap();
+    let again: Vec<_> = queue.iter().map(|m| m.client_id.as_deref()).collect();
+    assert_eq!(again, [Some("delivery_done_ran_not")]);
+}

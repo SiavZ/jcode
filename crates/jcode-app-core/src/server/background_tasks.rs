@@ -197,12 +197,6 @@ pub(super) static DETACHED_T3_POSTS: std::sync::LazyLock<
     std::sync::Mutex<HashMap<String, tokio::task::JoinHandle<()>>>,
 > = std::sync::LazyLock::new(Default::default);
 
-/// Names the delivery of a task's completion in the queue and the transcript,
-/// so that a second hand-over of it, by this daemon or the next, is dropped.
-pub(super) fn completion_delivery(task_id: &str) -> String {
-    format!("delivery_done_{task_id}")
-}
-
 async fn wake_for_background_completion(
     session_id: &str,
     task_id: &str,
@@ -234,7 +228,7 @@ async fn wake_for_background_completion(
     {
         return;
     }
-    let delivery = completion_delivery(task_id);
+    let delivery = crate::soft_interrupt_store::completion_delivery(task_id);
     if let Some(agent) = idle_live_agent(session_id, sessions, &swarm.members).await {
         let input = LiveTurnInput {
             message: notification.clone(),

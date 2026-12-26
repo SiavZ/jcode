@@ -129,3 +129,54 @@ fn a_headless_worker_answers_a_reload_completion_of_the_wait() {
         assert_eq!(role(), Role::Assistant);
     }
 }
+
+/// The same as `a_rewind_past_a_reload_wake_does_not_wake_again`, but an older
+/// gateway joined the wake behind another message, whose id the entry has.
+#[cfg(unix)]
+#[test]
+fn a_rewind_past_a_joined_reload_wake_does_not_wake_again() {
+    if jcode_sys::geteuid() == 0
+        || !alone("reload_wait::a_rewind_past_a_joined_reload_wake_does_not_wake_again")
+    {
+        return;
+    }
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    let wake = crate::message::format_background_task_notification_markdown(&finished(&id));
+    let mut saved = Session::load(&id).unwrap();
+    for (role, text) in [
+        (Role::User, format!("first\n\n{wake}")),
+        (Role::Assistant, "read both".into()),
+    ] {
+        let cache_control = None;
+        saved.add_message(role, vec![ContentBlock::Text { text, cache_control }]);
+    }
+    let joined = saved.messages.len() - 2;
+    saved.messages[joined].id = crate::soft_interrupt_store::new_delivery_id();
+    saved.save().unwrap();
+    keep_with_another(&id);
+    let session = id.clone();
+    daemon(&cli, move |server| async move {
+        let closed = Unwritable::new();
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(attached).await;
+        pass(Duration::from_secs(60)).await;
+        let rewind = json!({"type":"rewind","id":8,"message_index":1}).to_string();
+        client.send(&rewind).await;
+        let refused = |event: &ServerEvent| match event {
+            ServerEvent::Error { id: 8, .. } => true,
+            ServerEvent::ConversationReplaced { .. } => panic!("the wake would run again"),
+            _ => false,
+        };
+        client.until(refused).await;
+        drop(closed);
+        client.send(&rewind).await;
+        client
+            .until(|event| matches!(event, ServerEvent::ConversationReplaced { .. }))
+            .await;
+    });
+    assert!(!in_transcript(&id));
+    attach(&cli, &id);
+    assert_eq!(cli.sent().len(), 0, "{:?}", cli.sent());
+}

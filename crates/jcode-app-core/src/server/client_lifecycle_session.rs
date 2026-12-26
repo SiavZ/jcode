@@ -16,7 +16,8 @@
 //! └── external: tokio [runtime]
 use super::*;
 use crate::bus::BackgroundTaskCompleted;
-use crate::server::background_tasks::{completion_delivery, host_starts_turns, wake_attached_host};
+use crate::server::background_tasks::{host_starts_turns, wake_attached_host};
+use crate::soft_interrupt_store::{completion_delivery, delivers};
 use crate::server::live_turn::{
     LiveTurnSwarmContext, spawn_stranded_background_completions_after_release,
 };
@@ -451,8 +452,9 @@ fn join_running_turn(session_id: &str, queue: &SoftInterruptQueue, stored: &[Str
             id.is_some_and(|id| stored.contains(id))
         };
         let ran = |message: &SoftInterruptMessage| {
-            let id = message.client_id.as_ref();
-            saved.messages.iter().any(|saved| Some(&saved.id) == id)
+            let id = message.client_id.as_deref();
+            let mut saved = saved.messages.iter();
+            id.is_some_and(|id| saved.any(|entry| delivers(entry, id)))
         };
         let mut pending = queue
             .lock()

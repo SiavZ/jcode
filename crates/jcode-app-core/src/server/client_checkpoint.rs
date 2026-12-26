@@ -158,16 +158,14 @@ impl RestoreContext<'_> {
             })
     }
 
-    /// Only the id of a wake in the transcript shows that it ran, and a rewind
-    /// can remove it. So the reload record must stop asking for that wake first.
+    /// Only the transcript entry of a wake shows that it ran, and a rewind can
+    /// remove it. So the reload record must stop asking for that wake first.
     /// False when it could not, and then the client was told.
     async fn settle_reload_wakes(&self, id: u64, agent: &Agent) -> bool {
         let ran = |task_id: &str| {
-            let delivery = crate::server::background_tasks::completion_delivery(task_id);
-            agent
-                .messages()
-                .iter()
-                .any(|message| message.id == delivery)
+            let delivery = crate::soft_interrupt_store::completion_delivery(task_id);
+            let mut entries = agent.messages().iter();
+            entries.any(|entry| crate::soft_interrupt_store::delivers(entry, &delivery))
         };
         let settled = crate::background::global()
             .end_reload_wakes(self.session_id, ran)

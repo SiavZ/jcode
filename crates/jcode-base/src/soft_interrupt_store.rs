@@ -67,6 +67,29 @@ pub fn new_delivery_id() -> String {
     crate::id::new_id("delivery")
 }
 
+/// Names the delivery of a task's completion in the queue and the transcript,
+/// so that a second hand-over of it, by this daemon or the next, is dropped.
+pub fn completion_delivery(task_id: &str) -> String {
+    format!("{COMPLETION}{task_id}")
+}
+
+const COMPLETION: &str = "delivery_done_";
+
+/// Whether a transcript entry delivered this message. An older gateway joins
+/// messages into one entry, which has the id of only one of them, so a task's
+/// completion is also known by its text.
+pub fn delivers(entry: &crate::session::StoredMessage, delivery: &str) -> bool {
+    entry.id == delivery
+        || delivery.strip_prefix(COMPLETION).is_some_and(|task| {
+            let notice = format!("**Background task** `{task}` · ");
+            let told = |text: &str| text.split("\n\n").any(|part| part.starts_with(&notice));
+            entry.role == jcode_message_types::Role::User
+                && entry.content.iter().any(|block| {
+                    matches!(block, jcode_message_types::ContentBlock::Text { text, .. } if told(text))
+                })
+        })
+}
+
 /// The id a message only the daemon holds keeps from the queue to its entry in
 /// the transcript. `None` for the id of a client.
 pub fn delivery_id(client_id: &str) -> Option<&str> {

@@ -133,7 +133,8 @@ impl Agent {
                 if let Some(id) = queued.client_id.as_deref() {
                     let delivery = crate::soft_interrupt_store::delivery_id(id);
                     let named = delivery.unwrap_or(id);
-                    let found = self.session.messages.iter().any(|m| m.id == named);
+                    let delivers = |m| crate::soft_interrupt_store::delivers(m, named);
+                    let found = self.session.messages.iter().any(delivers);
                     if found || delivery.is_some() {
                         return found;
                     }
