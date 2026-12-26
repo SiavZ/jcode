@@ -1,6 +1,7 @@
 #![cfg_attr(test, allow(clippy::clone_on_copy))]
 #[cfg(unix)]
 mod jarvis_command;
+mod terminal_color_replies;
 mod tool_duration;
 include!("tests/streaming_hash.rs");
 include!("tests/provider_env.rs");
