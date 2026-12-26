@@ -87,3 +87,26 @@ fn auth_never_again_claude_code_partial_reply_is_rolled_back_on_failover() {
         "the partial text is never saved"
     );
 }
+
+/// Only a spent account is left. A follow-up that did nothing because its
+/// account was overloaded waits there, although another account is ready.
+#[test]
+fn an_overloaded_follow_up_moves_to_no_other_account() {
+    let (result, calls, pin, _, _, assigned) = claude_code_spent_account_turn(
+        ["cc-spent-o", "cc-ready-o"],
+        Default::default(),
+        BeforeLimit::OverloadedFollowUp,
+    );
+    let error = result.expect_err("no failover");
+    let decision = crate::server::usage_limit_resume::decide(&error, 0);
+    assert!(
+        matches!(
+            decision,
+            crate::server::usage_limit_resume::UsageLimitDecision::Resume(_)
+        ),
+        "it waits: {error:#}"
+    );
+    assert_eq!(calls, ["cc-spent-o"]);
+    assert_eq!(pin.as_deref(), Some("cc-spent-o"));
+    assert_eq!(assigned.and_then(|assigned| assigned.home), None);
+}

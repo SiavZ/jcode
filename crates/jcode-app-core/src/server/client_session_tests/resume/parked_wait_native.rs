@@ -364,6 +364,62 @@ fn a_claude_code_request_that_did_nothing_goes_on_after_a_restart() {
     assert_eq!(wrong, []);
 }
 
+/// The same with an app that approves its calls. The request waits for the app,
+/// not for any client, and what it then runs is asked about.
+#[test]
+fn a_continued_claude_code_request_asks_the_app_that_approves() {
+    use super::parked_wait_hosts::{host, terminal};
+    let mut seen = Vec::new();
+    for allow in [false, true] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let provider = Native::new("claude-code", "LC");
+        let id = idle_session();
+        let session = id.clone();
+        daemon(&provider, move |server| async move {
+            let mut app = host(&server, &session, false).await;
+            let swarm = context(&server);
+            let turn = run_live_turn_if_idle(&session, "deploy", None, &server.sessions, swarm);
+            assert!(turn.await);
+            app.until(parked).await;
+            std::mem::forget(app);
+        });
+        let calls = provider.clone();
+        daemon(&provider.restarted(), move |server| async move {
+            let _terminal = terminal(&server, &id).await;
+            pass(DAY / 4).await;
+            assert_eq!(calls.calls(), 1, "its app is away");
+            // Read from the first line on: the request may come with the attach.
+            let mut app = Client::open(
+                &server,
+                &format!(
+                    "{}\n{}",
+                    json!({"type":"subscribe","id":1,"target_session_id":id,
+                        "supports_turn_identity":true,"routes_tool_approvals":true}),
+                    json!({"type":"set_tool_approval","id":7,"enabled":true})
+                ),
+            )
+            .await;
+            let request = StdMutex::new(String::new());
+            app.until(|event| match event {
+                ServerEvent::ToolApproval { request_id, .. } => {
+                    request.lock().unwrap().clone_from(request_id);
+                    true
+                }
+                _ => false,
+            })
+            .await;
+            assert_eq!(calls.effects(), 0, "nobody answered yet");
+            let request = request.into_inner().unwrap();
+            let answer = json!({"type":"tool_approval_response","id":8,
+                "request_id":request,"allow":allow});
+            app.send(&answer.to_string()).await;
+            pass(DAY / 4).await;
+        });
+        seen.push((allow, provider.calls(), provider.effects()));
+    }
+    assert_eq!(seen, [(false, 2, 0), (true, 2, 1)]);
+}
+
 /// The harmless control: an overload before any command is retried by the timer.
 #[test]
 fn a_cursor_overload_before_any_command_is_retried() {

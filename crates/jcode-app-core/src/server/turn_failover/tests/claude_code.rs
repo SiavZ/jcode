@@ -46,6 +46,8 @@ enum BeforeLimit {
     OpenFailure,
     /// Nothing, on a turn that shows its own follow-up.
     FollowUp,
+    /// The same, but it is overloaded and not out of usage.
+    OverloadedFollowUp,
     /// The same, while its process still runs a background task.
     BusyFollowUp,
     /// The same, queued, and that task ends while the follow-up waits for the reset.
@@ -104,6 +106,7 @@ impl Provider for ClaudeCodeInstances {
                      [account-usage-limit resets_at=4102444800]"
                 ),
                 BeforeLimit::OpenFailure => anyhow::bail!("Claude Code exited with status 1"),
+                BeforeLimit::OverloadedFollowUp => anyhow::bail!("API Error: 529 Overloaded"),
                 _ => {}
             }
         }
@@ -299,6 +302,7 @@ fn claude_code_spent_account_turn(
             };
             let content = match before_limit {
                 BeforeLimit::FollowUp
+                | BeforeLimit::OverloadedFollowUp
                 | BeforeLimit::BusyFollowUp
                 | BeforeLimit::BusySwarmFollowUp
                 | BeforeLimit::BusyQueuedFollowUp

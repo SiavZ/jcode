@@ -256,5 +256,7 @@ async fn a_failed_save_switches_no_account_and_waits_for_no_limit() -> anyhow::R
         std::mem::discriminant(&decision),
         std::mem::discriminant(&limit)
     );
+    let marks = crate::storage::jcode_dir()?.join("account_exhaustion.json");
+    assert!(!marks.exists(), "no account is marked as spent");
     Ok(())
 }
