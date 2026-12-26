@@ -9,7 +9,7 @@
 //! └── src/cli/acp.rs
 use super::*;
 // TurnUsage lives in usage.rs (upstream 470d6bbb33).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(super) struct TurnOutcome {
     /// Usage before the ack belongs to an earlier turn (prompt_execution).
     pub(super) acked: bool,
@@ -86,4 +86,13 @@ pub(super) fn prompt_response(stop: &str, usage: &TurnUsage) -> Value {
         value["usage"] = usage;
     }
     value
+}
+
+/// A shared agent lock timeout carries a retry hint, just like a provider limit.
+pub(super) fn daemon_busy(message: &str) -> bool {
+    matches!(
+        message,
+        "Already processing a message"
+            | "Cannot handle message while the session is busy. Try again after the current turn finishes."
+    )
 }

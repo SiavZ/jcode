@@ -133,6 +133,8 @@ impl AcpRuntime {
         let mut usage = TurnUsage::new(self.profile);
         // In plan mode the reply after the last tool call is the plan.
         let mut plan = String::new();
+        // What the prompt had gathered when its follow-up was first refused.
+        let mut kept: Option<(TurnOutcome, TurnUsage, String)> = None;
         self.open_steering(&session, prompt_id).await;
         // A server reload ends the turn early and then drops the connection.
         // Its ends are held until the next daemon says whether it was interrupted.
@@ -159,16 +161,18 @@ impl AcpRuntime {
                     Ok(Queued::Event(event)) => Ok(*event),
                     Ok(Queued::Retry) => {
                         let next = session.next_id();
-                        self.retry_turn(&session, prompt_id, next).await;
-                        prompt_id = next;
+                        let followup = self.retry_turn(&session, next).await;
+                        // A follow-up is ours to approve too, also on a reattached session.
                         session.begin_own_turn(next);
                         session.set_active_prompt(next);
-                        (outcome, usage) = (TurnOutcome::default(), TurnUsage::new(self.profile));
-                        plan.clear();
+                        if followup.is_none() {
+                            prompt_id = next;
+                        }
                         queue.retry_at = None;
                         // From here a cancel must reach the daemon: this send may start the turn.
                         session.prompt_queued.store(false, Ordering::SeqCst);
-                        match session.send_turn(&message(next)).await {
+                        let resend = followup.unwrap_or_else(|| message(next));
+                        match session.send_turn(&resend).await {
                             Ok(()) => continue,
                             Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {}
                             Err(error) if daemon_events::daemon_connection_lost(&error) => {
@@ -179,10 +183,10 @@ impl AcpRuntime {
                             }
                             Err(error) => return Err(error),
                         }
-                        return self.end_queued_cancelled(&session, rpc_id).await;
+                        return self.end_queued_cancelled(&session, rpc_id, &usage).await;
                     }
                     Ok(Queued::Cancelled) => {
-                        return self.end_queued_cancelled(&session, rpc_id).await;
+                        return self.end_queued_cancelled(&session, rpc_id, &usage).await;
                     }
                 },
             };
@@ -209,7 +213,7 @@ impl AcpRuntime {
                     let cancelled = session.cancel_requested.load(Ordering::SeqCst);
                     *guard = control::PromptGuard(Arc::clone(&next));
                     self.spawn_idle_events(Arc::clone(&next));
-                    self.move_steering(&session, &next).await?;
+                    self.move_steering(&session, &next).await;
                     session = next;
                     if cancelled {
                         // Cancelled while reattaching: do not resume the turn.
@@ -303,7 +307,9 @@ impl AcpRuntime {
                 }
                 _ => {}
             }
-            if planning {
+            // The turn we wait behind is not ours: it shows, but does not count.
+            let waiting = queue.retry_at.is_some();
+            if planning && !waiting {
                 match &event {
                     ServerEvent::TextDelta { text } => plan.push_str(text),
                     ServerEvent::TextReplace { text } => plan.clone_from(text),
@@ -325,7 +331,9 @@ impl AcpRuntime {
             if self.observe_steering(&session, &event).await? {
                 break;
             }
-            outcome.observe(&event, prompt_id);
+            if !waiting {
+                outcome.observe(&event, prompt_id);
+            }
             if let Some(note) = mapper.retry_note(&event) {
                 self.write_notification(
                     "session/update",
@@ -342,7 +350,7 @@ impl AcpRuntime {
                 | ServerEvent::Interrupted
                 | ServerEvent::TurnStopped { .. }
                 | ServerEvent::Error { .. })
-                    if queue.retry_at.is_some() =>
+                    if waiting =>
                 {
                     queue.retry_at = Some(tokio::time::Instant::now());
                     self.forward_daemon_event(&session, &mut mapper, event)
@@ -355,12 +363,23 @@ impl AcpRuntime {
                 // The daemon is in a turn it started itself (a woken background
                 // task, a worker's report). Queue behind it, like Claude Code.
                 ServerEvent::Error { id, message, .. }
-                    if id == prompt_id
-                        && daemon_busy(&message)
-                        && !behind_own_turn
+                    if daemon_busy(&message)
+                        && self.owns_turn(&session, id).await
+                        && !(behind_own_turn && id == prompt_id)
                         && !session.cancel_requested.load(Ordering::SeqCst) =>
                 {
                     session.prompt_queued.store(true, Ordering::SeqCst);
+                    // Events since a resend were the other turn's. A refused follow-up
+                    // keeps what the prompt's own turn gathered, and nothing since.
+                    (outcome, usage, plan) = if id == prompt_id {
+                        (
+                            TurnOutcome::default(),
+                            TurnUsage::new(self.profile),
+                            String::new(),
+                        )
+                    } else {
+                        kept.get_or_insert((outcome, usage, plan)).clone()
+                    };
                     let wait = queue.backoff();
                     crate::logging::info(&format!(
                         "ACP: prompt {id} waits behind a turn session {} started itself; retry in {wait:?}",
@@ -392,12 +411,13 @@ impl AcpRuntime {
                     }
                 }
                 ServerEvent::KvCacheRequest { .. } | ServerEvent::RetryRollback { .. } => {
-                    if outcome.acked {
+                    if outcome.acked && !waiting {
                         usage.begin_call();
                     }
                 }
                 other => {
                     match &other {
+                        ServerEvent::TokenUsage { .. } if waiting => {}
                         ServerEvent::MessageEnd { .. } if outcome.acked => usage.message_end(),
                         // Counters before the ack belong to an earlier turn.
                         ServerEvent::TokenUsage { .. } if !outcome.acked => continue,
@@ -439,15 +459,6 @@ impl AcpRuntime {
 /// It waits at most a few seconds for other sessions before it restarts.
 const RELOAD_EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// A shared agent lock timeout carries a retry hint, just like a provider limit.
-fn daemon_busy(message: &str) -> bool {
-    matches!(
-        message,
-        "Already processing a message"
-            | "Cannot handle message while the session is busy. Try again after the current turn finishes."
-    )
-}
-
 /// A prompt waiting behind a turn the daemon started itself.
 #[derive(Default)]
 struct PromptQueue {
@@ -485,15 +496,5 @@ async fn wait_queued(session: &DaemonSession, retry_at: tokio::time::Instant) ->
         _ = &mut cancelled => Ok(Queued::Cancelled),
         _ = tokio::time::sleep_until(retry_at) => Ok(Queued::Retry),
         event = session.read_event() => Ok(Queued::Event(Box::new(event?))),
-    }
-}
-
-impl AcpRuntime {
-    /// A queued prompt was cancelled before the daemon ran it: nothing to stop there.
-    async fn end_queued_cancelled(&self, session: &DaemonSession, rpc_id: Value) -> Result<Value> {
-        session.end_own_turn();
-        self.close_steering(session).await?;
-        Ok(json!({"jsonrpc":"2.0","id":rpc_id,
-            "result":prompt_response("cancelled", &TurnUsage::default())}))
     }
 }

@@ -118,7 +118,7 @@ Errors:
 | Code     | When | `error.data` |
 |----------|------|--------------|
 | `-32602` | Missing `sessionId` or `prompt`, or an unknown session. | none |
-| `-32000` | No `session/prompt` is running on this session, or it is being cancelled. | `{"jcode":{"kind":"no_active_turn"}}` |
+| `-32000` | No `session/prompt` is running on this session, it is being cancelled, or the running turn is another client's. Also when the prompt waits behind a turn jcode started itself and jcode does not ask this client for that turn's approvals (it asks a client that opted in to `background_tasks`, or that runs jcode in a T3 thread). Otherwise the steer joins that turn. | `{"jcode":{"kind":"no_active_turn"}}` |
 
 On `no_active_turn` the client should send the message as a normal
 `session/prompt`.
@@ -138,7 +138,7 @@ On `no_active_turn` the client should send the message as a normal
 | `status`        | Meaning |
 |-----------------|---------|
 | `injected`      | The model now sees the message. `point` says where: `A` after the response stream, `B` the response had no tools, `C` between tools (on the Claude Code runtime, inside its running turn), `D` after all tools, `turn_start` it started a turn. |
-| `followup_turn` | The turn ended before a safe point. jcode ran the message as a follow-up turn inside the same `session/prompt`. The prompt's response comes after that turn ends. |
+| `followup_turn` | The turn ended before a safe point. jcode sent the message as a follow-up turn inside the same `session/prompt`. Several such steers run together as one turn, in order. If jcode is busy with a turn it started itself, the follow-up waits for that turn; a `session/cancel` during that wait drops it. The prompt's response comes after the follow-up turn ends. |
 | `cancelled`     | `session/cancel`, or a failed turn, ended the prompt before delivery. The model did not see it, with one exception: on the Claude Code runtime, a stop that lands at the moment the CLI starts the steer can report `cancelled` for a message the model already read. |
 
 Every accepted steer gets exactly one `_jcode/steer_update`, and it is sent
@@ -146,6 +146,11 @@ before the `session/prompt` response.
 
 The `session/prompt` that was running does not resolve until all its steers
 are delivered. Follow-up turns stream into it as usual.
+
+A server reload keeps the undelivered steers that the server saved before it
+restarted. They get their update once the prompt continues, or ends, on the new
+server. A steer the new server does not know, as after a crash, is reported
+`cancelled`.
 
 ### How T3 should use it
 

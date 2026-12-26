@@ -22,6 +22,8 @@ pub(super) struct SteerState {
     turns: Vec<u64>,
     pending: Vec<PendingSteer>,
     cancel_id: Option<u64>,
+    /// The last follow-up message, sent again when a busy daemon refuses it.
+    followup: Option<Request>,
 }
 
 impl AcpRuntime {
@@ -55,13 +57,16 @@ impl AcpRuntime {
             .unwrap_or_else(|| crate::id::new_id("steer"));
         let urgent = message.params["urgent"].as_bool().unwrap_or(false);
         let mut state = session.ext.steer.lock().await;
-        // A prompt queued behind another turn would steer that turn, whose
-        // approvals are not ours to ask: decline, so it runs as the next prompt.
+        // A prompt queued behind another turn would steer that turn. Decline when
+        // its approvals are not ours to ask, so the steer runs as the next prompt.
         if !state.open
             || !session.prompt_running.load(Ordering::SeqCst)
-            || session.prompt_queued.load(Ordering::SeqCst)
+            || (session.prompt_queued.load(Ordering::SeqCst) && !self.routes_idle_approvals())
             || session.in_peer_turn()
             || session.cancel_requested.load(Ordering::SeqCst)
+            // The turn ended and the daemon is being asked what it still queues:
+            // its reply would not cover a steer that arrives now.
+            || state.cancel_id.is_some()
         {
             drop(state);
             return self.write_no_active_turn(id).await;
@@ -117,46 +122,46 @@ impl AcpRuntime {
             .await
     }
 
-    /// A `session/prompt` starts: it owns `prompt_id` and accepts steers.
+    /// A `session/prompt` starts: it owns `prompt_id` and accepts steers. The
+    /// daemon may still queue steers from before, so they stay pending.
     pub(in crate::cli::acp) async fn open_steering(&self, session: &DaemonSession, prompt_id: u64) {
-        *session.ext.steer.lock().await = SteerState {
+        let mut state = session.ext.steer.lock().await;
+        *state = SteerState {
             open: true,
             turns: vec![prompt_id],
+            pending: std::mem::take(&mut state.pending),
             ..SteerState::default()
         };
     }
 
-    /// The prompt resent its message as `new` after the daemon refused `old`.
+    /// A refused message goes out again as `new`, the only turn left to wait for.
+    /// Returns that message when it is a follow-up, not the prompt's own.
     pub(in crate::cli::acp) async fn retry_turn(
         &self,
         session: &DaemonSession,
-        old: u64,
         new: u64,
-    ) {
+    ) -> Option<Request> {
         let mut state = session.ext.steer.lock().await;
-        state.turns.retain(|turn| *turn != old);
-        state.turns.push(new);
+        state.turns = vec![new];
+        if let Some(Request::Message { id, .. }) = &mut state.followup {
+            *id = new;
+        }
+        state.followup.clone()
     }
 
-    /// The prompt moved to a reattached session: its turns go along. Undelivered
-    /// steers are reported cancelled, since the old daemon took them down with it.
+    /// The prompt moved to a reattached session. Its undelivered steers go along:
+    /// the next daemon restores its queue, so only that daemon knows their fate.
     pub(in crate::cli::acp) async fn move_steering(
         &self,
         old: &DaemonSession,
         new: &DaemonSession,
-    ) -> Result<()> {
-        // The socket is gone. Sending CancelSoftInterrupts there aborts recovery.
+    ) {
         let previous = std::mem::take(&mut *old.ext.steer.lock().await);
         *new.ext.steer.lock().await = SteerState {
             open: true,
-            turns: previous.turns,
-            ..SteerState::default()
+            cancel_id: None,
+            ..previous
         };
-        for steer in &previous.pending {
-            self.write_steer_update(old, steer, "cancelled", None)
-                .await?;
-        }
-        Ok(())
     }
 
     /// Whether `id` is a daemon turn this prompt owns: its own or a steer's follow-up.
@@ -210,41 +215,44 @@ impl AcpRuntime {
                 if state.cancel_id == Some(*id) =>
             {
                 state.cancel_id = None;
-                let undelivered: Vec<PendingSteer> = std::mem::take(&mut state.pending);
+                let cancelling = session.cancel_requested.load(Ordering::SeqCst);
+                // The daemon refused a steer that it neither queued nor injected.
+                let (missed, refused): (Vec<_>, Vec<_>) = std::mem::take(&mut state.pending)
+                    .into_iter()
+                    .partition(|s| !cancelling && cancelled.contains(&s.client_id));
+                let mut status = "cancelled";
                 let mut failed = None;
-                for steer in undelivered {
-                    // The daemon refused a steer that it neither queued nor injected.
-                    let mut status = "cancelled";
-                    if failed.is_none()
-                        && cancelled.contains(&steer.client_id)
-                        && !session.cancel_requested.load(Ordering::SeqCst)
-                    {
-                        // The turn ended before a safe point: run it as a follow-up turn.
-                        let turn = session.next_id();
-                        let planning = session.ui_state.lock().await.planning_mode;
-                        let sent = session
-                            .send_turn(&Request::Message {
-                                id: turn,
-                                jarvis_voice: false,
-                                content: steer.content.clone(),
-                                images: steer.images.clone(),
-                                system_reminder: planning.then(|| PLAN_MODE_REMINDER.to_string()),
-                                active_skill: None,
-                                no_reply: false,
-                            })
-                            .await;
-                        match sent {
-                            Ok(()) => {
-                                state.turns.push(turn);
-                                status = "followup_turn";
-                            }
-                            // A user cancel stopped the send: the prompt ends as cancelled.
-                            Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {}
-                            Err(error) => failed = Some(error),
+                if !missed.is_empty() {
+                    // The turn ended before a safe point: run them as a follow-up turn.
+                    // One for all, since the daemon refuses a message during a turn.
+                    let turn = session.next_id();
+                    let planning = session.ui_state.lock().await.planning_mode;
+                    let contents: Vec<&str> = missed.iter().map(|s| s.content.as_str()).collect();
+                    let message = Request::Message {
+                        id: turn,
+                        jarvis_voice: false,
+                        content: contents.join("\n\n"),
+                        images: missed.iter().flat_map(|s| s.images.clone()).collect(),
+                        system_reminder: planning.then(|| PLAN_MODE_REMINDER.to_string()),
+                        active_skill: None,
+                        no_reply: false,
+                    };
+                    match session.send_turn(&message).await {
+                        Ok(()) => {
+                            state.turns.push(turn);
+                            state.followup = Some(message);
+                            status = "followup_turn";
                         }
+                        // A user cancel stopped the send: the prompt ends as cancelled.
+                        Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {}
+                        Err(error) => failed = Some(error),
                     }
-                    self.write_steer_update(session, &steer, status, None)
-                        .await?;
+                }
+                for (steers, status) in [(&missed, status), (&refused, "cancelled")] {
+                    for steer in steers {
+                        self.write_steer_update(session, steer, status, None)
+                            .await?;
+                    }
                 }
                 if let Some(error) = failed {
                     return Err(error);
@@ -296,5 +304,17 @@ impl AcpRuntime {
                 .await?;
         }
         Ok(())
+    }
+
+    /// A queued message was cancelled before the daemon ran it: nothing to stop there.
+    pub(in crate::cli::acp) async fn end_queued_cancelled(
+        &self,
+        session: &DaemonSession,
+        rpc_id: Value,
+        usage: &TurnUsage,
+    ) -> Result<Value> {
+        session.end_own_turn();
+        self.close_steering(session).await?;
+        Ok(json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", usage)}))
     }
 }

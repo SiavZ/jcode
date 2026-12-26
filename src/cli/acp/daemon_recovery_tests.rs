@@ -108,6 +108,15 @@ async fn serve_next_daemon(
                 }
                 "set_tool_approval" => json!({"type":"error","id":0,"message":"unsupported"}),
                 "message" => {
+                    if interrupted {
+                        // Restored with the session: the steer the last daemon still queued.
+                        send_line(
+                            &mut write,
+                            json!({"type":"soft_interrupt_injected","content":"also this",
+                            "point":"D","client_ids":["pending"]}),
+                        )
+                        .await;
+                    }
                     send_line(&mut write, json!({"type":"text_delta","text":"continued"})).await;
                     send_line(&mut write, json!({"type":"done","id":id})).await;
                     // This arrives between prompts, on the replacement connection.
@@ -189,7 +198,7 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
         ] {
             send_line(&mut write, event).await;
         }
-        // A follow-up accepted just before shutdown never reached the model.
+        // A steer accepted just before shutdown waits in the queue the daemon persists.
         runtime
             .handle_steer(JsonRpcMessage {
                 id: Some(json!(2)),
@@ -248,7 +257,7 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
 
     let mut output = BufReader::new(capture);
     let mut text = String::new();
-    let mut cancelled = 0;
+    let mut injected = 0;
     let result = loop {
         line.clear();
         tokio::time::timeout(Duration::from_secs(5), output.read_line(&mut line))
@@ -261,15 +270,15 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
         }
         if message["method"] == "_jcode/steer_update" {
             assert_eq!(message["params"]["clientId"], "pending");
-            assert_eq!(message["params"]["status"], "cancelled");
-            cancelled += 1;
+            assert_eq!(message["params"]["status"], "injected");
+            injected += 1;
         }
         if let Some(chunk) = message["params"]["update"]["content"]["text"].as_str() {
             text.push_str(chunk);
         }
     };
     assert_eq!(result["result"]["stopReason"], "end_turn", "{result}");
-    assert_eq!(cancelled, 1);
+    assert_eq!(injected, 1);
     assert_eq!(text, "started continued");
     prompt.await.unwrap().unwrap();
     line.clear();
