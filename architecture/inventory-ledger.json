@@ -1114,7 +1114,7 @@
     ["crates/jcode-app-core/src/server/session_vacancy.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 50, "pending", "unverified-metadata"],
     ["crates/jcode-app-core/src/server/socket.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 417, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/socket_endpoint.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 118, "reviewed", "verified"],
-    ["crates/jcode-app-core/src/server/socket_handoff_tests.rs", "test", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 477, "reviewed", "verified"],
+    ["crates/jcode-app-core/src/server/socket_handoff_tests.rs", "test", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 491, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/socket_readiness.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 55, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/socket_start.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 191, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/socket_tests.rs", "test", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 459, "reviewed", "verified"],
