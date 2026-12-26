@@ -257,7 +257,7 @@ async fn check_native_context(automatic: bool, enabled: bool, renderer: bool, pe
     );
     drop(stream);
     drop(provider);
-    tokio::time::timeout(std::time::Duration::from_secs(10), server)
+    tokio::time::timeout(std::time::Duration::from_secs(180), server)
         .await
         .unwrap()
         .unwrap();

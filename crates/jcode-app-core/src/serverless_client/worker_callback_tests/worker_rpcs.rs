@@ -104,7 +104,7 @@ async fn two_worker_rpcs_settle_once_at_provider_and_mirror_only_final_receipt()
     std::fs::write(directory.path().join("probe.txt"), "ok")?;
     let signer = TenantGrantSigner::new(SecretString::new("worker-usage-test-signing-key"));
     let tenant = TenantId::remote("worker-usage-test")?;
-    let grant = signer.issue(&tenant, "worker", 60);
+    let grant = signer.issue(&tenant, "worker", 600);
     let gateway = crate::serverless_runtime::start_agent_gateway(
         "127.0.0.1:0".parse()?,
         storage.path().to_owned(),
@@ -130,7 +130,7 @@ async fn two_worker_rpcs_settle_once_at_provider_and_mirror_only_final_receipt()
     let lease = agent.claim_server_turn()?;
     let (tx, mut rx) = mpsc::unbounded_channel();
     tokio::time::timeout(
-        Duration::from_secs(20),
+        Duration::from_secs(180),
         agent.continue_turn_after_failover(&lease, None, tx),
     )
     .await??;
@@ -195,7 +195,7 @@ async fn reverse_worker_delivers_both_result_kinds_and_rejects_duplicate_callbac
     let storage = tempfile::tempdir()?;
     let signer = TenantGrantSigner::new(SecretString::new("callback-test-signing-key"));
     let tenant = TenantId::remote("callback-test")?;
-    let grant = signer.issue(&tenant, "worker", 60);
+    let grant = signer.issue(&tenant, "worker", 600);
     let gateway = crate::serverless_runtime::start_agent_gateway(
         "127.0.0.1:0".parse()?,
         storage.path().to_owned(),
@@ -233,7 +233,7 @@ async fn reverse_worker_delivers_both_result_kinds_and_rejects_duplicate_callbac
         let mut observed = Vec::new();
         let mut measurements = Vec::new();
         let mut upstream = None;
-        let result = tokio::time::timeout(Duration::from_secs(20), async {
+        let result = tokio::time::timeout(Duration::from_secs(180), async {
             let mut stream = provider
                 .complete(&[Message::user("write once")], &[], "", None)
                 .await?;

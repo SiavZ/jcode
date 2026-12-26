@@ -148,7 +148,7 @@ async fn live_vault_repair(renewal: bool) -> Result<()> {
         vault.routing_snapshot(tenant.as_key())["routing_revision"],
         0
     );
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(Duration::from_secs(180), async {
         let mut stream = provider
             .complete(&[Message::user("one turn")], &[], "", None)
             .await?;

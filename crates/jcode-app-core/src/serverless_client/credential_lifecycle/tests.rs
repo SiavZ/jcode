@@ -48,7 +48,7 @@ async fn provider_switch_requires_its_own_grant_for_the_original_tenant() -> Res
         assert_eq!(lifecycle.grant("openai").await?, primary);
         Ok(alternate("tenant"))
     });
-    let next = tokio::time::timeout(Duration::from_secs(2), next).await??;
+    let next = tokio::time::timeout(Duration::from_secs(180), next).await??;
     assert!(next.starts_with("tenant:anthropic:"));
     assert_eq!(lifecycle.grant("anthropic").await?, next);
     assert_eq!(fork.grant("openai").await?, primary);

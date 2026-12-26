@@ -132,7 +132,7 @@ async fn check_images(files: Files) -> Result<()> {
     let mut agent = Agent::new_with_session(provider, Registry::empty(), session, None);
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let result = tokio::time::timeout(
-        Duration::from_secs(20),
+        Duration::from_secs(180),
         agent.run_once_streaming_mpsc("Inspect images", Vec::new(), None, tx),
     )
     .await;

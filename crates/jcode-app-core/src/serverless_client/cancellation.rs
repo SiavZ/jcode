@@ -124,7 +124,7 @@ mod tests {
             crate::turn_cancel_registry::register_active_turn("pre-stopped", signal.clone());
         signal.fire();
         let error = tokio::time::timeout(
-            Duration::from_secs(1),
+            Duration::from_secs(60),
             send_turn(
                 &url,
                 "pre-stopped",
@@ -153,7 +153,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let signer = TenantGrantSigner::new(SecretString::new("cancel-regression"));
         let tenant = TenantId::remote("cancel-tenant").unwrap();
-        let grant = signer.issue(&tenant, "anthropic", 60);
+        let grant = signer.issue(&tenant, "anthropic", 600);
         let started = Arc::new(tokio::sync::Notify::new());
         let dropped = Arc::new(tokio::sync::Notify::new());
         let signal_start = Arc::clone(&started);

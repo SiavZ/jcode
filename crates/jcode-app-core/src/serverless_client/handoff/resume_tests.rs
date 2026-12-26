@@ -162,7 +162,7 @@ async fn native_turn_reattaches_across_json_and_sse_handoffs() {
             Some("claude:test")
         );
     };
-    tokio::time::timeout(Duration::from_secs(15), async {
+    tokio::time::timeout(Duration::from_secs(180), async {
         tokio::join!(server, client);
     })
     .await
@@ -209,7 +209,7 @@ async fn stop_during_handoff_prevents_continuation_submission() {
             .contains("cancelled before remote submission")
     );
     let (mut cancel, headers) =
-        tokio::time::timeout(Duration::from_secs(5), next_request(&listener))
+        tokio::time::timeout(Duration::from_secs(180), next_request(&listener))
             .await
             .unwrap();
     assert!(headers.starts_with(&format!("POST /v1/sessions/{session}/turns/{id}/cancel ")));

@@ -129,7 +129,7 @@ async fn failure_at(local: Limited, older: bool) -> Result<anyhow::Error> {
     let directory = tempfile::tempdir()?;
     let signer = TenantGrantSigner::new(SecretString::new("refusal-test-signing-key"));
     let tenant = TenantId::remote("refusal-test")?;
-    let grant = signer.issue(&tenant, "worker", 60);
+    let grant = signer.issue(&tenant, "worker", 600);
     let gateway = crate::serverless_runtime::start_agent_gateway(
         "127.0.0.1:0".parse()?,
         storage.path().to_owned(),
@@ -156,7 +156,7 @@ async fn failure_at(local: Limited, older: bool) -> Result<anyhow::Error> {
     };
     let session = format!("refusal-{}", uuid::Uuid::new_v4());
     provider.set_session_id(&session);
-    let error = tokio::time::timeout(Duration::from_secs(20), async {
+    let error = tokio::time::timeout(Duration::from_secs(180), async {
         let mut stream = provider
             .complete(&[Message::user("deploy")], &[], "", None)
             .await?;

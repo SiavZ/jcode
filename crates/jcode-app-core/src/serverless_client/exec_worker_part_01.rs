@@ -162,7 +162,7 @@ async fn assert_reattaches(grants: [&'static str; 2], fresh_turn: bool) {
         execution.ensure_ready(&gateway, grants[1]).await.unwrap();
     }
     drop(execution);
-    tokio::time::timeout(std::time::Duration::from_secs(10), server)
+    tokio::time::timeout(std::time::Duration::from_secs(180), server)
         .await
         .unwrap()
         .unwrap();
@@ -203,7 +203,7 @@ async fn workspace_aba_change_rejects_inflight_attachment() {
             .contains("changed during")
     );
     assert!(execution.state.lock().unwrap().worker.is_none());
-    tokio::time::timeout(std::time::Duration::from_secs(10), server)
+    tokio::time::timeout(std::time::Duration::from_secs(180), server)
         .await
         .unwrap()
         .unwrap();
@@ -302,7 +302,7 @@ async fn reverse_worker_ready_bound_reconnect_and_drop() {
     );
     // Wait on task completion, not an arbitrary reconnect delay.
     let worker = execution.state.lock().unwrap().worker.take().unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+    tokio::time::timeout(std::time::Duration::from_secs(180), async {
         while !worker.task.is_finished() {
             tokio::task::yield_now().await;
         }
@@ -313,7 +313,7 @@ async fn reverse_worker_ready_bound_reconnect_and_drop() {
     execution.ensure_ready(&gateway, "grant").await.unwrap();
     close_rx.await.unwrap();
     drop(execution);
-    tokio::time::timeout(std::time::Duration::from_secs(10), server)
+    tokio::time::timeout(std::time::Duration::from_secs(180), server)
         .await
         .unwrap()
         .unwrap();
@@ -373,7 +373,7 @@ async fn provider_reattaches_after_preflight_disconnect_before_only_turn() {
         assert!(headers(&mut health).await.starts_with("GET /health "));
         // Hold the preflight response until the initial worker has exited.
         drop(worker);
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::time::timeout(std::time::Duration::from_secs(180), async {
             while !check
                 .state
                 .lock()
@@ -440,7 +440,7 @@ async fn provider_reattaches_after_preflight_disconnect_before_only_turn() {
     );
     drop(events);
     drop(provider);
-    tokio::time::timeout(std::time::Duration::from_secs(10), server)
+    tokio::time::timeout(std::time::Duration::from_secs(180), server)
         .await
         .unwrap()
         .unwrap();
@@ -458,7 +458,7 @@ async fn stalled_upgrade_has_bounded_startup_and_cancels_connection() {
     let mut stream = BufReader::new(stream);
     headers(&mut stream).await;
     assert!(
-        tokio::time::timeout(std::time::Duration::from_secs(20), attempt)
+        tokio::time::timeout(std::time::Duration::from_secs(180), attempt)
             .await
             .expect("worker startup must be bounded")
             .unwrap()

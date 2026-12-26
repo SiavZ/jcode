@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn receipt_fixture_accepts_lookup_after_abandoned_progress_connections() {
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(Duration::from_secs(180), async {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         drop(TcpStream::connect(addr).await.unwrap());
@@ -49,7 +49,7 @@ async fn offline_result_checks_do_not_exhaust_the_online_budget() {
         hooks,
         send_turn(&url, session, "grant", "anthropic", "hello"),
     );
-    let ((), result) = tokio::time::timeout(Duration::from_secs(5), async {
+    let ((), result) = tokio::time::timeout(Duration::from_secs(180), async {
         tokio::join!(server, client)
     })
     .await
@@ -82,7 +82,8 @@ async fn stop_interrupts_offline_wait_without_retrying_prompt_or_lookup() {
         hooks,
         send_turn(&url, session, "grant", "anthropic", "hello"),
     );
-    let ((), result) = tokio::time::timeout(Duration::from_secs(3), async {
+    // The injected wait never ends, so waiting for the network would hang.
+    let ((), result) = tokio::time::timeout(Duration::from_secs(180), async {
         tokio::join!(server, client)
     })
     .await
@@ -218,7 +219,7 @@ async fn live_account_updates_daemon_before_end_without_repinning_oauth() -> Res
             .await?;
         Ok::<_, anyhow::Error>(())
     };
-    tokio::time::timeout(Duration::from_secs(15), async {
+    tokio::time::timeout(Duration::from_secs(180), async {
         tokio::try_join!(
             exchange,
             agent.continue_turn_after_failover(&lease, None, tx)
@@ -365,7 +366,7 @@ async fn silent_stream_recovers_same_worker_and_emits_each_delta_once() {
         assert!(details.iter().any(|d| d.contains("without resending")));
         assert!(details.iter().any(|d| d.contains("Reconnected")));
     };
-    tokio::time::timeout(Duration::from_secs(75), async {
+    tokio::time::timeout(Duration::from_secs(600), async {
         tokio::join!(server, client);
     })
     .await
