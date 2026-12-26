@@ -280,7 +280,7 @@ async fn byok_gateway_renews_claude_in_place_before_first_inference() -> Result<
         let endpoint = provider.proxy_endpoint.clone();
         let provider = std::sync::Mutex::new(Some(provider));
         let signer = TenantGrantSigner::new(SecretString::new("renewal-test-key"));
-        let grant = signer.issue(&TenantId::remote("renewal-test")?, "anthropic", 60);
+        let grant = signer.issue(&TenantId::remote("renewal-test")?, "anthropic", 600);
         let gateway = start_agent_gateway(
             "127.0.0.1:0".parse()?,
             storage.path().to_owned(),

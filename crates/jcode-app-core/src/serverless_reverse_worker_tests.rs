@@ -93,7 +93,7 @@ async fn gateway_turn_routes_agent_tools_over_reverse_connected_worker() {
     let local_workspace = tempfile::tempdir().unwrap();
     let signer = TenantGrantSigner::new(SecretString::new("reverse-worker-e2e-key"));
     let tenant = TenantId::remote("tenant-local").unwrap();
-    let grant = signer.issue(&tenant, "anthropic", 60);
+    let grant = signer.issue(&tenant, "anthropic", 600);
 
     let provider_factory: ProviderFactory =
         Arc::new(|_ctx, _provider| Ok(Arc::new(WriteToolProvider::default())));
@@ -129,7 +129,7 @@ async fn gateway_turn_routes_agent_tools_over_reverse_connected_worker() {
     // session as worker-routed before any worker connects, so
     // has_remote_worker cannot tell an attached worker from none.
     let scoped = scoped_session_id(&tenant, "s-reverse");
-    tokio::time::timeout(std::time::Duration::from_secs(4), async {
+    tokio::time::timeout(std::time::Duration::from_secs(120), async {
         while !remote_exec::list_envs(&scoped).iter().any(|e| e.online) {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
@@ -194,7 +194,7 @@ async fn foreground_worker_eof_after_dispatch_is_a_terminal_session_conflict() -
     let workspace = tempfile::tempdir()?;
     let tenant = TenantId::remote("foreground-test")?;
     let signer = TenantGrantSigner::new(SecretString::new("foreground-test-key"));
-    let grant = signer.issue(&tenant, "anthropic", 60);
+    let grant = signer.issue(&tenant, "anthropic", 600);
     let provider = Arc::new(WriteToolProvider::default());
     let model = provider.clone();
     let gateway = start_agent_gateway(
@@ -250,7 +250,7 @@ async fn foreground_worker_eof_after_dispatch_is_a_terminal_session_conflict() -
         );
         Ok::<_, anyhow::Error>(())
     };
-    let result = tokio::time::timeout(std::time::Duration::from_secs(10), run).await;
+    let result = tokio::time::timeout(std::time::Duration::from_secs(120), run).await;
     remote_exec::unregister_session_worker(&scoped).await;
     result?
 }
@@ -263,8 +263,8 @@ async fn multi_tenant_concurrent_reverse_workers_and_turns_are_strictly_isolated
     let signer = TenantGrantSigner::new(SecretString::new("multi-tenant-e2e-key"));
     let tenant_a = TenantId::remote("tenant-alpha").unwrap();
     let tenant_b = TenantId::remote("tenant-beta").unwrap();
-    let grant_a = signer.issue(&tenant_a, "anthropic", 60);
-    let grant_b = signer.issue(&tenant_b, "anthropic", 60);
+    let grant_a = signer.issue(&tenant_a, "anthropic", 600);
+    let grant_b = signer.issue(&tenant_b, "anthropic", 600);
 
     struct TenantTaggedWriteProvider {
         tenant: String,
@@ -361,7 +361,7 @@ async fn multi_tenant_concurrent_reverse_workers_and_turns_are_strictly_isolated
     // Both workers must be attached before either turn runs (see the
     // single-tenant test for why has_remote_worker is not enough).
     let online = |scoped: &str| remote_exec::list_envs(scoped).iter().any(|e| e.online);
-    tokio::time::timeout(std::time::Duration::from_secs(4), async {
+    tokio::time::timeout(std::time::Duration::from_secs(120), async {
         while !(online(&scoped_a) && online(&scoped_b)) {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }

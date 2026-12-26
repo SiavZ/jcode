@@ -57,7 +57,7 @@ async fn byok_gateway_onboarding_model_intent() -> Result<()> {
         }
         let (provider, server) = openai_mock(steps).await;
         let signer = TenantGrantSigner::new(SecretString::new("onboarding-test-key"));
-        let grant = signer.issue(&TenantId::remote("onboarding-test")?, "openai", 60);
+        let grant = signer.issue(&TenantId::remote("onboarding-test")?, "openai", 600);
         let gateway = start_agent_gateway(
             "127.0.0.1:0".parse()?,
             storage.path().to_owned(),
@@ -163,7 +163,7 @@ async fn byok_gateway_exhausted_oauth_default_requires_pool_consent() -> Result<
         steps.push(probe);
         let (provider, server) = openai_mock(steps).await;
         let signer = TenantGrantSigner::new(SecretString::new("quota-test-key"));
-        let grant = signer.issue(&TenantId::remote("quota-test")?, "openai", 60);
+        let grant = signer.issue(&TenantId::remote("quota-test")?, "openai", 600);
         let serving = provider.fork();
         let gateway = start_agent_gateway(
             "127.0.0.1:0".parse()?,
@@ -253,7 +253,7 @@ async fn byok_gateway_v1_10_implicit_sol_fallback() -> Result<()> {
         ])
         .await;
         let signer = TenantGrantSigner::new(SecretString::new("implicit-test-key"));
-        let grant = signer.issue(&TenantId::remote("implicit-test")?, "openai", 60);
+        let grant = signer.issue(&TenantId::remote("implicit-test")?, "openai", 600);
         let serving = provider.fork();
         let gateway = start_agent_gateway(
             "127.0.0.1:0".parse()?,

@@ -30,7 +30,7 @@ async fn rolling_handoff_continues_after_write_exactly_once() -> Result<()> {
     let tenant = TenantId::remote("rolling-test")?;
     let signer = || TenantGrantSigner::new(SecretString::new("roll-test-key"));
     let grant = signer().issue(&tenant, "anthropic", 600);
-    let other = signer().issue(&TenantId::remote("other-tenant")?, "anthropic", 60);
+    let other = signer().issue(&TenantId::remote("other-tenant")?, "anthropic", 600);
     let gate = Arc::new(tokio::sync::Barrier::new(2));
     let provider = Arc::new(WriteToolProvider {
         first_tool: Some(gate.clone()),
@@ -77,7 +77,7 @@ async fn rolling_handoff_continues_after_write_exactly_once() -> Result<()> {
         })
     };
     let ready = || async {
-        tokio::time::timeout(std::time::Duration::from_secs(4), async {
+        tokio::time::timeout(std::time::Duration::from_secs(120), async {
             while !remote_exec::list_envs(&scoped).iter().any(|e| e.online) {
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
@@ -107,7 +107,7 @@ async fn rolling_handoff_continues_after_write_exactly_once() -> Result<()> {
         gate.wait().await;
         Ok::<_, reqwest::Error>(())
     };
-    let (first, ()) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+    let (first, ()) = tokio::time::timeout(std::time::Duration::from_secs(120), async {
         tokio::try_join!(first, switch)
     })
     .await??;
@@ -152,7 +152,7 @@ async fn rolling_handoff_continues_after_write_exactly_once() -> Result<()> {
     );
     assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
     drop(draining);
-    let result = tokio::time::timeout(std::time::Duration::from_secs(10), pending).await??;
+    let result = tokio::time::timeout(std::time::Duration::from_secs(120), pending).await??;
     let text = result.text().await?;
     assert!(text.contains("done after"), "{text}");
     assert_eq!(

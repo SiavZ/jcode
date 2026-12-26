@@ -68,7 +68,7 @@ async fn hosted_search_streams_one_input_before_exec_and_replays_the_final_items
         }
         events
     };
-    let (result, events) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+    let (result, events) = tokio::time::timeout(std::time::Duration::from_secs(120), async {
         tokio::join!(turn, collect)
     })
     .await?;

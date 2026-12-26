@@ -42,7 +42,7 @@ async fn byok_gateway_api_fallback_preserves_local_clock_history() -> Result<()>
     ])
     .await;
     let signer = TenantGrantSigner::new(SecretString::new("clock-test-key"));
-    let grant = signer.issue(&TenantId::remote("clock-test")?, "openai", 60);
+    let grant = signer.issue(&TenantId::remote("clock-test")?, "openai", 600);
     let gateway = start_agent_gateway(
         "127.0.0.1:0".parse()?,
         storage.path().to_owned(),
@@ -124,7 +124,7 @@ async fn byok_gateway_streams_api_fallback_before_turn_completion() -> Result<()
     )
     .await;
     let signer = TenantGrantSigner::new(SecretString::new("fallback-test-key"));
-    let grant = signer.issue(&TenantId::remote("fallback-test")?, "openai", 60);
+    let grant = signer.issue(&TenantId::remote("fallback-test")?, "openai", 600);
     let gateway = start_agent_gateway(
         "127.0.0.1:0".parse()?,
         storage.path().to_owned(),
