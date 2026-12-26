@@ -232,9 +232,15 @@ async fn ask_full_access(client: &Client) -> Option<bool> {
         ),
         response_tx,
     };
-    client.send(request).ok()?;
-    let answer = tokio::time::timeout(ACCESS_WAIT, response).await;
-    let answer = answer.ok().and_then(Result::ok).flatten();
+    if client.send(request).is_err() {
+        crate::logging::debug("The host left before its full access check");
+        return None;
+    }
+    let answer = match tokio::time::timeout(ACCESS_WAIT, response).await {
+        Ok(Ok(answer)) => answer,
+        // It left, or the time is over.
+        Ok(Err(_)) | Err(_) => None,
+    };
     if answer.is_none() {
         crate::logging::warn("The host did not answer a full access check; keeping approvals");
     }

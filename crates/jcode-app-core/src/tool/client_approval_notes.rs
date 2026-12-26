@@ -168,12 +168,22 @@ pub(super) fn refuse(session_id: &str) -> Result<bool> {
 
 /// Whether a session made then may have had a host that no note tells of.
 pub(super) fn predates_notes(created: chrono::DateTime<chrono::Utc>) -> bool {
-    let since = || {
-        let path = crate::storage::jcode_dir().ok()?.join(SINCE);
-        let since = std::fs::read_to_string(path).ok()?;
-        chrono::DateTime::parse_from_rfc3339(since.trim()).ok()
+    let since = || -> Result<_> {
+        let path = crate::storage::jcode_dir()?.join(SINCE);
+        let since = std::fs::read_to_string(&path)
+            .with_context(|| format!("cannot read {}", path.display()))?;
+        chrono::DateTime::parse_from_rfc3339(since.trim())
+            .with_context(|| format!("no time in {}", path.display()))
     };
-    since().is_none_or(|since| created < since)
+    match since() {
+        Ok(since) => created < since,
+        Err(error) => {
+            crate::logging::warn(&format!(
+                "Parked waits stay until a client attaches: {error:#}"
+            ));
+            true
+        }
+    }
 }
 
 /// At daemon start: remember since when hosts are noted, and drop the notes of
@@ -195,7 +205,10 @@ pub(crate) fn sweep() -> Result<()> {
                 continue;
             };
             // A new session is saved only with its first message.
-            let age = note.metadata()?.modified()?.elapsed().unwrap_or_default();
+            // A note from the future, after a clock change, is not old.
+            let Ok(age) = note.metadata()?.modified()?.elapsed() else {
+                continue;
+            };
             if age > std::time::Duration::from_secs(24 * 3600)
                 && !crate::session::session_exists(&session_id)
             {

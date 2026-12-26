@@ -76,9 +76,11 @@ impl TurnApproval {
     pub(super) async fn now(&self, out: &mpsc::Sender<Result<StreamEvent>>) -> Approval {
         let mut bound = self.bound.clone();
         let binding = tokio::select! {
-            binding = bound.wait_for(Option::is_some) => {
-                binding.ok().and_then(|binding| binding.clone())
-            }
+            binding = bound.wait_for(Option::is_some) => match binding {
+                Ok(binding) => binding.clone(),
+                // The child is gone, and its calls with it.
+                Err(_) => None,
+            },
             _ = out.closed() => None,
         };
         let Some(binding) = binding else {
