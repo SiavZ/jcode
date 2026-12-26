@@ -258,7 +258,7 @@ pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
             && let Some(label) = account.label.as_deref()
         {
             let method =
-                jcode_provider_core::claude_code_api_method((!account.is_default).then_some(label));
+                crate::provider::claude_code_api_method((!account.is_default).then_some(label));
             state.selected_route = state
                 .available_model_routes
                 .iter()
