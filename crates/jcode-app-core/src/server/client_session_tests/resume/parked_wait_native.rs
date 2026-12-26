@@ -347,6 +347,23 @@ fn a_hosted_search_is_retried_after_a_restart() {
     assert_eq!(provider.calls(), 2);
 }
 
+/// Jcode words every failure of an agent that runs its own tools as if work was
+/// done. A Claude Code request that only failed did none, so it is sent again.
+#[test]
+fn a_claude_code_request_that_did_nothing_goes_on_after_a_restart() {
+    let mut wrong = Vec::new();
+    for (case, script) in [("limit", "L"), ("overload", "V")] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let provider = Native::new("claude-code", script);
+        let id = park_native(&provider);
+        let told = after_native_restart(&provider, id);
+        if (told.len(), provider.calls()) != (0, 2) {
+            wrong.push((case, told));
+        }
+    }
+    assert_eq!(wrong, []);
+}
+
 /// The harmless control: an overload before any command is retried by the timer.
 #[test]
 fn a_cursor_overload_before_any_command_is_retried() {
