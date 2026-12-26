@@ -100,7 +100,23 @@ synced too. Code: `crates/jcode-base/src/soft_interrupt_store.rs` and
 - A background task that finishes while the daemon reloads wakes its session
   once, whether the queue, the reload record or both hold the result, and
   whichever way the client attaches. The result leaves the reload record only
-  after the queue file has it. A queued stall notice does not count as the result.
+  after the queue file has it. If the record cannot be rewritten then, the wake
+  still starts, and the next attach drops the repeat by its delivery id. If a
+  turn is running, that turn reads the result after its next tool call. A queued
+  stall notice does not count as the result.
+- The old daemon records a task as soon as it ends during the reload's wait, and
+  leaves the wake to the next daemon, because the reload would cut that turn off.
+  If the record cannot take the task, the old daemon wakes. It also wakes a
+  headless worker, which no client attaches to. The next daemon continues the
+  worker's turn if the reload cut it off. If the old daemon posts the result to a
+  closed T3 thread, the record gives up the wake before the post, and gets it
+  back if the post failed.
+- In external wake mode the host's answer names no wake, so a second request
+  would be a second turn. The record therefore gives up the wake before the host
+  is asked, and nothing is asked while that cannot be saved. If no client could
+  be reached, the record gets the wake back. A kill after the record gave up the
+  wake and before the request was sent costs the automatic turn. The next attach
+  still shows the result.
 - A Claude Code wake cannot run after a restart, because the Claude Code process
   that held its output is gone. The next attached client reads one notice that
   the result was not read. The entry stays on disk until a client got it.

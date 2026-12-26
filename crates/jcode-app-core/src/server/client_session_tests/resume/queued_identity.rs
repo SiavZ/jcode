@@ -277,3 +277,6 @@ fn a_reload_completion_survives_a_kill_during_its_handoff() {
 #[cfg(unix)]
 #[path = "unsaved_input.rs"]
 mod unsaved_input;
+
+#[path = "reload_completions.rs"]
+mod reload_completions;

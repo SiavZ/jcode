@@ -253,6 +253,46 @@ async fn stranded_message_retries_after_a_finishing_turn_lets_go() {
     );
 }
 
+/// An attach starts what is queued. If the agent is held then by no turn, as
+/// when the attach reads the model list, nothing else would start it.
+#[tokio::test]
+async fn an_attach_starts_a_queued_message_once_a_brief_holder_lets_go() {
+    use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
+    let (id, sessions, members, _receiver, _home) = fixture(true, "ready", true).await;
+    let agent = sessions.read().await.get(&id).unwrap().clone();
+    let queue = agent.lock().await.soft_interrupt_queue();
+    queue.lock().unwrap().push(SoftInterruptMessage {
+        content: "stranded completion bg-8".into(),
+        images: Vec::new(),
+        urgent: false,
+        source: SoftInterruptSource::BackgroundTask,
+        client_id: None,
+    });
+    let (swarm_tx, _) = broadcast::channel(16);
+    let swarm = LiveTurnSwarmContext::new(
+        &members,
+        &Arc::new(RwLock::new(HashMap::new())),
+        &Arc::new(RwLock::new(VecDeque::new())),
+        &Arc::new(AtomicU64::new(0)),
+        &swarm_tx,
+    );
+    let held = agent.lock().await;
+    run_stranded_background_completions(id.clone(), Arc::clone(&agent), swarm).await;
+    assert_eq!(
+        queue.lock().unwrap().len(),
+        1,
+        "kept while the agent is held"
+    );
+    drop(held);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !queue.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the message starts a turn");
+}
+
 /// A runner waiting for a finishing turn never takes the turn gate, so a
 /// client that waited first claims the agent once the turn ends.
 #[tokio::test]

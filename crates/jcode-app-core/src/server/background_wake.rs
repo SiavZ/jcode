@@ -21,6 +21,7 @@
 // ├── crates/jcode-app-core/src/server/background_tasks.rs
 // └── crates/jcode-app-core/src/server/background_wake_tests.rs
 use super::*;
+use crate::server::state::queue_soft_interrupt_with_images_for_session;
 
 /// Deliver the result of a backgrounded `swarm await_members` watcher to the
 /// requesting session. Mirrors background-task completion delivery: optionally
@@ -314,11 +315,35 @@ pub(in crate::server) async fn queue_wake(
     soft_interrupt_queues: &SessionInterruptQueues,
     swarm: LiveTurnSwarmContext,
 ) -> bool {
-    if !queue_soft_interrupt_for_session(
+    queue_named_wake(
         session_id,
         message,
+        source,
+        None,
+        sessions,
+        soft_interrupt_queues,
+        swarm,
+    )
+    .await
+}
+
+/// [`queue_wake`] under a delivery id that a repeat of the message has too.
+pub(super) async fn queue_named_wake(
+    session_id: &str,
+    message: String,
+    source: SoftInterruptSource,
+    delivery: Option<String>,
+    sessions: &SessionAgents,
+    soft_interrupt_queues: &SessionInterruptQueues,
+    swarm: LiveTurnSwarmContext,
+) -> bool {
+    if !queue_soft_interrupt_with_images_for_session(
+        session_id,
+        message,
+        Vec::new(),
         false,
         source,
+        delivery,
         soft_interrupt_queues,
         sessions,
     )
@@ -346,9 +371,35 @@ pub(in crate::server) async fn emit_external_wake(
     notification: &str,
     swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
 ) -> bool {
-    if crate::config::config().server.wake_mode != crate::config::WakeMode::External {
+    if !host_starts_turns() {
         return false;
     }
+    push_wake(session_id, notification);
+    ask_host(session_id, reason, notification, swarm_members).await;
+    true
+}
+
+/// External wake mode: the daemon only asks, and the host starts the turn.
+pub(in crate::server) fn host_starts_turns() -> bool {
+    crate::config::config().server.wake_mode == crate::config::WakeMode::External
+}
+
+/// [`emit_external_wake`] for an attaching host. False when no client could be
+/// asked: then nothing was sent, and the wake can be sent again.
+pub(in crate::server) async fn wake_attached_host(
+    session_id: &str,
+    reason: &str,
+    notification: &str,
+    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+) -> bool {
+    let asked = ask_host(session_id, reason, notification, swarm_members).await > 0;
+    if asked {
+        push_wake(session_id, notification);
+    }
+    asked
+}
+
+fn push_wake(session_id: &str, notification: &str) {
     crate::mobile_push::notify(
         crate::mobile_push::PushKind::Wake,
         session_id,
@@ -356,6 +407,16 @@ pub(in crate::server) async fn emit_external_wake(
         notification,
         None,
     );
+}
+
+/// How many clients were asked to start a turn. The request has no id, and the
+/// prompt a host answers with names no wake: a second request is a second turn.
+async fn ask_host(
+    session_id: &str,
+    reason: &str,
+    notification: &str,
+    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+) -> usize {
     fanout_session_event(
         swarm_members,
         session_id,
@@ -365,6 +426,5 @@ pub(in crate::server) async fn emit_external_wake(
             notification: notification.to_string(),
         },
     )
-    .await;
-    true
+    .await
 }
