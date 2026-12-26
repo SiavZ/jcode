@@ -126,12 +126,20 @@ How a wait ends:
 - When the last client's connection drops, the wait goes on, and its request is
   sent once at the reset with no client attached. A client that attaches
   meanwhile is told that the server resumes the turn.
-- It waits for the next attach instead when a host answers the session's tool
-  approvals (T3 Code does), or did before it left, because a gated call would
-  run unasked. Jcode remembers such a session on disk (`approval-hosts/`), so
-  this also holds after a daemon restart. After a restart every wait stays until
-  a client attaches. The wait is kept also when the daemon is killed while it
-  unloads the session.
+- It stays parked while the app that answers the session's tool approvals is
+  away and did not leave the session full access, because the gated calls would
+  only be refused. It goes on once that app routes approvals again or a person
+  sends a prompt. A client that only attaches does not take it up. This also
+  holds after a daemon restart, and when the daemon is killed while it unloads
+  the session.
+- After a restart the daemon itself resumes the waits of sessions that no such
+  app is responsible for, or whose app left full access. It does so once and
+  unloads the session afterwards. A session from before Jcode noted these apps
+  (`approval-hosts.since`) may have had one, so its wait stays until a client
+  attaches. A request that was already sent is not sent again.
+- A client that looks in on a retry that runs unattended does not end it by
+  leaving. If that client answers approvals and did not leave full access, it
+  does.
 - A parked wait survives a daemon restart. A turn that the daemon restored is
   not offered again to a client that attaches later. A turn the daemon refused
   to restore stays on offer.
@@ -186,19 +194,33 @@ Code: `src/cli/acp/`.
 - A tool approval waits as long as its turn runs. Time spent waiting for a
   person does not count toward a tool's foreground budget.
 - A tool whose approval was asked and never answered does not run.
-- If the approving client left with an approval open, the session refuses gated
-  calls until a client routes approvals again or a person types a prompt. A turn
-  the daemon starts itself (wake, schedule, retry) does not lift the refusal, and
-  neither does a prompt a client sends by itself (loops, pokes, resends), which
-  carries `typed: false`. The refusal is on disk (`lost-approvals/` in the Jcode
-  folder) and also holds after a daemon restart. An approval that was open when
-  the daemon died counts too, and a phone or relay prompt that was still queued
-  then does not lift the refusal when it runs. After a restart a session that
-  had an approving client refuses in the same way until that client is back,
-  also when nothing was open.
+- The app that routes a session's approvals (T3 Code, an editor) is responsible
+  for them, also after it left. Jcode notes this on disk with the access the app
+  last declared (`approval-hosts/` in the Jcode folder), and each approval that
+  is open (`lost-approvals/`). An attach that fails, or a client that never
+  routes, changes no note.
+- While no app routes them, a turn the daemon starts itself (wake, schedule,
+  retry) has its gated calls refused, unless the app last declared full access
+  and left no approval open. With full access it runs as if there had been no
+  app. This is the same in the running daemon and after a restart, with and
+  without other clients, and when the app is connected but turned its route off.
+- The refusal lasts until the app routes approvals again (an editor does so with
+  its next prompt) or a person sends a new message while no app routes them. The
+  message also ends the app's responsibility. A prompt a client sends by itself
+  (loops, pokes, resends), which carries `typed: false`, does not count, and
+  neither does a message that was queued or restored from before.
+- Work that a refusal would use up is not started. A scheduled task stays
+  queued, also one that starts a new session for this one, and a parked wait
+  stays parked. Wakes run.
+- A note that cannot be read or written refuses too, and the error names the
+  file. The notes of a deleted session are removed at a daemon start.
 - A client that will route approvals says so when it attaches. It is asked from
-  that moment, also by a queued wake that starts before the attach is done. If it
-  leaves before it sent its route, the session refuses as above.
+  that moment, also by a queued wake that starts before the attach is done. An
+  older ACP bridge cannot say so: such a wake waits up to 25 seconds for its
+  route.
+- An app that attaches while a Claude Code turn runs unasked is asked from that
+  turn's next native call on. A call that already runs is not stopped. If Claude
+  Code cannot be told to ask, the turn ends with an error and is not sent again.
 - When several clients are attached and the newest one leaves, the next newest
   is asked.
 
