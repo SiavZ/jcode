@@ -140,6 +140,8 @@ fn default_model_follows_same_vendor_routes_only() {
 
 #[test]
 fn jcode_subscription_joins_by_default_but_comes_last() {
+    // It reads the account store, which refills the shared usage index.
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     assert!(default_member("jcode", true));
     assert!(default_member("claude:claude-otter", false));
     assert!(!default_member("openai-api", true));
@@ -195,6 +197,8 @@ fn default_route_changes_elsewhere_reorder_the_pool() {
 
 #[test]
 fn defaults_put_subscriptions_in_and_api_keys_out() {
+    // It reads the account store, which refills the shared usage index.
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let pool = AccountPool::default();
     let list = accounts(&[
         ("openai:openai-otter", true),

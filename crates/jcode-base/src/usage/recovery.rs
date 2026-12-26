@@ -203,6 +203,8 @@ mod tests {
 
     #[test]
     fn exhausted_probes_invalidate_recovery_and_fence_older_successes() {
+        // It reads the account store, which refills the shared usage index.
+        let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         for provider in ["claude", "openai", "claude-code"] {
             let label = "exhausted-recovery-order";
             record_probe_outcome(provider, label, begin_probe(), true);
@@ -220,6 +222,8 @@ mod tests {
     }
     #[test]
     fn usage_recovery_invalidates_success_and_rejects_inflight_probes_after_denial() {
+        // It reads the account store, which refills the shared usage index.
+        let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         for provider in ["openai", "claude"] {
             let label = "background-recovery-test";
             let find = || {
