@@ -277,6 +277,7 @@ fn account_failover_unknown_reset_not_retried_within_window() {
         world.set("claude-fox", FakeAccountBehavior::InStreamUsageLimitNoReset);
         let a = account_session(&world, "A", ActiveProvider::Claude, false);
         let rt = enter_test_runtime();
+        let before = chrono::Utc::now().timestamp();
         let _ = complete_text(&rt, &a).expect_err("both out");
         assert_eq!(world.requests().len(), 2);
         let until = crate::provider::account_failover::account_exhausted(
@@ -287,7 +288,7 @@ fn account_failover_unknown_reset_not_retried_within_window() {
         let window = crate::provider::account_failover::UNKNOWN_RESET_EXHAUSTION_SECS;
         let now = chrono::Utc::now().timestamp();
         assert!(
-            until >= now + window - 5 && until <= now + window,
+            until >= before + window && until <= now + window,
             "{until}"
         );
         for _ in 0..3 {

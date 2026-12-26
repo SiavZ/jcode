@@ -186,6 +186,8 @@ mod tests {
     #[test]
     fn fresh_usage_clears_exhaustion_but_cannot_erase_a_newer_denial() {
         use jcode_provider_core::AccountProviderKind;
+        // All tests share one ledger, and those that clear it hold this lock.
+        let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let label = "recovery-ledger-test";
         let kind = AccountProviderKind::ClaudeCode;
         let mut old_probe = begin_probe();
