@@ -33,7 +33,9 @@ finishes. Jcode calls this a follow-up.
   conversation and told what was lost. A session that moves to another account
   always starts a new session there, also when the old process is already gone
   or a first start on the new account failed: the old process's session belongs
-  to the first account.
+  to the first account. The stored session id names its account, so this also
+  holds after a daemon restart. An id that names none, from an import or an
+  earlier version, is still resumed.
 - A second follow-up that dies with its process is reported as not continued,
   also when an earlier one ended well.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
@@ -50,8 +52,9 @@ task, a swarm await result, a worker report, a message from another agent, a
 coordinator's wake, task assignment or lane edit, a plan proposal or its
 rejection. Code: `crates/jcode-app-core/src/server/background_wake.rs`.
 
-- A wake that finds the session briefly held, for example by a client that is
-  attaching, runs when the holder lets go. It does not wait for the next prompt.
+- A wake that finds the session briefly held, for example by the model list of a
+  client that is attaching, runs when the holder lets go. It does not wait for
+  the next prompt. The same holds for a message that is already queued.
 - A wake that finds a turn running joins that turn, or runs after it.
 - A wake that had to wait looks the same in the chat as one that ran at once.
 - A message from the phone or the relay follows the same rules. If the running
@@ -86,7 +89,9 @@ synced too. Code: `crates/jcode-base/src/soft_interrupt_store.rs` and
   and the message stays queued on this machine.
 - If the transcript is saved and only the folding of its journal into the
   snapshot fails, the save counts and the turn goes on.
-
+- The retry of a phone or relay prompt is still the same prompt. It does not end
+  an app's responsibility for approvals a second time. If it meets a usage limit,
+  it waits as a parked turn and is no longer queued.
 - After a daemon stop, a kill or a power loss, the next attach, worker revival or
   startup recovery of a headless worker queues what the file holds, except
   messages whose delivery id the transcript already has. So a message runs once,
@@ -114,9 +119,7 @@ synced too. Code: `crates/jcode-base/src/soft_interrupt_store.rs` and
 - In external wake mode the host's answer names no wake, so a second request
   would be a second turn. The record therefore gives up the wake before the host
   is asked, and nothing is asked while that cannot be saved. If no client could
-  be reached, the record gets the wake back. A kill after the record gave up the
-  wake and before the request was sent costs the automatic turn. The next attach
-  still shows the result.
+  be reached, the record gets the wake back.
 - A Claude Code wake cannot run after a restart, because the Claude Code process
   that held its output is gone. The next attached client reads one notice that
   the result was not read. The entry stays on disk until a client got it.
@@ -342,8 +345,6 @@ Code: `src/cli/acp/`.
   refused. A scheduled task that needs the session waits the same way. Code:
   `crates/jcode-app-core/src/server/session_vacancy.rs`.
 - An attach that is refused gets the reason before its connection closes.
-- A queued completion that finds the agent held for a moment, for example by the
-  model list of an attach, starts its turn once the agent is free.
 
 ## Known limits
 
@@ -357,3 +358,6 @@ Code: `src/cli/acp/`.
 - A turn whose outcome Jcode cannot see (unreported tools, an unknown gateway
   outcome) stops at a limit even if it did nothing. Sending it again could run
   a tool twice.
+- In external wake mode, a kill after the reload record gave up a wake and before
+  the host was asked costs the automatic turn. Asking again could run it twice.
+  The next attach still shows the result.
