@@ -1,6 +1,64 @@
 use super::*;
 
 #[test]
+fn parallel_tools_finish_once_only_on_complete_streams() {
+    let _lock = jcode_base::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let provider = make_test_provider(vec![]);
+    let calls = [
+        serde_json::json!({"choices":[{"delta":{"tool_calls":[
+            {"index":0,"id":"a","function":{"name":"first","arguments":"{"}},
+            {"index":1,"id":"b","function":{"name":"second","arguments":"{}"}}
+        ]}}]}),
+        serde_json::json!({"choices":[{"delta":{"tool_calls":[
+            {"index":0,"id":"a","function":{"arguments":"}"}}
+        ]}}]}),
+    ]
+    .map(|frame| format!("data: {frame}\n\n"))
+    .concat();
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            for ending in [
+                "",
+                "data: {\"choices\":[{\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+            ] {
+                let response = http::Response::new(format!("{calls}{ending}"));
+                let (tx, mut rx) = mpsc::channel(32);
+                let result = provider
+                    .process_sse_stream(response.into(), tx, "fixture")
+                    .await;
+                let mut events = Vec::new();
+                while let Some(event) = rx.recv().await {
+                    events.push(event.unwrap());
+                }
+                if ending.is_empty() {
+                    assert!(result.unwrap_err().to_string().contains("premature EOF"));
+                    assert_eq!(events.len(), 5);
+                    continue;
+                }
+                result.unwrap();
+                assert_eq!(
+                    serde_json::json!(events),
+                    serde_json::json!([
+                        {"ToolUseStart":{"id":"a","name":"first"}},
+                        {"ToolInputDeltaFor":{"id":"a","delta":"{"}},
+                        {"ToolUseStart":{"id":"b","name":"second"}},
+                        {"ToolInputDeltaFor":{"id":"b","delta":"{}"}},
+                        {"ToolInputDeltaFor":{"id":"a","delta":"}"}},
+                        {"ToolUseEndFor":{"id":"a"}},
+                        {"ToolUseEndFor":{"id":"b"}},
+                        {"MessageEnd":{"stop_reason":"tool_use"}}
+                    ])
+                );
+            }
+        });
+}
+
+#[test]
 fn terminal_auth_response_neither_refreshes_nor_retries() {
     use reqwest::StatusCode;
     let body = "hosted turn explicitly cancelled: 503 service unavailable";
