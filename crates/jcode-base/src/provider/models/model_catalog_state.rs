@@ -165,7 +165,12 @@ pub(super) fn anthropic_static_model_ids() -> Vec<String> {
     ALL_CLAUDE_MODELS.iter().map(|m| (*m).to_string()).collect()
 }
 
+#[cfg(test)]
 pub(super) fn model_ids_with_context_aliases(models: Vec<String>) -> Vec<String> {
+    catalog_aliases(models, cached_context_limit_for_model)
+}
+
+fn catalog_aliases(models: Vec<String>, limit: impl Fn(&str) -> Option<usize>) -> Vec<String> {
     let mut deduped = Vec::new();
     let mut seen = HashSet::new();
 
@@ -177,7 +182,7 @@ pub(super) fn model_ids_with_context_aliases(models: Vec<String>) -> Vec<String>
         if seen.insert(model.clone()) {
             deduped.push(model);
         }
-        if model_exposes_1m_alias(&normalized) {
+        if model_exposes_1m_alias(&normalized, &limit) {
             let alias = format!("{}[1m]", normalized);
             if seen.insert(alias.clone()) {
                 deduped.push(alias);
@@ -196,7 +201,7 @@ pub(super) fn model_ids_with_context_aliases(models: Vec<String>) -> Vec<String>
 /// 200K-only models (Sonnet 4.5, which the live catalog wrongly advertises as
 /// 1M) get no alias. Unknown/future Claude ids and all non-Claude models keep
 /// the prior behavior: alias when the cached catalog limit is >= 1M.
-pub(super) fn model_exposes_1m_alias(normalized_model: &str) -> bool {
+fn model_exposes_1m_alias(normalized_model: &str, limit: impl Fn(&str) -> Option<usize>) -> bool {
     if normalized_model.starts_with("claude-") {
         let mode = jcode_provider_core::anthropic_context_mode(normalized_model);
         // Only trust the classifier for models it actually recognizes; for
@@ -206,14 +211,24 @@ pub(super) fn model_exposes_1m_alias(normalized_model: &str) -> bool {
             return mode.exposes_1m_alias();
         }
     }
-    cached_context_limit_for_model(normalized_model).unwrap_or_default() >= 1_000_000
+    limit(normalized_model).unwrap_or_default() >= 1_000_000
 }
 
 pub(super) fn live_catalog_model_ids(
     service: &ModelCatalogService,
     scope: &str,
 ) -> Option<Vec<String>> {
-    service.model_ids(scope).map(model_ids_with_context_aliases)
+    service
+        .model_ids(scope)
+        .map(|models| scoped_aliases(service, scope, models))
+}
+
+fn scoped_aliases(service: &ModelCatalogService, scope: &str, models: Vec<String>) -> Vec<String> {
+    catalog_aliases(models, |model| {
+        service
+            .context_limit(scope, model)
+            .or_else(|| unscoped_limit(model))
+    })
 }
 
 pub(super) fn load_openai_catalog_from_disk(scope: &str) -> Option<Vec<String>> {
@@ -328,11 +343,8 @@ pub(super) fn hydrate_catalog_cache_from_disk(
 
     let observed_at = system_time_from_unix_secs(persisted.observed_at_unix_secs);
     service.hydrate_scope_models_from_snapshot(scope, normalized, observed_at);
-    if !persisted.context_limits.is_empty() {
-        populate_context_limits(persisted.context_limits);
-    }
-
-    Some(model_ids_with_context_aliases(persisted.models))
+    service.replace_context_limits(scope, &persisted.context_limits);
+    Some(scoped_aliases(service, scope, persisted.models))
 }
 
 pub fn cached_anthropic_model_ids() -> Option<Vec<String>> {
@@ -415,6 +427,7 @@ pub fn persist_openai_model_catalog(catalog: &OpenAIModelCatalog) {
 }
 
 pub fn persist_openai_model_catalog_for_scope(scope: &str, catalog: &OpenAIModelCatalog) {
+    OPENAI_MODEL_CATALOG_SERVICE.replace_context_limits(scope, &catalog.context_limits);
     persist_scoped_model_catalog(
         OPENAI_MODEL_CATALOG_CACHE_FILE,
         scope,
@@ -431,6 +444,7 @@ pub fn persist_anthropic_model_catalog(catalog: &AnthropicModelCatalog) {
 }
 
 pub fn persist_anthropic_model_catalog_for_scope(scope: &str, catalog: &AnthropicModelCatalog) {
+    ANTHROPIC_MODEL_CATALOG_SERVICE.replace_context_limits(scope, &catalog.context_limits);
     // Use the same model-specific ladder as the picker, excluding swarm:
     // swarm is a local orchestration mode, not a model capability.
     let reasoning_efforts = catalog
@@ -458,6 +472,54 @@ pub fn persist_anthropic_model_catalog_for_scope(scope: &str, catalog: &Anthropi
 
 /// Look up a cached context limit for a model.
 pub fn cached_context_limit_for_model(model: &str) -> Option<usize> {
+    context_limit_for_route(model, None)
+}
+
+pub(super) fn context_limit_for_route(model: &str, hint: Option<&str>) -> Option<usize> {
+    let openai = &*OPENAI_MODEL_CATALOG_SERVICE;
+    let claude = &*ANTHROPIC_MODEL_CATALOG_SERVICE;
+    let has_openai = openai.has_context_limit(model);
+    let has_claude = claude.has_context_limit(model);
+    if !has_openai && !has_claude {
+        return global_limit(model);
+    }
+    let hint = hint.map(normalize_provider_id);
+    match hint.as_deref() {
+        Some("openai-api" | "openai-api-key" | "openai-key" | "openai-platform") => {
+            openai.context_limit(&configured_openai_api_key_catalog_scope()?, model)
+        }
+        Some("claude-api" | "anthropic-api") => {
+            claude.context_limit(&anthropic_catalog_scope_for_route(false), model)
+        }
+        Some("claude-oauth" | "anthropic-oauth") => {
+            claude.context_limit(&anthropic_catalog_scope_for_route(true), model)
+        }
+        Some("openai" | "openai-oauth") => {
+            openai.context_limit(&current_openai_account_scope(), model)
+        }
+        Some("claude" | "anthropic") => {
+            claude.context_limit(&current_anthropic_catalog_scope(), model)
+        }
+        None if has_openai && !has_claude => {
+            openai.context_limit(&current_openai_account_scope(), model)
+        }
+        None if has_claude && !has_openai => {
+            claude.context_limit(&current_anthropic_catalog_scope(), model)
+        }
+        _ => None,
+    }
+}
+
+fn unscoped_limit(model: &str) -> Option<usize> {
+    if OPENAI_MODEL_CATALOG_SERVICE.has_context_limit(model)
+        || ANTHROPIC_MODEL_CATALOG_SERVICE.has_context_limit(model)
+    {
+        return None;
+    }
+    global_limit(model)
+}
+
+fn global_limit(model: &str) -> Option<usize> {
     let cache = CONTEXT_LIMIT_CACHE.read().ok()?;
     cache.get(model).copied()
 }
@@ -668,9 +730,6 @@ pub fn refresh_openai_model_catalog_in_background_for_scope(
                     catalog.context_limits.len()
                 ));
                 persist_openai_model_catalog_for_scope(&scope, &catalog);
-                if !catalog.context_limits.is_empty() {
-                    populate_context_limits(catalog.context_limits);
-                }
                 if !catalog.available_models.is_empty() {
                     populate_account_models_for_scope(&scope, catalog.available_models);
                 }

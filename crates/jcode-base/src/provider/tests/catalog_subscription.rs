@@ -171,6 +171,35 @@ fn test_anthropic_live_catalog_replaces_static_fallback_list() {
 }
 
 #[test]
+fn context_limits_and_aliases_follow_the_selected_catalog() {
+    with_clean_provider_test_env(|| {
+        let model = "gpt-future-scope-fixture";
+        for (scope, limit) in [("wide", 1_000_000), ("small", 64_000)] {
+            persist_openai_model_catalog_for_scope(
+                scope,
+                &OpenAIModelCatalog {
+                    available_models: vec![model.into()],
+                    context_limits: [(model.into(), limit)].into(),
+                    ..Default::default()
+                },
+            );
+            cached_openai_model_ids_for_scope(scope).unwrap();
+        }
+        crate::auth::codex::set_active_account_override(Some("wide".into()));
+        assert_eq!(context_limit_for_model(model), Some(1_000_000));
+        assert_eq!(
+            cached_openai_model_ids_for_scope("wide").unwrap(),
+            [model, "gpt-future-scope-fixture[1m]"]
+        );
+        crate::auth::codex::set_active_account_override(Some("small".into()));
+        assert_eq!(context_limit_for_model(model), Some(64_000));
+        assert_eq!(cached_openai_model_ids_for_scope("small").unwrap(), [model]);
+        crate::auth::codex::set_active_account_override(None);
+        assert_eq!(cached_context_limit_for_model(model), None);
+    });
+}
+
+#[test]
 fn test_openai_model_catalog_hydrates_from_disk_cache() {
     with_clean_provider_test_env(|| {
         crate::auth::codex::set_active_account_override(Some("disk-openai".to_string()));

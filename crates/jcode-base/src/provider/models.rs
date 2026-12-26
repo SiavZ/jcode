@@ -613,11 +613,9 @@ pub fn context_limit_for_model_with_provider(
     model: &str,
     provider_hint: Option<&str>,
 ) -> Option<usize> {
-    context_limit_for_model_with_provider_and_cache(
-        model,
-        provider_hint,
-        cached_context_limit_for_model,
-    )
+    context_limit_for_model_with_provider_and_cache(model, provider_hint, |id| {
+        model_catalog_state::context_limit_for_route(id, provider_hint)
+    })
 }
 
 pub fn resolve_model_capabilities(model: &str, provider_hint: Option<&str>) -> ModelCapabilities {
@@ -1151,7 +1149,8 @@ mod catalog_ownership_tests {
         );
         assert_eq!(service.observed_at("account::selected"), Some(observed_at));
         assert_eq!(service.model_ids("endpoint::other"), None);
-        assert_eq!(cached_context_limit_for_model(&selected), Some(1_000_000));
+        let limit = service.context_limit("account::selected", &selected);
+        assert_eq!(limit, Some(1_000_000));
         assert_eq!(cached_context_limit_for_model(&other), None);
         for scope in ["missing", "empty", "invalid"] {
             assert_eq!(
@@ -1176,7 +1175,6 @@ mod catalog_ownership_tests {
                 .len(),
             4
         );
-        CONTEXT_LIMIT_CACHE.write().unwrap().remove(&selected);
     }
 }
 
