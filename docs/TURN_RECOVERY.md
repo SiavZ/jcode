@@ -287,6 +287,10 @@ Code: `src/cli/acp/`.
 - Jcode does not know that a host answered a session's approvals if that host
   last connected to a version before `approval-hosts/` existed, because nothing
   was written then. The next connection of the host sets it right.
+- An ACP bridge from before 1 December 2026 never says whether it answers
+  approvals, and its attach looks the same as that of the first bridges that do.
+  Gated calls of turns the daemon starts are refused there, and a parked wait
+  stays, until a person sends a message or the bridge is restarted.
 - A turn whose outcome Jcode cannot see (unreported tools, an unknown gateway
   outcome) stops at a limit even if it did nothing. Sending it again could run
   a tool twice.
