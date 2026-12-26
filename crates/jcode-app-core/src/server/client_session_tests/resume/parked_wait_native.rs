@@ -323,43 +323,6 @@ fn a_claude_code_turn_waits_after_a_jcode_tool_with_a_saved_result() {
     assert_eq!(wrong, Vec::<&str>::new());
 }
 
-/// The second request is refused before its stream opens. The saved result is
-/// the turn's own, so it waits again, and the command runs only once.
-#[test]
-fn a_refused_request_after_a_saved_result_waits_again() {
-    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
-    let provider = Native::new("claude-code", "MR");
-    let id = idle_session();
-    let waits = real_daemon(&provider, move |server| async move {
-        let mut client = start_native(&server, &id).await;
-        let mut waits = Vec::new();
-        for _ in 0..2 {
-            let resumes = StdMutex::new(false);
-            let limited = client.until(|event| match event {
-                ServerEvent::Error { server_resumes, .. } => {
-                    *resumes.lock().unwrap() = *server_resumes;
-                    true
-                }
-                _ => false,
-            });
-            let limited = tokio::time::timeout(Duration::from_secs(120), limited).await;
-            limited.expect("the limit is told");
-            waits.push(resumes.into_inner().unwrap());
-            // Stands in for the reset, two hours of real time away.
-            let agent = server.sessions.read().await[&id].clone();
-            let agent = agent.lock().await;
-            usage_limit_resume::resume_after_account_change(&agent, "claude-code", None);
-        }
-        let answer = client.until(|event| matches!(event, ServerEvent::TextDelta { .. }));
-        let answer = tokio::time::timeout(Duration::from_secs(120), answer).await;
-        answer.expect("the turn goes on");
-        std::mem::forget(client);
-        waits
-    });
-    assert_eq!(waits, [true, true]);
-    assert_eq!((provider.calls(), provider.effects()), (3, 1));
-}
-
 /// R3B-5: a response that is only an image is saved as the picture the model
 /// reads next. An overload of that next request is waited out like any other.
 #[test]
@@ -522,3 +485,6 @@ fn b8d3_3e_second_short_wait() {
     assert!(told < 60, "not a short wait: {told}");
     assert!(took >= Duration::from_secs(told - 1) && took <= Duration::from_secs(told + 2));
 }
+
+#[path = "parked_wait_refused.rs"]
+mod parked_wait_refused;

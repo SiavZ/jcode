@@ -378,7 +378,7 @@
 // ├── ./src/cli/ssh_transport/{options.rs, tests.rs} ./src/cli/ssh_transport/tests/{ssh_command.rs}
 // ├── ./src/cli/startup/{provider_runtimes.rs, tests.rs, update_check.rs} ./src/cli/terminal/{session_crash.rs}
 // ├── ./src/cli/tui_launch/{cloud_resume.rs} ./tests/auth_login_flow/{test_env.rs} ./tests/e2e/{binary_integration.rs}
-// ├── ./tests/e2e/binary_integration/{selfdev_reload.rs} ./tests/e2e/provider_behavior/{session_resume.rs}
+// ├── ./tests/e2e/binary_integration/{reload_fallback.rs, selfdev_reload.rs} ./tests/e2e/provider_behavior/{session_resume.rs}
 // ├── ./tests/e2e/test_support/{test_env.rs, transport_scenarios.rs} ./tests/{provider_matrix.rs}
 // └── ./tests/provider_matrix/{openai_compatible_state_space.rs, profile_fixtures.rs, test_env.rs}
 #![deny(unsafe_code)]
