@@ -418,6 +418,33 @@ fn ssh_picker_unsupported_catalog_actions_never_start_local_auth() {
 }
 
 #[test]
+fn terminal_color_replies_keep_unmatched_keys_in_private_ssh_login() {
+    with_app(|app| {
+        assert!(app.handle_ssh_login_command("/login"));
+        app.remote_login.as_mut().unwrap().phase = Phase::Input;
+        app.handle_key(KeyCode::Char(']'), KeyModifiers::ALT)
+            .unwrap();
+        app.handle_key(KeyCode::Char('x'), KeyModifiers::NONE)
+            .unwrap();
+        assert_eq!(app.input, "[hidden login input]");
+        assert_eq!(app.remote_login.as_ref().unwrap().input, "x");
+        assert!(app.input_undo_stack.is_empty());
+    });
+}
+
+#[test]
+fn terminal_color_replies_keep_surrounding_text_in_private_ssh_login() {
+    with_app(|app| {
+        assert!(app.handle_ssh_login_command("/login"));
+        app.remote_login.as_mut().unwrap().phase = Phase::Input;
+        super::super::input::handle_text_input(app, "a\x1b]11;rgb:00/11/22\x07b");
+        assert_eq!(app.input, "[hidden login input]");
+        assert_eq!(app.remote_login.as_ref().unwrap().input, "ab");
+        assert!(app.input_undo_stack.is_empty());
+    });
+}
+
+#[test]
 fn ssh_login_disconnected_keys_stay_in_private_flow() {
     with_app(|app| {
         app.handle_ssh_login_command("/login");

@@ -1355,12 +1355,14 @@ impl App {
     }
 
     pub(super) fn clear_input_undo_history(&mut self) {
+        self.terminal_reply_filter.reset();
         self.input_undo_stack.clear();
         self.input_typing_undo = None;
         self.history_draft = None;
     }
 
     pub(super) fn undo_input_change(&mut self) {
+        self.terminal_reply_filter.reset();
         self.input_typing_undo = None;
         if let Some((input, cursor_pos)) = self.input_undo_stack.pop() {
             // The composer now holds a restored draft, so the copy stashed by a

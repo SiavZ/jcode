@@ -53,7 +53,7 @@ pub(in crate::tui::app) fn strip_terminal_control_sequences(
                 }
             } else if index < bytes.len() {
                 // Two-character escape such as ESC O or ESC ].
-                index += 1;
+                index += text[index..].chars().next().map_or(0, char::len_utf8);
             }
             continue;
         }

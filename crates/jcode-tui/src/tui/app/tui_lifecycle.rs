@@ -637,6 +637,7 @@ impl App {
             reload_input_unclassified: false,
             input_undo_stack: Vec::new(),
             input_typing_undo: None,
+            terminal_reply_filter: Default::default(),
             history_draft: None,
             status_notice: None,
             learn_hint: None,
@@ -734,7 +735,6 @@ impl App {
         for notice in app.provider.drain_startup_notices() {
             app.status_notice = Some((notice, Instant::now()));
         }
-
         app
     }
 
@@ -1185,6 +1185,7 @@ impl App {
             reload_input_unclassified: false,
             input_undo_stack: Vec::new(),
             input_typing_undo: None,
+            terminal_reply_filter: Default::default(),
             history_draft: None,
             status_notice: None,
             learn_hint: None,
@@ -1282,7 +1283,6 @@ impl App {
         for notice in app.provider.drain_startup_notices() {
             app.status_notice = Some((notice, Instant::now()));
         }
-
         app
     }
 

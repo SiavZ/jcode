@@ -1967,15 +1967,15 @@ pub(super) fn handle_disconnected_key_event(app: &mut App, event: KeyEvent) -> R
 
 fn handle_disconnected_key_internal(
     app: &mut App,
-    code: KeyCode,
-    modifiers: KeyModifiers,
+    mut code: KeyCode,
+    mut modifiers: KeyModifiers,
     text_input: Option<String>,
 ) -> Result<()> {
-    let mut code = code;
-    let mut modifiers = modifiers;
     ctrl_bracket_fallback_to_esc(&mut code, &mut modifiers);
 
-    if app.handle_ssh_login_key(code, modifiers, text_input.as_deref()) {
+    if app.consume_terminal_reply_key(code, modifiers, text_input.as_deref())
+        || app.handle_ssh_login_key(code, modifiers, text_input.as_deref())
+    {
         return Ok(());
     }
 
