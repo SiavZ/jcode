@@ -101,16 +101,17 @@ impl Connection<'_> {
         )
         .await
         {
-            if let Err(send_error) = self.client_event_tx.send(ServerEvent::Error {
-                id,
-                message: error.to_string(),
-                retry_after_secs: None,
-                server_resumes: false,
-            }) {
-                crate::logging::debug(&format!(
-                    "Client disconnected before creation policy rejection: {send_error}"
-                ));
-            }
+            // Not queued: the disconnect drops what the forwarder has not written.
+            write_direct_event(
+                &self.writer,
+                &ServerEvent::Error {
+                    id,
+                    message: error.to_string(),
+                    retry_after_secs: None,
+                    server_resumes: false,
+                },
+            )
+            .await?;
             return Ok(Dispatch::Disconnect);
         }
         // Empty Subscribe snapshots clear terminal variables inherited from a prior pane.

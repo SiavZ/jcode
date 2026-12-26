@@ -402,10 +402,10 @@ pub(in crate::server) async fn handle_resume_session(
         client_has_local_history,
         client_connections,
         client_debug_state,
-        client_event_tx,
+        writer,
         resume_start,
     )
-    .await
+    .await?
     {
         return Ok(Arc::clone(agent));
     }

@@ -277,6 +277,7 @@ Code: `src/cli/acp/`.
   its old connection to go and for that close to be saved, instead of being
   refused. A scheduled task that needs the session waits the same way. Code:
   `crates/jcode-app-core/src/server/session_vacancy.rs`.
+- An attach that is refused gets the reason before its connection closes.
 - A queued completion that finds the agent held for a moment, for example by the
   model list of an attach, starts its turn once the agent is free.
 

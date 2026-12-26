@@ -327,3 +327,25 @@ fn a_client_that_comes_back_at_once_waits_for_the_save_of_a_busy_runtime() {
         assert!(server.sessions.read().await.contains_key(&id));
     });
 }
+
+/// The daemon closes the refused connection at once, which must not take the
+/// reason with it.
+#[test]
+fn a_refused_attach_says_why_before_its_connection_closes() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let cli = Cli::new("");
+    let id = idle_session();
+    daemon(&cli, move |server| async move {
+        let mut client = Client::connect(&server, &id, &[]).await;
+        client.until(attached).await;
+        let _stays = server.sessions.read().await[&id].clone();
+        client.disconnect().await;
+        let mut refused = Client::connect(&server, &id, &[]).await;
+        refused
+            .until(|event| {
+                matches!(event, ServerEvent::Error { id: 1, message, .. }
+                    if message.contains("still has a runtime owner"))
+            })
+            .await;
+    });
+}

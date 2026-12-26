@@ -458,18 +458,6 @@ pub(super) async fn restore_session(
             );
         }
         Err(error) => {
-            send_event_to_targets(
-                [client_event_tx],
-                ServerEvent::Error {
-                    id,
-                    message: format!(
-                        "Failed to restore session: {}",
-                        crate::util::format_error_chain(&error)
-                    ),
-                    retry_after_secs: None,
-                    server_resumes: false,
-                },
-            );
             crate::logging::event_warn(
                 "SESSION_LIFECYCLE",
                 vec![
@@ -481,6 +469,20 @@ pub(super) async fn restore_session(
                     ("elapsed_ms", resume_start.elapsed().as_millis().to_string()),
                 ],
             );
+            // A refused subscribe ends its connection, which drops what is only queued.
+            crate::server::client_writer::write_direct_event(
+                writer,
+                &ServerEvent::Error {
+                    id,
+                    message: format!(
+                        "Failed to restore session: {}",
+                        crate::util::format_error_chain(&error)
+                    ),
+                    retry_after_secs: None,
+                    server_resumes: false,
+                },
+            )
+            .await?;
             return Ok(Arc::clone(source_agent));
         }
     }
