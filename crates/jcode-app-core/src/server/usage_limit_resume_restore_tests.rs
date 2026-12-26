@@ -123,6 +123,7 @@ async fn disk_only_wait_restores_deadline_and_original_transcript() {
         in_flight: false,
         transcript: None,
         ran_tools: None,
+        open_calls: None,
         margin: Default::default(),
         terminal: false,
     };
@@ -217,6 +218,7 @@ fn a_stop_while_the_session_is_unloaded_ends_the_kept_wait() {
         in_flight: false,
         transcript: None,
         ran_tools: None,
+        open_calls: None,
         margin: Default::default(),
         terminal: false,
     };
@@ -249,6 +251,7 @@ fn cancel_disk_only_wait_and_stale_generation_cannot_replace_successor() {
         in_flight: false,
         transcript: None,
         ran_tools: None,
+        open_calls: None,
         margin: Default::default(),
         terminal: false,
     };
@@ -323,6 +326,7 @@ async fn stop_before_first_registration_cannot_leave_durable_orphan() {
         in_flight: false,
         transcript: None,
         ran_tools: None,
+        open_calls: None,
         margin: Default::default(),
         terminal: false,
     };

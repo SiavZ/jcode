@@ -24,6 +24,8 @@ finishes. Jcode calls this a follow-up.
   unknown window do not end the turn.
 - After a daemon restart, a limited follow-up that ran no tool goes on at the
   next attach.
+- A follow-up follows the same rules in a session with a swarm effort. The swarm
+  reminder is added to user messages only, not to a wake.
 - A follow-up that waited in the queue behind another turn follows the same
   rules.
 - If the CLI child is replaced while a follow-up is pending, the work continues
@@ -102,13 +104,26 @@ daemon waits and sends the request again. Code:
 
 What is parked:
 
-- A turn whose failed request did work that no saved message tells of is never
-  parked. It ends at once with its error. Such work is a command a Cursor turn
-  ran through Jcode, a generated image, hosted code execution or ChatGPT web
-  sandbox use. Gemini thoughts and tool search are not work.
-- A parked turn that ran a tool earlier is marked. The running daemon still
-  resumes it. After a restart, or once the session was unloaded, it is not sent
-  again and the user sees the error instead, except that a headless worker goes on from a saved tool result.
+- A turn that did work which no saved message tells of is never parked. It ends
+  at once with its error. Such work is a command a Cursor turn ran through
+  Jcode, a generated image, hosted code execution or ChatGPT web sandbox use.
+  Gemini thoughts and tool search are not work.
+- Jcode keeps this call by call (`crates/jcode-app-core/src/agent/open_work.rs`).
+  A call is open until its result is saved, and an image or hosted work until
+  the answer that holds it is saved. So a Claude Code turn whose Jcode tools all
+  have a saved result is parked, and so is a turn that fails after its image was
+  saved. The calls of a Claude Code subagent close with the result of the agent.
+- A tool of Claude Code itself that was cut off does not stop the running daemon
+  from going on, because Claude Code's own session continues from there.
+- The record of a wait names the calls that were open, that tool included. After
+  a restart a headless worker goes on when none was open. With an open call its
+  request is not sent again and the worker ends with the error. The record of an
+  older version says only that a tool ran. Such a worker goes on only from a
+  saved tool result.
+- The rule is stricter for a session that a client attaches to. After a restart,
+  or once the session was unloaded, a parked turn that ran any tool is not sent
+  again and the user sees the error instead. A Claude Code or Cursor request that
+  only failed ran none, although its error text says that work was done.
 - An agent that runs its own tools and does not report them is marked from the
   start, because Jcode cannot see what it did.
 - An Antigravity turn is parked when it fails before the agent got the prompt
@@ -140,7 +155,11 @@ How a wait ends:
 - `session/close` ends what the closing client started itself, and a wait or
   turn no other client is attached to, whether or not the ACP bridge has the
   session loaded. Like Stop, it also ends the continuation of an interrupted
-  turn. A wait another client is attached to stays.
+  turn, also one that nothing has started yet. This holds when no daemon runs at
+  that moment, and when the bridge is just attaching to the next daemon. A wait
+  or a continuation another client is attached to stays. A close that a running
+  daemon did not carry out ends no continuation.
+- Stopping a swarm worker ends its continuation in the same way.
 
 ## Daemon stop and reload
 
@@ -167,7 +186,9 @@ Each interrupted turn has one continuation
 - Once a continuation ran to its end or the user stopped it, no client can run it
   again, also not with the terminal's retry text in front. After a failure the
   same client text without the retry text is refused and the retry runs. The next
-  daemon keeps that knowledge for one more start.
+  daemon keeps that knowledge for one more start. For a session that was closed
+  it is kept until a later turn has saved its input, because until then the
+  transcript still ends in the interrupted turn.
 - Other hidden text that a client joined to a refused continuation still runs.
 - A client that attaches while another one runs the continuation, or after it
   ran, is told so (`accepted`). The ACP bridge then reports the end of that turn;

@@ -199,13 +199,17 @@ impl Agent {
                 );
                 round
                     .sdk_tool_results
-                    .insert(tool_use_id, (content, is_error));
+                    .insert(tool_use_id.clone(), (content, is_error));
                 self.checkpoint_receipts(
                     &mut round.text_content,
                     &mut round.tool_calls,
                     &mut round.sdk_tool_results,
                     Some(event_tx),
                 )?;
+                // A result whose call was never shown is not saved.
+                if !round.sdk_tool_results.contains_key(&tool_use_id) {
+                    round.open_work.saved(&tool_use_id);
+                }
             }
             StreamEvent::GeneratedImage {
                 id,

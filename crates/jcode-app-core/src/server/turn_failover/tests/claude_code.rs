@@ -55,6 +55,8 @@ enum BeforeLimit {
     },
     /// The same, for a follow-up that was queued: a reminder follows the wake.
     BusyQueuedFollowUp,
+    /// The same in swarm mode, which adds its reminder to user messages.
+    BusySwarmFollowUp,
 }
 
 const QUEUED: &str = "Queued context arrived as the previous turn finished.";
@@ -195,6 +197,9 @@ impl Provider for ClaudeCodeInstances {
     fn is_stale_wake(&self, _: &str) -> bool {
         false
     }
+    fn reasoning_effort(&self) -> Option<String> {
+        (self.before_limit == BeforeLimit::BusySwarmFollowUp).then(|| "swarm".into())
+    }
     async fn native_tasks(&self) -> anyhow::Result<Vec<jcode_provider_core::ProviderTask>> {
         Ok(self.task.lock().unwrap().iter().cloned().collect())
     }
@@ -285,6 +290,7 @@ fn claude_code_spent_account_turn(
                     matches!(
                         before_limit,
                         BeforeLimit::BusyFollowUp
+                            | BeforeLimit::BusySwarmFollowUp
                             | BeforeLimit::BusyQueuedFollowUp
                             | BeforeLimit::ParkedFollowUp { .. }
                     )
@@ -294,6 +300,7 @@ fn claude_code_spent_account_turn(
             let content = match before_limit {
                 BeforeLimit::FollowUp
                 | BeforeLimit::BusyFollowUp
+                | BeforeLimit::BusySwarmFollowUp
                 | BeforeLimit::BusyQueuedFollowUp
                 | BeforeLimit::ParkedFollowUp { .. } => {
                     format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE)
@@ -421,6 +428,11 @@ fn a_limited_follow_up_goes_on_on_another_claude_code_account() {
         (
             ["cc-spent-k", "cc-ready-k"],
             BeforeLimit::BusyQueuedFollowUp,
+            1,
+        ),
+        (
+            ["cc-spent-swarm", "cc-ready-swarm"],
+            BeforeLimit::BusySwarmFollowUp,
             1,
         ),
     ] {

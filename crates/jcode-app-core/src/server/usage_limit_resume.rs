@@ -78,8 +78,8 @@ mod tickets;
 use chrono::Utc;
 #[cfg(test)]
 pub(super) use driver::no_wait_hook;
+use driver::resume_turn_after_usage_limit_inner;
 pub(super) use driver::{OnUsageLimitWait, ResumeOutcome};
-use driver::{clear_current_wait, resume_turn_after_usage_limit_inner};
 #[cfg(test)]
 use driver::{decide_with_budgets, restored_decision};
 pub(super) use policy::*;
@@ -125,9 +125,18 @@ fn hidden_agent_ran(agent: &Agent, lease: Option<&crate::agent::TurnLease>) -> b
         && lease.is_none_or(|lease| lease.ran_tools.load(std::sync::atomic::Ordering::Relaxed))
 }
 
+fn clear_current_wait(session_id: &str, generation: &str) -> anyhow::Result<bool> {
+    durable::clear(session_id, Some(generation))
+        .map_err(|error| error.context("Could not clear durable provider wait"))
+}
+
 /// A wait of a turn that did work which the input it would send again does not
-/// tell of. A headless worker may still go on from a saved tool result.
+/// tell of. An older record says only that some tool ran in the turn: its
+/// headless worker goes on only from a saved tool result.
 fn parked_after_unsaved_work(agent: &Agent, state: &ResumeState) -> bool {
+    if let Some(open) = &state.open_calls {
+        return !open.is_empty();
+    }
     state.ran_tools == Some(true)
         && !agent
             .messages()

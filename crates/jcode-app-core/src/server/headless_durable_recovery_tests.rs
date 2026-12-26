@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/server/client_resume_all.rs
 // ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests/queued_messages.rs
 // ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests/resume_and_cancel.rs
+// ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests/saved_work.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/state/swarm.rs
 // ├── crates/jcode-app-core/src/server/swarm_persistence.rs
@@ -188,6 +189,7 @@ fn seed(status: &str, waiting: bool, assigned: bool) -> Result<String> {
             in_flight: false,
             transcript: None,
             ran_tools: None,
+            open_calls: None,
             margin: Default::default(),
             terminal: false,
         };
@@ -445,3 +447,5 @@ async fn stop_after_startup_exposes_runtime_cancels_normal_continuation() -> Res
 mod queued_messages;
 #[path = "headless_durable_recovery_tests/resume_and_cancel.rs"]
 mod resume_and_cancel;
+#[path = "headless_durable_recovery_tests/saved_work.rs"]
+mod saved_work;

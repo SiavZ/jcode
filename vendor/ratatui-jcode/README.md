@@ -14,3 +14,6 @@ Rules:
 - Mark every divergence from upstream with a `// ratatui-jcode:` comment so it
   can be rebased or upstreamed.
 - Prefer upstreaming generally useful wins.
+
+The `since` versions on `#[deprecated]` items are a divergence without a marker comment.
+Each names the ratatui release that deprecated the item.

@@ -194,6 +194,136 @@ fn closing_a_session_nobody_shows_ends_its_continuation_for_good() {
     });
 }
 
+/// A session whose prompt a daemon stop, or a reload, cut. Its client has not
+/// continued it.
+fn cut_session(reload: bool) -> String {
+    use crate::server::reload_recovery as store;
+    let mut session = Session::load(&idle_session()).unwrap();
+    let text = "deploy the release".into();
+    let cache_control = None;
+    session.add_message(
+        Role::User,
+        vec![ContentBlock::Text {
+            text,
+            cache_control: cache_control.clone(),
+        }],
+    );
+    if reload {
+        let text = "Deploying [generation interrupted - server reloading]".into();
+        let cut = ContentBlock::Text {
+            text,
+            cache_control,
+        };
+        session.add_message(Role::Assistant, vec![cut]);
+    }
+    session.status = crate::session::SessionStatus::Active;
+    session.last_pid = Some(99_999_999); // The daemon that is gone.
+    session.save().unwrap();
+    let directive = crate::tool::selfdev::ReloadRecoveryDirective {
+        continuation_message: "continue".into(),
+        ..Default::default()
+    };
+    let role = store::ReloadRecoveryRole::InterruptedPeer;
+    let reason = match reload {
+        true => "reload",
+        false => store::shutdown::SHUTDOWN_REASON,
+    };
+    store::persist_intent("cut-1", &session.id, role, directive, reason).unwrap();
+    session.id
+}
+
+/// Attach as a terminal does: it continues what History offers, or, with no
+/// word on a continuation, a turn that History calls interrupted.
+async fn attach_terminal(server: &Server, id: &str) -> bool {
+    let mut client = Client::connect(server, id, &[]).await;
+    let offered = StdMutex::new(false);
+    client
+        .until(|event| {
+            let ServerEvent::History {
+                reload_recovery,
+                was_interrupted,
+                ..
+            } = event
+            else {
+                return false;
+            };
+            *offered.lock().unwrap() = match reload_recovery {
+                Some(directive) => !directive.accepted,
+                None => *was_interrupted == Some(true),
+            };
+            true
+        })
+        .await;
+    let offered = offered.into_inner().unwrap();
+    if offered {
+        let go = json!({"type":"message","id":2,"content":"","system_reminder":"continue"});
+        client.send(&go.to_string()).await;
+        client.until(done(2)).await;
+    }
+    client.disconnect().await;
+    offered
+}
+
+/// R3D-4: a daemon stop cut a prompt and nothing continued it yet. Closing the
+/// session ends that for good, over its own connection or a new one, for a
+/// terminal that attaches to this daemon or first to a later one. A close that
+/// leaves the session to another attached client leaves it that continuation.
+#[test]
+fn closing_a_session_ends_a_continuation_that_is_still_owed() {
+    use crate::server::reload_recovery as store;
+    let mut wrong = Vec::new();
+    for (loaded, other, restarts, reload) in [
+        (false, false, 0, false),
+        (false, false, 1, false),
+        (false, false, 2, false),
+        (false, false, 2, true),
+        (true, false, 0, false),
+        (true, false, 1, false),
+        (true, false, 1, true),
+        (true, false, 2, true),
+        (false, true, 0, false),
+        (true, true, 0, false),
+    ] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let provider = ClaudeProvider::new(0);
+        let id = cut_session(reload);
+        let session = id.clone();
+        let mut offered = daemon(&provider, move |server| async move {
+            let mut watching = None;
+            if other {
+                let mut client = Client::connect(&server, &session, &[]).await;
+                client.until(done(1)).await;
+                watching = Some(client);
+            }
+            let close = json!({"type":"cancel","id":9,"close":session}).to_string();
+            if loaded {
+                let mut closing = Client::connect(&server, &session, &[]).await;
+                closing.until(done(1)).await;
+                closing.send(&close).await;
+                closing.disconnect().await;
+            } else {
+                Client::open(&server, &close).await.until(done(9)).await;
+            }
+            let offered = restarts == 0 && attach_terminal(&server, &session).await;
+            drop(watching);
+            offered
+        });
+        for _ in 0..restarts {
+            store::collect_garbage().unwrap(); // As a daemon does when it starts.
+        }
+        if restarts > 0 {
+            offered = daemon(&provider, move |server| async move {
+                attach_terminal(&server, &id).await
+            });
+        }
+        let seen = (offered, provider.calls());
+        if seen != (other, usize::from(other)) {
+            wrong.push((loaded, other, restarts, reload));
+        }
+    }
+    assert_eq!(wrong, [], "(loaded, other, restarts, reload)");
+}
+
 /// `session/close` over the session's own connection, or, when the bridge has
 /// not loaded it, over a new one. Another attached client keeps its wait.
 #[test]

@@ -251,3 +251,93 @@ async fn late_client_follows_a_continuation_that_already_runs() {
     assert_eq!(sent.len(), 2);
     assert!(shown.contains("invoice sent"), "{shown}");
 }
+
+/// R3D-4: the user closes the thread while the bridge reattaches. The daemon
+/// sees that new connection as another client, so it must hear of the close.
+#[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
+async fn a_close_while_the_bridge_reattaches_reaches_the_daemon() {
+    let _env = crate::storage::lock_test_env();
+    let _restore = RestoreSocket(jcode_env::var_os("JCODE_SOCKET"));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("close.sock");
+    let listener = tokio::net::UnixListener::bind(&path).unwrap();
+    crate::env::set_var("JCODE_SOCKET", &path);
+    let (reader, writer) = crate::server::connect_socket(&path)
+        .await
+        .unwrap()
+        .into_split();
+    drop(listener.accept().await.unwrap());
+    let old = Arc::new(
+        DaemonSession::new("fixture".into(), reader, writer, 1)
+            .with_working_dir(dir.path().to_path_buf()),
+    );
+    let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
+    let (output, replies) = tokio::io::duplex(1 << 20);
+    runtime.stdout = Arc::new(Mutex::new(Box::new(output)));
+    (runtime.sessions.lock().await).insert("fixture".into(), Arc::clone(&old));
+    let reattach = tokio::spawn({
+        let runtime = runtime.clone();
+        async move { runtime.reattach_after_daemon_loss(&old, false).await }
+    });
+    let (mut read, mut write) = loop {
+        let (stream, _) = listener.accept().await.unwrap();
+        let (read, write) = stream.into_split();
+        let mut read = BufReader::new(read).lines();
+        // The bridge first probes whether a daemon runs.
+        if let Some(subscribe) = read.next_line().await.unwrap() {
+            assert!(subscribe.contains("subscribe"), "{subscribe}");
+            break (read, write);
+        }
+    };
+
+    let close = JsonRpcMessage {
+        id: Some(json!(2)),
+        method: Some("session/close".into()),
+        params: json!({"sessionId":"fixture"}),
+    };
+    runtime.handle_session_close(close).await.unwrap();
+    let mut replies = BufReader::new(replies).lines();
+    let answer_other = async {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read, mut write) = stream.into_split();
+            if let Some(line) = BufReader::new(read).lines().next_line().await.unwrap() {
+                let request: Value = serde_json::from_str(&line).unwrap();
+                send_line(&mut write, json!({"type":"done","id":request["id"]})).await;
+            }
+        }
+    };
+    tokio::select! {
+        () = answer_other => {}
+        reply = replies.next_line() => {
+            let reply: Value = serde_json::from_str(&reply.unwrap().unwrap()).unwrap();
+            assert_eq!(reply["result"], json!({}), "{reply}");
+        }
+    }
+
+    let history = json!({"type":"history","id":1,"session_id":"fixture","messages":[]});
+    send_line(&mut write, history).await;
+    send_line(&mut write, json!({"type":"done","id":1})).await;
+    let mut asked = Vec::new();
+    while let Some(line) = read.next_line().await.unwrap() {
+        let request: Value = serde_json::from_str(&line).unwrap();
+        let id = request["id"].clone();
+        let reply = match request["type"].as_str().unwrap() {
+            "get_model_catalog" => {
+                json!({"type":"history","id":id,"session_id":"fixture","messages":[]})
+            }
+            "set_tool_approval" => json!({"type":"error","id":0,"message":"unsupported"}),
+            _ => json!({"type":"done","id":id}),
+        };
+        asked.push(request);
+        // The bridge may already have hung up.
+        let _ = write.write_all(format!("{reply}\n").as_bytes()).await;
+    }
+    assert!(reattach.await.unwrap().is_none());
+    // Types only: a request can carry the environment with its credentials.
+    let types: Vec<_> = asked.iter().map(|request| &request["type"]).collect();
+    let last = asked.last().unwrap();
+    assert_eq!(last["type"], "cancel", "the daemon was not told: {types:?}");
+    assert_eq!(last["close"], "fixture");
+}

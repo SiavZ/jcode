@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-app-core/src/agent/turn_ownership.rs
 // ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent/open_work.rs
 // ├── crates/jcode-app-core/src/agent/turn_ownership/swarm_nudge.rs
 // ├── crates/jcode-base/src/protocol.rs
 // ├── external: anyhow [runtime]
@@ -183,8 +184,8 @@ pub(crate) struct TurnLease {
     interrupt_baseline: OnceLock<InterruptBaseline>,
     pub(crate) swarm_nudge: SwarmNudge,
     pub(crate) ran_tools: Arc<std::sync::atomic::AtomicBool>,
-    /// The provider did work that no saved message tells of.
-    pub(crate) unsaved_work: Arc<std::sync::atomic::AtomicBool>,
+    /// What the provider did that no saved message tells of.
+    pub(crate) open_work: super::open_work::OpenWork,
 }
 
 struct InterruptBaseline {
@@ -332,7 +333,7 @@ fn new_lease(guard: OwnedMutexGuard<()>, observer: &TurnObserver) -> anyhow::Res
         interrupt_baseline: OnceLock::new(),
         swarm_nudge: Default::default(),
         ran_tools: Default::default(),
-        unsaved_work: Default::default(),
+        open_work: Default::default(),
         reservation: Arc::new(Reservation {
             _guard: guard,
             observer: observer.clone(),

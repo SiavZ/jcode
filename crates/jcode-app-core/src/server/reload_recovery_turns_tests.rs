@@ -176,6 +176,33 @@ fn finished_record_outlives_one_daemon() {
     assert_eq!(collect_garbage().unwrap().removed, 1);
 }
 
+/// R3D-4: the transcript of a closed session still ends in the cut turn, so
+/// the close must be known for as long as no other turn ran.
+#[test]
+fn a_close_is_known_until_another_turn_runs() {
+    let _lock = crate::storage::lock_test_env();
+    let _home = IsolatedHome::new();
+    for automatic in [false, true] {
+        let text = cut_turn("closed");
+        session_closed("closed");
+        for _ in 0..3 {
+            assert_eq!(collect_garbage().unwrap().removed, 0);
+            assert_eq!(refused("closed", &text), Some((true, None)));
+            assert!(!record("closed").from_previous_daemon);
+        }
+        accepted("closed", &turn(1), automatic, None, OLD);
+        // A daemon that dies here leaves the transcript as the close found it.
+        assert_eq!(collect_garbage().unwrap().removed, 0);
+        let kept = record("closed");
+        assert!(kept.directive.accepted && !kept.from_previous_daemon);
+        input_saved("closed", &turn(1));
+        ended("closed", &turn(1), true);
+        assert_eq!(collect_garbage().unwrap().removed, 0);
+        assert!(record("closed").from_previous_daemon, "{automatic}");
+        assert_eq!(collect_garbage().unwrap().removed, 1);
+    }
+}
+
 /// F-B6-5: a bridge must not take the daemon's own turn for its prompt.
 #[test]
 fn cut_automatic_turn_is_offered_as_automatic() {

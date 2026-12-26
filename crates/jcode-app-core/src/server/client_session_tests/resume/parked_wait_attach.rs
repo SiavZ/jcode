@@ -202,7 +202,8 @@ async fn told_after_reply(client: &mut Client) -> Option<bool> {
         replied.fetch_or(attached(event), order);
         matches!(event, ServerEvent::Error { .. })
     });
-    let told = tokio::time::timeout(Duration::from_secs(3), told).await;
+    // On a busy machine one attach took 16 s.
+    let told = tokio::time::timeout(Duration::from_secs(60), told).await;
     told.is_ok().then(|| replied.load(order))
 }
 

@@ -131,9 +131,13 @@ pub fn is_swarm_mode_effort(effort: &str) -> bool {
 }
 
 /// Append the swarm reminder to a user message when swarm mode is active.
-/// No-op otherwise, and idempotent.
+/// No-op otherwise, and idempotent. A provider wake is no user message, and one
+/// with text behind it would no longer be known as a wake.
 pub fn with_swarm_user_message_reminder(message: &str, effort: Option<&str>) -> String {
-    if !effort.is_some_and(is_swarm_effort) || message.contains(SWARM_USER_MESSAGE_REMINDER) {
+    if !effort.is_some_and(is_swarm_effort)
+        || message.contains(SWARM_USER_MESSAGE_REMINDER)
+        || jcode_message_types::is_provider_wake(message)
+    {
         return message.to_string();
     }
     if message.trim().is_empty() {

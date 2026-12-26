@@ -1,5 +1,5 @@
 // Purpose: Tie the recovery record of a session to its running turn, and decide which continuation may still run.
-// Invariants: A record is delivered only after the turn saved its input, and a continuation that ran to its end or was stopped never runs again.
+// Invariants: A record is delivered only after the turn saved its input, and a continuation that ran to its end or was stopped never runs again. A close is known until a later turn saved its input.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/reload_recovery_turns.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
@@ -30,6 +30,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 
 pub(in crate::server) const SUPERSEDED: &str = "superseded_by_message";
 pub(super) const TRANSCRIPT_REPLACED: &str = "transcript_replaced";
+pub(super) const SESSION_CLOSED: &str = "session_closed";
 
 /// What the running turn of a session means for its recovery record.
 struct RecoveryTurn {
@@ -110,7 +111,9 @@ pub(in crate::server) fn accepted(
                 turn.continues = true;
                 turn.automatic = record.directive.automatic;
                 turn.cut = cut::id(text).map(str::to_owned);
-            } else if !automatic && !record.finished && !record.is_pending_reload() {
+            } else if record.is_closed()
+                || !automatic && !record.finished && !record.is_pending_reload()
+            {
                 turn.settles = Some(SUPERSEDED);
             }
         }
@@ -120,6 +123,10 @@ pub(in crate::server) fn accepted(
             Some(record) if !automatic && record.finished && record.directive.accepted => record,
             _ => return Ok(()),
         };
+        if record.is_closed() {
+            // Until the prompt is saved, the transcript ends in the cut turn.
+            return Ok(());
+        }
         record.directive.accepted = false;
         write_record(&record)
     });
@@ -167,6 +174,21 @@ pub(in crate::server) fn stopped(session_id: &str, retry: bool) {
         _ => Ok(()),
     });
     warn_failed(session_id, "stop", result);
+}
+
+/// The session was closed and no client shows it. That ends its continuation
+/// like a stop, also one that is still owed and that no turn runs yet.
+pub fn session_closed(session_id: &str) {
+    let result = locked(|turns| {
+        if let Some(turn) = turns.get_mut(session_id) {
+            (turn.settles, turn.continues) = (None, false);
+        }
+        match peek_for_session(session_id)? {
+            Some(record) if !record.finished => deliver(session_id, Some(SESSION_CLOSED), true),
+            _ => Ok(()),
+        }
+    });
+    warn_failed(session_id, "close", result);
 }
 
 fn settle(session_id: &str, turn: &mut RecoveryTurn, ended: bool) -> Result<()> {
@@ -235,7 +257,8 @@ fn deliver(session_id: &str, reason: Option<&str>, finished: bool) -> Result<()>
 /// A reminder whose continuation must not run (again).
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::server) struct Replay {
-    /// Nothing continued the cut turn: another message took its place.
+    /// Nothing continued the cut turn: another message took its place, or its
+    /// session was closed.
     pub superseded: bool,
     /// Other hidden text the client joined to the continuation.
     pub rest: Option<String>,
@@ -253,6 +276,7 @@ pub(in crate::server) fn replay(session_id: &str, reminder: &str) -> Result<Opti
     let stale = matches!((found.id, cut::id(text)), (Some(old), Some(new)) if old != new);
     let superseded = stale
         || record.reason == SUPERSEDED
+        || record.is_closed()
         || locked(|turns| {
             turns
                 .get(session_id)

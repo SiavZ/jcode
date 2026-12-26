@@ -123,46 +123,6 @@ fn rebuilt_session_command(
     cmd
 }
 
-#[cfg(test)]
-mod runtime_mode_tests {
-    use super::*;
-
-    #[test]
-    fn failed_install_prevents_reload_even_for_non_gate_errors() {
-        let empty_repo = tempfile::tempdir().unwrap();
-        let publisher = BackgroundRebuildPublisher::new("test-failed-install".into());
-        assert!(!background_install_local_release(
-            &publisher,
-            empty_repo.path()
-        ));
-    }
-
-    #[test]
-    fn rebuild_keeps_explicit_runtime_and_resume_target() {
-        for selfdev in [false, true] {
-            let command = rebuilt_session_command(
-                Path::new("jcode"),
-                "local-session",
-                Path::new("."),
-                selfdev,
-            );
-            let args: Vec<_> = command
-                .get_args()
-                .map(|arg| arg.to_string_lossy())
-                .collect();
-            assert!(
-                args.windows(2)
-                    .any(|pair| pair == ["--resume", "local-session"])
-            );
-            assert!(
-                args.iter()
-                    .any(|arg| arg == crate::serverless_client::reexec_runtime_arg())
-            );
-            assert_eq!(args.iter().any(|arg| arg == "self-dev"), selfdev);
-        }
-    }
-}
-
 fn run_background_session_rebuild(session_id: String) {
     let publisher = BackgroundRebuildPublisher::new(session_id);
     let Some(repo_dir) = build::get_repo_dir() else {
@@ -315,4 +275,44 @@ fn rebuild_version_label(repo_dir: &Path) -> String {
             }
         })
         .unwrap_or_else(|_| "local source build".to_string())
+}
+
+#[cfg(test)]
+mod runtime_mode_tests {
+    use super::*;
+
+    #[test]
+    fn failed_install_prevents_reload_even_for_non_gate_errors() {
+        let empty_repo = tempfile::tempdir().unwrap();
+        let publisher = BackgroundRebuildPublisher::new("test-failed-install".into());
+        assert!(!background_install_local_release(
+            &publisher,
+            empty_repo.path()
+        ));
+    }
+
+    #[test]
+    fn rebuild_keeps_explicit_runtime_and_resume_target() {
+        for selfdev in [false, true] {
+            let command = rebuilt_session_command(
+                Path::new("jcode"),
+                "local-session",
+                Path::new("."),
+                selfdev,
+            );
+            let args: Vec<_> = command
+                .get_args()
+                .map(|arg| arg.to_string_lossy())
+                .collect();
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair == ["--resume", "local-session"])
+            );
+            assert!(
+                args.iter()
+                    .any(|arg| arg == crate::serverless_client::reexec_runtime_arg())
+            );
+            assert_eq!(args.iter().any(|arg| arg == "self-dev"), selfdev);
+        }
+    }
 }

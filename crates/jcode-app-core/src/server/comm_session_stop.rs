@@ -185,6 +185,8 @@ pub(in crate::server) async fn handle_comm_stop(
             },
         );
     }
+    // Whoever opens the stopped worker later must not run its cut turn again.
+    crate::server::end_owed_continuation(&target_session);
     // Cancel the worker's in-flight turn before its handles are removed, or it
     // keeps generating and editing files with nothing left to stop it by.
     crate::server::swarm::cancel_active_turns(&target_session);

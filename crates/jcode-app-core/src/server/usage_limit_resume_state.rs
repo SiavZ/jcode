@@ -51,6 +51,10 @@ pub struct ResumeState {
     pub transcript: Option<(usize, String)>,
     /// The turn started a tool, finished or not. `None`: an older record.
     pub ran_tools: Option<bool>,
+    /// Calls and other work of the turn that no saved message tells of. Empty:
+    /// the transcript tells of everything. `None`: an older record.
+    #[serde(default)]
+    pub open_calls: Option<Vec<String>>,
     /// Least wait after an attach. shortcut: a time margin, not a handshake.
     #[serde(skip)]
     pub margin: std::time::Duration,
@@ -210,6 +214,7 @@ mod tests {
             in_flight: false,
             transcript: None,
             ran_tools: None,
+            open_calls: None,
             margin: Default::default(),
             terminal: false,
         }

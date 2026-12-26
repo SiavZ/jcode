@@ -203,7 +203,8 @@
       "tests": [
         "crates/jcode-app-core/src/server/headless_durable_recovery_tests.rs",
         "crates/jcode-app-core/src/server/headless_durable_recovery_tests/queued_messages.rs",
-        "crates/jcode-app-core/src/server/headless_durable_recovery_tests/resume_and_cancel.rs"
+        "crates/jcode-app-core/src/server/headless_durable_recovery_tests/resume_and_cancel.rs",
+        "crates/jcode-app-core/src/server/headless_durable_recovery_tests/saved_work.rs"
       ],
       "registrations": [
         "live_turn.rs mod headless_durable_recovery_tests"
@@ -233,6 +234,13 @@
           "kind": "declaration",
           "usage": "test",
           "evidence": "mod resume_and_cancel",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/headless_durable_recovery_tests/saved_work.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod saved_work",
           "relation": "module-declaration"
         },
         {

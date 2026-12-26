@@ -139,7 +139,7 @@ impl Agent {
                 _ => None,
             };
             if reported == Some(jcode_provider_core::recovery::TurnStop::CommittedWork) {
-                round.unsaved_work.store(true, Ordering::Relaxed);
+                round.open_work.unnamed();
             }
             let event = match self.prepare_stream_item(
                 event,
@@ -262,10 +262,9 @@ impl Agent {
             receipts.observe(&event, round.saw_message_end)?;
             let commits = crate::network_retry::stream_event_commits_work(&event);
             round.executed_native_tool |= commits;
-            // A result is saved as it arrives.
-            if commits && !matches!(event, StreamEvent::ToolResult { .. }) {
-                round.unsaved_work.store(true, Ordering::Relaxed);
-            }
+            let runs_tools = self.provider.handles_tools_internally()
+                || self.provider.relays_remote_agent_activity();
+            round.open_work.observe(&event, runs_tools);
             round
                 .ran_tools
                 .fetch_or(round.executed_native_tool, Ordering::Relaxed);

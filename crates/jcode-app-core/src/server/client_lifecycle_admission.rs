@@ -175,19 +175,15 @@ impl Connection<'_> {
         {
             let ack_queued = self.client_event_tx.send(ServerEvent::Ack { id }).is_ok();
             // Closing one client's view must not stop what another client runs.
-            if close.is_some()
-                && !self.client_is_processing
-                && self
-                    .control
-                    .client_connections
-                    .read()
-                    .await
-                    .iter()
-                    .any(|(connection, info)| {
-                        *connection != self.client_connection_id
-                            && info.session_id == self.client_session_id
-                    })
-            {
+            let shown_elsewhere =
+                close.is_some()
+                    && self.control.client_connections.read().await.iter().any(
+                        |(connection, info)| {
+                            *connection != self.client_connection_id
+                                && info.session_id == self.client_session_id
+                        },
+                    );
+            if shown_elsewhere && !self.client_is_processing {
                 return Ok(ControlFlow::Continue(()));
             }
             if let Some(turn) = turn
@@ -211,7 +207,11 @@ impl Connection<'_> {
                 request_decoded_at.elapsed().as_millis()
             ));
             let cancel_dispatch_start = Instant::now();
-            recovery_turns::stopped(&self.session_control.session_id, retry);
+            if close.is_some() && !shown_elsewhere {
+                recovery_turns::session_closed(&self.session_control.session_id);
+            } else {
+                recovery_turns::stopped(&self.session_control.session_id, retry);
+            }
             cancel_processing_message(
                 &mut ProcessingState {
                     client_is_processing: &mut self.client_is_processing,

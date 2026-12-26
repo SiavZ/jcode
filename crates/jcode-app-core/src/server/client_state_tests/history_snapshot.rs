@@ -366,6 +366,7 @@ async fn turn_identity_busy_history_bootstraps_active_turn_and_idle_watermark() 
         in_flight: false,
         transcript: None,
         ran_tools: Some(false),
+        open_calls: None,
         margin: Default::default(),
         terminal: false,
     };

@@ -741,8 +741,8 @@
       "build_identity": "jcode-app-core",
       "reusable": true,
       "purpose": "Tie the recovery record of a session to its running turn, and decide which continuation may still run.",
-      "invariants": "A record is delivered only after the turn saved its input, and a continuation that ran to its end or was stopped never runs again.",
-      "public_api": ["SUPERSEDED", "accepted", "input_saved", "ended", "stopped", "retire", "replay", "Replay"],
+      "invariants": "A record is delivered only after the turn saved its input, and a continuation that ran to its end or was stopped never runs again. A close is known until a later turn saved its input.",
+      "public_api": ["SUPERSEDED", "accepted", "input_saved", "ended", "stopped", "session_closed", "retire", "replay", "Replay"],
       "tests": ["crates/jcode-app-core/src/server/reload_recovery_turns_tests.rs", "crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery_replays.rs", "crates/jcode-app-core/src/server/headless_recovery_tests/daemon_stop.rs"],
       "registrations": ["reload_recovery.rs mod recovery_turns"],
       "outbound": [

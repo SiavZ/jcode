@@ -128,6 +128,11 @@ impl ReloadRecoveryRecord {
         self.status == ReloadRecoveryStatus::Pending
     }
 
+    /// Its session was closed, and no later turn saved its input since.
+    fn is_closed(&self) -> bool {
+        self.finished && self.reason == recovery_turns::SESSION_CLOSED
+    }
+
     /// A reload's continuation is still owed after another message ran.
     fn is_pending_reload(&self) -> bool {
         self.is_pending() && self.reason != shutdown::SHUTDOWN_REASON
@@ -254,6 +259,10 @@ fn collect_garbage_at(now: SystemTime) -> Result<GarbageCollectionStats> {
         }
 
         let should_remove = match crate::storage::read_json::<ReloadRecoveryRecord>(&path) {
+            // The transcript still ends in the cut turn: without this record
+            // History would offer that turn again.
+            // shortcut: also kept for a session nobody opens again, collect it with the session if these pile up
+            Ok(record) if record.is_closed() => false,
             // A client may still hold this continuation from before the
             // restart. Refuse it for one more daemon.
             Ok(mut record) if record.finished && !record.from_previous_daemon => {

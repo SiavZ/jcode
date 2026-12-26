@@ -143,6 +143,12 @@
           "relation": "module-declaration"
         },
         {
+          "target": "crates/jcode-app-core/src/agent/open_work.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod open_work"
+        },
+        {
           "target": "crates/jcode-app-core/src/agent/planning.rs",
           "kind": "declaration",
           "usage": "runtime",
