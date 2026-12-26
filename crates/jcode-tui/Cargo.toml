@@ -130,7 +130,7 @@ global-hotkey = "0.7"
 # an external recorder (pw-record, parecord, arecord, ...) so release builds
 # need no ALSA development headers.
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-jcode-voice = { path = "../jcode-voice", features = ["voice-capture"] }
+jcode-voice = { path = "../jcode-voice", features = ["voice-capture", "desktop-test-support"] }
 
 [lints]
 workspace = true
