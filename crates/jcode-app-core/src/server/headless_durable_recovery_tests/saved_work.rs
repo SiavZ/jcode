@@ -54,6 +54,19 @@ impl Provider for Script {
             Some('L') => vec![],
             _ => vec![Ok(StreamEvent::TextDelta("done so far".into()))],
         };
+        if step == Some('B') {
+            let ran = crate::storage::jcode_dir()?.join("ran.txt");
+            let command = format!("echo ran >> '{}'", ran.display());
+            let input = serde_json::json!({"command": command, "intent": "deploy"});
+            events = vec![
+                Ok(StreamEvent::ToolUseStart {
+                    id: "b1".into(),
+                    name: "bash".into(),
+                }),
+                Ok(StreamEvent::ToolInputDelta(input.to_string())),
+                Ok(StreamEvent::ToolUseEnd),
+            ];
+        }
         if step == Some('D') {
             events.push(Ok(StreamEvent::RetryRollback { attempt: 2, max: 3 }));
         }
@@ -65,7 +78,7 @@ impl Provider for Script {
                 ),
             )
         } else {
-            let stop_reason = (step == Some('T')).then(|| "tool_use".into());
+            let stop_reason = matches!(step, Some('T' | 'B')).then(|| "tool_use".into());
             Ok(StreamEvent::MessageEnd { stop_reason })
         });
         Ok(Box::pin(tokio_stream::iter(events)))
@@ -199,4 +212,47 @@ fn a_restart_continues_a_parked_worker_unless_a_call_is_open() {
         }
     }
     assert_eq!(wrong, Vec::<&str>::new());
+}
+
+/// A restart continues a parked worker, but does not answer for the app that
+/// approves its calls: the command runs only if that app left full access or
+/// there never was one.
+#[test]
+fn a_continued_worker_runs_no_gated_call_its_absent_app_should_approve() {
+    let _lock = crate::storage::lock_test_env();
+    let mut seen = Vec::new();
+    for note in ["none", "full", "asks", "lost"] {
+        let root = tempfile::tempdir().unwrap();
+        let _env = IsolatedEnv::new(root.path());
+        let id = seed("running", false, false).unwrap();
+        let provider = Arc::new(Script {
+            steps: "LB",
+            runs_tools: false,
+            relays: false,
+            calls: Arc::default(),
+            gate: Arc::new(tokio::sync::Semaphore::new(0)),
+        });
+        let session = id.clone();
+        daemon(&provider, move |_server| async move {
+            until("the turn parks", || parked(&session).is_some()).await;
+        });
+        let home = crate::storage::jcode_dir().unwrap();
+        let (kind, text) = match note {
+            "lost" => ("lost-approvals", ""),
+            text => ("approval-hosts", text),
+        };
+        if note != "none" {
+            crate::storage::write_bytes(&home.join(kind).join(&id), text.as_bytes()).unwrap();
+        }
+        for _ in 0..2 {
+            daemon(&provider, move |_server| async move {
+                for _ in 0..100 {
+                    tokio::time::sleep(Duration::from_secs(120)).await;
+                }
+            });
+        }
+        let ran = std::fs::read_to_string(home.join("ran.txt"));
+        seen.push((note, ran.map_or(0, |ran| ran.lines().count())));
+    }
+    assert_eq!(seen, [("none", 1), ("full", 1), ("asks", 0), ("lost", 0)]);
 }
