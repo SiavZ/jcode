@@ -70,14 +70,20 @@ impl SessionUiState {
                 reasoning_effort,
                 ..
             } => {
-                let pending = self.pending_route.take_if(|(request, _)| request == id);
+                // A control wait can replay an older reply after a newer one. Zero is a daemon push.
+                if *id != 0 && *id <= self.confirmed_model_request {
+                    return false;
+                }
+                let pending = self.pending_routes.remove(id);
                 if error.is_some() {
                     // Withdraw only this optimistic pick, keeping the last confirmed route.
                     return pending.is_some();
                 }
-                self.selected_route = route_selection
-                    .clone()
-                    .or_else(|| pending.map(|(_, route)| route));
+                if *id != 0 {
+                    self.confirmed_model_request = *id;
+                    self.pending_routes.retain(|request, _| request > id);
+                }
+                self.selected_route = route_selection.clone().or(pending);
                 self.apply_model_changed(
                     model.clone(),
                     provider_name.clone(),

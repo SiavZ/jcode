@@ -21,7 +21,7 @@ fn saved_route_id(route: Value) -> String {
 
 #[tokio::test]
 async fn auth_never_again_late_claude_ack_and_reload_keep_the_selected_instance() {
-    let (client, _daemon) = crate::transport::stream_pair().unwrap();
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
     let (reader, writer) = client.into_split();
     let session = DaemonSession::new("fixture".into(), reader, writer, 1);
     let default = json!({"model":"shared","provider":"Claude Code",
@@ -62,6 +62,29 @@ async fn auth_never_again_late_claude_ack_and_reload_keep_the_selected_instance(
         };
         assert_eq!(state.current_model_id().as_ref(), Some(expected));
     }
+
+    // T3 repeats its pick. Waiting for the second reply buffers the first one for replay.
+    set_session_model(&session, 10, &target, true)
+        .await
+        .unwrap();
+    let (_read, mut writer) = daemon.into_split();
+    for id in [10, 11] {
+        emit(
+            &mut writer,
+            json!({"type":"model_changed","id":id,
+            "model":"shared","provider_name":"Claude Code"}),
+        )
+        .await;
+    }
+    set_session_model(&session, 11, &target, true)
+        .await
+        .unwrap();
+    let older = session.read_event().await.unwrap();
+    let mut state = session.ui_state.lock().await;
+    assert!(!state.apply_model_event(&older));
+    assert_eq!(state.current_model_id().unwrap(), target);
+    assert!(state.apply_model_event(&ack(0, None)));
+    assert_eq!(state.current_model_id().unwrap(), default_id);
 
     // A new ACP process receives the instance separately from the provider name.
     let mut reopened = SessionUiState::default();

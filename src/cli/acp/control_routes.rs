@@ -93,23 +93,22 @@ pub(super) async fn set_session_model(
     }
     let request = request?;
     session.send(&request).await?;
-    let replied = wait_for_model_changed(session, id).await?;
-    let mut state = session.ui_state.lock().await;
-    state.pending_route = None;
     if let Request::SetRoute { selection, .. } = request {
-        if replied {
-            state.selected_route = Some(selection);
-        } else {
-            state.pending_route = Some((id, selection));
-        }
+        session
+            .ui_state
+            .lock()
+            .await
+            .pending_routes
+            .insert(id, selection);
     }
-    Ok(())
+    let result = wait_for_model_changed(session, id).await;
+    if result.is_err() {
+        session.ui_state.lock().await.pending_routes.remove(&id);
+    }
+    result
 }
-/// False when the daemon will confirm the model after the running turn.
-pub(super) async fn wait_for_model_changed(
-    session: &DaemonSession,
-    request_id: u64,
-) -> Result<bool> {
+/// A deferred change counts as made; its late `ModelChanged` updates the client.
+pub(super) async fn wait_for_model_changed(session: &DaemonSession, request_id: u64) -> Result<()> {
     let Some(event) = wait_unless_deferred(
         session,
         request_id,
@@ -117,7 +116,7 @@ pub(super) async fn wait_for_model_changed(
     )
     .await?
     else {
-        return Ok(false);
+        return Ok(());
     };
     if let ServerEvent::ModelChanged {
         error: Some(error), ..
@@ -126,7 +125,7 @@ pub(super) async fn wait_for_model_changed(
         anyhow::bail!(error.clone());
     }
     session.ui_state.lock().await.apply_model_event(&event);
-    Ok(true)
+    Ok(())
 }
 /// False when the daemon deferred the change to the end of the running turn.
 pub(super) async fn wait_for_effort_changed(

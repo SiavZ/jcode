@@ -217,7 +217,8 @@ struct SessionUiState {
     available_model_routes: Vec<crate::provider::ModelRoute>,
     selected_route: Option<crate::provider::RouteSelection>,
     /// A busy daemon acknowledges a route later with just its model and provider family.
-    pending_route: Option<(u64, crate::provider::RouteSelection)>,
+    pending_routes: std::collections::BTreeMap<u64, crate::provider::RouteSelection>,
+    confirmed_model_request: u64,
     reasoning_effort: Option<String>,
     /// The daemon's planning mode: the ACP `plan` session mode.
     planning_mode: bool,

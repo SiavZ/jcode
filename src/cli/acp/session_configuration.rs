@@ -36,8 +36,8 @@ fn route_id(selection: &crate::provider::RouteSelection) -> String {
 
 impl SessionUiState {
     fn current_route(&self) -> Option<&crate::provider::RouteSelection> {
-        self.pending_route
-            .as_ref()
+        self.pending_routes
+            .last_key_value()
             .map(|(_, route)| route)
             .or(self.selected_route.as_ref())
     }
