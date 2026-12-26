@@ -232,6 +232,9 @@ Code: `crates/jcode-app-core/src/server/reload_*.rs`.
   restart. The daemon itself continues a headless worker.
 - A prompt the stop cut is never run again by itself, and a prompt or turn that
   did not run is never reported as finished.
+- Before a reload stops anything, the daemon runs the new build once. If that
+  build does not run, the daemon restarts into the build it already runs, so its
+  clients and interrupted turns still have a daemon.
 - Once the client sends something else, the stopped turn is retired for good. A
   turn that another message replaced is never continued.
 

@@ -252,6 +252,7 @@ pub(super) async fn await_reload_signal(
             continue;
         }
 
+        let target = super::startable_reload_target(signal.prefer_selfdev_binary).await;
         persist_reload_recovery_intents(
             &signal.request_id,
             &swarm_members,
@@ -331,9 +332,7 @@ pub(super) async fn await_reload_signal(
             serde_json::json!({ "count": stopped }),
         );
 
-        let prefers_selfdev = signal.prefer_selfdev_binary;
-
-        if let Some((binary, label)) = super::reload_exec_target(prefers_selfdev) {
+        if let Some((binary, label)) = target {
             if binary.exists() {
                 let socket = super::socket_path();
                 crate::logging::info(&format!(

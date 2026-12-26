@@ -14,6 +14,8 @@
 use crate::test_support::*;
 
 #[cfg(unix)]
+mod reload_fallback;
+#[cfg(unix)]
 mod selfdev_reload;
 
 // ============================================================================

@@ -433,7 +433,7 @@ mod runtime_support;
 pub(crate) use self::util::server_has_newer_binary;
 pub use self::util::{MANAGED_CLOUD_LIVE_RELOAD_MARKER, ServerIdentity};
 use self::util::{
-    debug_control_allowed, embedding_idle_unload_secs, git_common_dir_for, reload_exec_target,
+    debug_control_allowed, embedding_idle_unload_secs, git_common_dir_for, startable_reload_target,
     startup_headless_recovery_test_delay, swarm_id_for_dir, swarm_id_for_session,
 };
 pub(crate) use self::worker_revive::owned_session_agent;

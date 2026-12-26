@@ -255,7 +255,7 @@ pub(crate) fn server_update_candidate(is_selfdev_session: bool) -> Option<(PathB
 /// newest candidate across flavors still preserves a deliberately-pinned self-dev
 /// build whenever that build is the freshest one on disk (the case the pin is
 /// meant to protect).
-pub(crate) fn reload_exec_target(is_selfdev_session: bool) -> Option<(PathBuf, &'static str)> {
+fn reload_exec_target(is_selfdev_session: bool) -> Option<(PathBuf, &'static str)> {
     // A managed Jcode Cloud daemon runs from an immutable release directory and
     // its runtime is selected by the root-owned updater through one launcher
     // link. That selection is authoritative (a pin may deliberately downgrade),
@@ -329,5 +329,45 @@ pub(crate) fn reload_exec_target(is_selfdev_session: bool) -> Option<(PathBuf, &
             ));
             Some(target)
         }
+    }
+}
+
+/// The reload target, or the running build when that one cannot be started.
+/// The caller asks before it stops anything: once the sessions are stopped and
+/// the sockets gone, a build that does not run leaves nobody to serve them.
+pub(crate) async fn startable_reload_target(
+    is_selfdev_session: bool,
+) -> Option<(PathBuf, &'static str)> {
+    let (target, label) = reload_exec_target(is_selfdev_session)?;
+    let Some(reason) = start_failure(&target).await else {
+        return Some((target, label));
+    };
+    let running = running_server_binary().filter(|running| {
+        build::resolve_binary_payload(running) != build::resolve_binary_payload(&target)
+    });
+    let Some(running) = running else {
+        return Some((target, label));
+    };
+    crate::logging::error(&format!(
+        "Reload target {target:?} cannot be started ({reason}); restarting {running:?} instead"
+    ));
+    // The label also decides which launch flags are passed on.
+    Some((running, label))
+}
+
+/// Why `binary` cannot run, if that is certain. A slow answer is no failure.
+async fn start_failure(binary: &Path) -> Option<String> {
+    let mut probe = jcode_env::tokio_command(binary);
+    probe
+        .args(["--no-update", "version", "--json"])
+        .env("JCODE_NON_INTERACTIVE", "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    match tokio::time::timeout(std::time::Duration::from_secs(20), probe.status()).await {
+        Ok(Ok(status)) if !status.success() => Some(status.to_string()),
+        Ok(Err(error)) => Some(error.to_string()),
+        _ => None,
     }
 }

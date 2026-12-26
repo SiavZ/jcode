@@ -134,7 +134,7 @@ use reload_exec_target::{
 #[cfg(all(test, unix))]
 use reload_exec_target::{managed_cloud_reload_target_in, pin_launch_path, resolve_launch_path};
 pub(crate) use reload_exec_target::{
-    reload_exec_target, running_server_binary, server_update_candidate,
+    running_server_binary, server_update_candidate, startable_reload_target,
 };
 fn canonicalize_or(path: PathBuf) -> PathBuf {
     std::fs::canonicalize(&path).unwrap_or(path)
