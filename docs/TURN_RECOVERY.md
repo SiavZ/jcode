@@ -202,7 +202,11 @@ How a wait ends:
   that moment, and when the bridge is just attaching to the next daemon. A wait
   or a continuation another client is attached to stays. A close that a running
   daemon did not carry out ends no continuation.
-- Stopping a swarm worker ends its continuation in the same way.
+- A close with no other client attached also drops the input that still waits in
+  the queue, such as a wake or a phone prompt the disk refused. A task that ended
+  during a reload is still shown at the next attach, but starts no turn.
+- Stopping a swarm worker ends its continuation, its queued input and those wakes
+  in the same way.
 
 ## Daemon stop and reload
 

@@ -29,7 +29,7 @@ pub(super) async fn close_unattached(session_id: &str) -> Result<()> {
     crate::logging::debug(&format!("No daemon to close {session_id}: {error:#}"));
     // Either would send the closed session's request again.
     crate::server::cancel_pending_resume(session_id);
-    crate::server::end_owed_continuation(session_id);
+    crate::server::end_closed_session(session_id).await;
     Ok(())
 }
 

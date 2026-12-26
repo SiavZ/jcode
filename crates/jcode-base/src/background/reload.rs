@@ -295,6 +295,30 @@ impl BackgroundTaskManager {
         wake.recorded
     }
 
+    /// The session was closed. Whoever opens it next still hears of its recorded
+    /// tasks, but none of them starts a turn.
+    pub async fn end_reload_wakes(&self, session_id: &str) {
+        let _status_guard = self.progress_updates.lock().await;
+        let path = self.pending_completions_path();
+        let changed = async {
+            let mut entries = read_pending_completions(&path).await?;
+            let mut changed = false;
+            for entry in &mut entries {
+                if entry.session_id == session_id {
+                    changed |= std::mem::replace(&mut entry.wake, false);
+                }
+            }
+            if changed {
+                write_pending_completions(path.clone(), entries).await?;
+            }
+            anyhow::Ok(())
+        }
+        .await;
+        if let Err(error) = changed {
+            crate::logging::warn(&format!("Cannot end the wakes of {session_id}: {error:#}"));
+        }
+    }
+
     /// Say whether the next daemon wakes for this task, if a reload records it.
     /// Take the wake before something else delivers it, and give it back when
     /// that failed. False when the record holds it and could not be changed.

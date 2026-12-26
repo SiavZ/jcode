@@ -412,3 +412,32 @@ async fn dispatch(server: &Server, task: &crate::bus::BackgroundTaskCompleted) {
 
 #[path = "reload_wait.rs"]
 mod reload_wait;
+
+/// The session was closed before it was attached again: its finished task is
+/// still told to whoever opens it, but starts no turn. Another session's does.
+#[test]
+fn a_close_ends_the_wake_a_reload_kept() {
+    for daemon_runs in [true, false] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let cli = Cli::new("");
+        let id = idle_session();
+        keep_with_another(&id);
+        let session = id.clone();
+        daemon(&cli, move |server| async move {
+            if daemon_runs {
+                let close = json!({"type":"cancel","id":9,"close":session}).to_string();
+                Client::open(&server, &close)
+                    .await
+                    .until(|event| matches!(event, ServerEvent::Done { id: 9 }))
+                    .await;
+            } else {
+                // As the ACP bridge does.
+                crate::server::end_closed_session(&session).await;
+            }
+        });
+        assert_eq!(recorded(), [(id.clone(), false), (OTHER.to_string(), true)]);
+        let heard = attach(&cli, &id);
+        assert_eq!((heard.notices, heard.wakes), (1, 0), "{daemon_runs}");
+        assert_eq!(cli.sent().len(), 0, "{:?}", cli.sent());
+    }
+}

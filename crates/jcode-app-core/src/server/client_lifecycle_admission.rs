@@ -227,6 +227,13 @@ impl Connection<'_> {
                 Some(self.control.sessions),
             )
             .await;
+            if close.is_some() && !shown_elsewhere {
+                crate::server::closed_session::end_loaded(
+                    &self.session_control.session_id,
+                    self.control.soft_interrupt_queues,
+                )
+                .await;
+            }
             crate::logging::info(&format!(
                 "SERVER_INTERRUPT_CANCEL_PRE_ACK_DONE id={} session={} dispatch_ms={} total_since_decode_ms={}",
                 id,

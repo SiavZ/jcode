@@ -131,3 +131,61 @@ fn two_relay_prompts_with_one_text_each_run_once() {
         assert_eq!(cli.sent().len(), asked, "nothing runs twice");
     }
 }
+
+/// The disk refused input, so its queue copy waits for the retry timer. A close
+/// ends that as well: not the timer, a later attach or the next daemon runs it.
+/// With another client attached the session goes on, and so does the input.
+#[test]
+fn a_close_ends_the_input_that_waits_for_the_disk() {
+    let mut wrong = Vec::new();
+    for from in ["wake", "phone"] {
+        for (own_connection, other) in [(true, false), (false, false), (true, true), (false, true)]
+        {
+            let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+            let cli = Cli::new("");
+            let id = idle_session();
+            let (session, sent) = (id.clone(), cli.clone());
+            let left = daemon(&cli, move |server| async move {
+                let mut client = Client::connect(&server, &session, &[]).await;
+                client.until(attached).await;
+                disk(&session, false);
+                send(&server, &session, from).await;
+                assert_eq!(lines(&mut client, Duration::from_secs(1)).await.len(), 1);
+                assert!(store_of(&session).exists());
+                let mut watching = None;
+                if other {
+                    let mut second = Client::connect(&server, &session, &[]).await;
+                    second.until(attached).await;
+                    watching = Some(second);
+                }
+                let close = json!({"type":"cancel","id":9,"close":session}).to_string();
+                if own_connection {
+                    client.send(&close).await;
+                    client.disconnect().await;
+                } else {
+                    // Its bridge lost the connection and closes over a new one.
+                    client.disconnect().await;
+                    Client::open(&server, &close)
+                        .await
+                        .until(|event| matches!(event, ServerEvent::Done { id: 9 }))
+                        .await;
+                }
+                disk(&session, true);
+                pass(DAY / 4).await;
+                drop(watching);
+                (sent.sent().len(), store_of(&session).exists())
+            });
+            restart(&cli, &id, DAY / 4);
+            let seen = (left, cli.sent().len());
+            let runs = usize::from(other);
+            if seen != ((runs, false), runs) {
+                wrong.push((from, own_connection, other, seen));
+            }
+        }
+    }
+    assert_eq!(
+        wrong,
+        [],
+        "(from, own connection, other, ((sent, kept), sent later))"
+    );
+}

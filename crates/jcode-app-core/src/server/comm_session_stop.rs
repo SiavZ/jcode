@@ -186,7 +186,7 @@ pub(in crate::server) async fn handle_comm_stop(
         );
     }
     // Whoever opens the stopped worker later must not run its cut turn again.
-    crate::server::end_owed_continuation(&target_session);
+    crate::server::end_closed_session(&target_session).await;
     // Cancel the worker's in-flight turn before its handles are removed, or it
     // keeps generating and editing files with nothing left to stop it by.
     crate::server::swarm::cancel_active_turns(&target_session);
@@ -195,6 +195,7 @@ pub(in crate::server) async fn handle_comm_stop(
     let removed_live_agent = removed_agent.is_some();
     let mut deferred_identity_cleanup = false;
     if let Some(agent_arc) = removed_agent {
+        crate::server::closed_session::end_loaded(&target_session, soft_interrupt_queues).await;
         remove_session_interrupt_queue(soft_interrupt_queues, &target_session).await;
         remove_background_tool_signal(&target_session);
         if let Ok(mut agent) = agent_arc.try_lock() {
