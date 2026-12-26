@@ -34,9 +34,21 @@ pub(super) async fn host(server: &Server, id: &str, full: bool) -> Client {
     client
 }
 
+/// Start an automatic turn once nothing holds the agent. An attach that was
+/// answered may still read the model list.
+pub(super) async fn start_turn(server: &Server, id: &str, text: &str) {
+    let started = async {
+        while !run_live_turn_if_idle(id, text, None, &server.sessions, context(server)).await {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let started = tokio::time::timeout(Duration::from_secs(120), started).await;
+    started.expect("the turn starts");
+}
+
 /// Start a turn that hits the limit, and wait until `client` read that.
 async fn limited(server: &Server, id: &str, client: &mut Client) {
-    assert!(run_live_turn_if_idle(id, DEPLOY, None, &server.sessions, context(server)).await);
+    start_turn(server, id, DEPLOY).await;
     client.until(parked).await;
 }
 

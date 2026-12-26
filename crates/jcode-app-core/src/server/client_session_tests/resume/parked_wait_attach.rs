@@ -244,9 +244,7 @@ fn b8d2_p_refused() {
         real_daemon(&cli, move |server| async move {
             let mut client = Client::connect(&server, &session, &[]).await;
             client.until(attached).await;
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            let swarm = context(&server);
-            assert!(run_live_turn_if_idle(&session, "deploy", None, &server.sessions, swarm).await);
+            super::parked_wait_hosts::start_turn(&server, &session, "deploy").await;
             client.until(parked).await;
             tokio::time::sleep(Duration::from_secs(1)).await;
             std::mem::forget(client); // A client that leaves before the daemon dies ends the wait.

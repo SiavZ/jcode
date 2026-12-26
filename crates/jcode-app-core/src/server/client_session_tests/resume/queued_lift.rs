@@ -1,7 +1,7 @@
 //! Purpose: Prove a message written before its session lost its approving host never lifts the refusal, and a person's prompt written after it does.
 //! Invariants: The gated command really runs or not, in the daemon that lost the host and in the next one.
 use super::super::parked_wait_attach::real_daemon;
-use super::super::parked_wait_hosts::{host, terminal};
+use super::super::parked_wait_hosts::{host, start_turn, terminal};
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,8 +116,7 @@ fn only_a_prompt_written_after_the_loss_lifts_the_refusal() {
             let ran = real_daemon(&cli, move |server| async move {
                 let mut last = terminal(&server, &session).await;
                 let app = host(&server, &session, false).await;
-                let (sessions, swarm) = (&server.sessions, context(&server));
-                assert!(run_live_turn_if_idle(&session, "deploy", None, sessions, swarm).await);
+                start_turn(&server, &session, "deploy").await;
                 requests(&sent, 1).await;
                 send(&server, &mut last, &session, kind).await;
                 app.disconnect().await;
@@ -151,17 +150,7 @@ fn only_a_prompt_written_after_the_loss_lifts_the_refusal() {
 async fn after_the_loss(server: &Server, cli: &Cli, id: &str, kind: Kind) -> [usize; 2] {
     if kind == Kind::Steer {
         // It starts no turn itself: the next automatic one reads it.
-        let started = async {
-            loop {
-                let swarm = context(server);
-                if run_live_turn_if_idle(id, DONE, None, &server.sessions, swarm).await {
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-        };
-        let started = tokio::time::timeout(Duration::from_secs(120), started).await;
-        started.expect("the wake starts");
+        start_turn(server, id, DONE).await;
     }
     requests(cli, 3).await;
     let earlier = ran();
