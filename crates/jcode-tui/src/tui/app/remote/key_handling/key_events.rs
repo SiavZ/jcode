@@ -43,6 +43,9 @@ async fn handle_key_with_origin(
     let mut code = code;
     let mut modifiers = modifiers;
     ctrl_bracket_fallback_to_esc(&mut code, &mut modifiers);
+    if app.consume_terminal_reply_key(code, modifiers, text_input.as_deref()) {
+        return Ok(());
+    }
 
     if app.handle_key_during_provider_failover(code) {
         return Ok(());
