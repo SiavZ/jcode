@@ -18,6 +18,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/late_host.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/own_settings.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
@@ -45,9 +46,6 @@ use jcode_provider_claude_code_runtime::settings::{ClaudeCodeInstance, ClaudeCod
 use jcode_provider_core::{AccountPin, AccountProviderKind, NativeToolResult, Provider};
 use serde_json::{Value, json};
 
-#[path = "cases/profile_sources.rs"]
-mod profile_sources;
-
 #[path = "cases/account_refresh.rs"]
 mod account_refresh;
 #[path = "cases/agent_hook.rs"]
@@ -56,12 +54,18 @@ mod agent_hook;
 mod failed_restart;
 #[path = "cases/file_routing.rs"]
 mod file_routing;
+#[path = "cases/harness.rs"]
+mod harness;
 mod history_continuity;
 #[cfg(unix)]
 #[path = "cases/init_timeout.rs"]
 mod init_timeout;
 #[path = "cases/late_host.rs"]
 mod late_host;
+#[path = "cases/own_settings.rs"]
+mod own_settings;
+#[path = "cases/profile_sources.rs"]
+mod profile_sources;
 #[path = "cases/replay.rs"]
 mod replay;
 #[path = "cases/rewind.rs"]
@@ -72,9 +76,6 @@ mod text_exit;
 mod unfinished;
 #[path = "cases/usage_lifecycle.rs"]
 mod usage_lifecycle;
-
-#[path = "cases/harness.rs"]
-mod harness;
 use harness::*;
 
 #[path = "cases/catalog.rs"]

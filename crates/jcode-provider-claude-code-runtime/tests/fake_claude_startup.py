@@ -208,7 +208,21 @@ def agent_call(words, control_request, wait_response, finish):
 mode = [next((after for arg, after in zip(sys.argv, sys.argv[1:]) if arg == "--permission-mode"), "default")]
 
 
+def flag_settings(request, state_dir):
+    # Like the real CLI (probe with 2.1.337 to 2.1.358, 2026-12-27): only the
+    # last `--settings` counts. `refuse-settings`: a CLI without these requests.
+    if os.path.exists(os.path.join(state_dir, "refuse-settings")):
+        return None
+    given = [after for arg, after in zip(sys.argv, sys.argv[1:]) if arg == "--settings"]
+    given += [arg.split("=", 1)[1] for arg in sys.argv if arg.startswith("--settings=")]
+    given = given[-1] if given else "{}"
+    settings = json.loads(given if given.startswith("{") else open(given).read())
+    return {"sources": [{"source": "flagSettings", "settings": settings}]}
+
+
 def set_mode(request, rid, state_dir):
+    if request["subtype"] in ("get_settings", "apply_flag_settings") and (held := flag_settings(request, state_dir)):
+        return {"type": "control_response", "response": {"subtype": "success", "request_id": rid, "response": held}}
     response = {"subtype": "error", "request_id": rid, "error": "unsupported"}
     if request["subtype"] == "set_permission_mode" and not os.path.exists(os.path.join(state_dir, "refuse-mode")):
         mode[0] = request["mode"]

@@ -68,15 +68,22 @@ pub const SUBAGENT_MODEL_ENV: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 /// still wins. No other instance env is copied: argv is visible to other
 /// processes.
 fn session_settings(instance: &ClaudeCodeInstance) -> String {
-    let subagent_model = instance
-        .env
-        .get(SUBAGENT_MODEL_ENV)
-        .map_or("inherit", String::as_str);
     serde_json::json!({
         "deniedMcpServers": [{"serverName": "claude-peers"}],
-        "env": {SUBAGENT_MODEL_ENV: subagent_model},
+        "env": {SUBAGENT_MODEL_ENV: subagent_model(instance)},
     })
     .to_string()
+}
+
+pub(crate) fn subagent_model(instance: &ClaudeCodeInstance) -> &str {
+    let own = instance.env.get(SUBAGENT_MODEL_ENV);
+    own.map_or("inherit", String::as_str)
+}
+
+/// Whether the instance's launch arguments bring their own `--settings`.
+pub(crate) fn has_own_settings(launch_args: &[String]) -> bool {
+    let mut args = launch_args.iter();
+    args.any(|arg| arg == "--settings" || arg.starts_with("--settings="))
 }
 
 /// Claude Code 2.1 offers its todo tools only to models on its legacy list, so
@@ -285,12 +292,9 @@ pub fn build_instance_argv(spec: &SpawnSpec, instance: &ClaudeCodeInstance) -> V
         SessionStart::New(id) => argv.push(format!("--session-id={id}")),
     }
 
-    // A user's own `--settings` wins rather than racing a second one.
-    if !spec
-        .launch_args
-        .iter()
-        .any(|arg| arg == "--settings" || arg.starts_with("--settings="))
-    {
+    // The CLI reads only the last `--settings`, so a user's own replaces ours.
+    // The launch then adds the subagent model alone.
+    if !has_own_settings(&spec.launch_args) {
         argv.push("--settings".into());
         argv.push(session_settings(instance));
     }

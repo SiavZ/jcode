@@ -341,7 +341,10 @@ Code: `src/cli/acp/`.
 - A turn that the terminal sent to the daemon and that already showed output
   goes on from its last saved step after a limit. The prompt is not sent again.
 - A Claude Code subagent with no model named runs on the session's model. A
-  model the Claude Code instance sets for its own subagents still wins.
+  model the Claude Code instance sets for its own subagents still wins. An
+  instance's own `--settings` replace Jcode's, so Jcode adds only that default to
+  what the running CLI holds, unless those settings name a model. The file is not
+  changed.
 - In T3 Code sessions, native Claude Code agents run in the foreground. The
   switch is not passed on to daemons the session spawns.
 - Claude Code is refused when it sends a message to its own finished agent,
