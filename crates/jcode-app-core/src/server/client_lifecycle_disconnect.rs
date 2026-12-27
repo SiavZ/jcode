@@ -39,12 +39,16 @@ impl Connection<'_> {
             crate::server::client_disconnect_cleanup::RELOAD_DISCONNECT_MARKER_MAX_AGE,
         );
         let mut unattended = None;
+        let mut only_in_memory = false;
         if !reloading && !tool::client_approval::waits_for_host(&self.client_session_id) {
             unattended = crate::server::usage_limit_resume::unattended(&self.client_session_id);
         } else if !reloading
             && crate::server::usage_limit_resume::running_wait(&self.client_session_id).is_some()
         {
             self.continue_on_disconnect = false;
+            // Unloading would lose a wait that the disk takes no record of.
+            only_in_memory =
+                crate::server::usage_limit_resume::only_in_memory(&self.client_session_id);
         }
 
         // A failed live-only attach never offered its placeholder to the client.
@@ -66,44 +70,45 @@ impl Connection<'_> {
         // Cleanup serializes the successor decision against live attachment claims.
         // A successor must inherit the active owner, including its completion receiver,
         // rather than just an Agent whose processing task was already aborted.
-        let retained_handle = if !self.continue_on_disconnect && unattended.is_none() {
-            let retained = with_client_terminal_env(
-                self.active_terminal_env.clone(),
-                cleanup_client_connection(
-                    self.control.sessions,
-                    &self.client_session_id,
-                    self.client_is_processing,
-                    self.continue_on_disconnect,
-                    &mut self.processing_task,
-                    self.event_handle,
-                    self.control.swarm_members,
-                    self.control.swarms_by_id,
-                    self.control.swarm_coordinators,
-                    self.control.swarm_plans,
-                    self.control.file_touch,
-                    self.control.channel_subscriptions,
-                    self.control.channel_subscriptions_by_session,
-                    &self.client_debug_state,
-                    &self.client_debug_id,
-                    self.control.client_connections,
-                    &self.client_connection_id,
-                    &self.shutdown_signals,
-                    self.control.soft_interrupt_queues,
-                    self.control.event_history,
-                    self.control.event_counter,
-                    self.control.swarm_event_tx,
-                    &self.client_event_tx,
-                    idle_reconnect_grace,
-                ),
-            )
-            .await?;
-            match retained {
-                Some(handle) => handle,
-                None => return connection_result,
-            }
-        } else {
-            self.event_handle
-        };
+        let retained_handle =
+            if !self.continue_on_disconnect && unattended.is_none() && !only_in_memory {
+                let retained = with_client_terminal_env(
+                    self.active_terminal_env.clone(),
+                    cleanup_client_connection(
+                        self.control.sessions,
+                        &self.client_session_id,
+                        self.client_is_processing,
+                        self.continue_on_disconnect,
+                        &mut self.processing_task,
+                        self.event_handle,
+                        self.control.swarm_members,
+                        self.control.swarms_by_id,
+                        self.control.swarm_coordinators,
+                        self.control.swarm_plans,
+                        self.control.file_touch,
+                        self.control.channel_subscriptions,
+                        self.control.channel_subscriptions_by_session,
+                        &self.client_debug_state,
+                        &self.client_debug_id,
+                        self.control.client_connections,
+                        &self.client_connection_id,
+                        &self.shutdown_signals,
+                        self.control.soft_interrupt_queues,
+                        self.control.event_history,
+                        self.control.event_counter,
+                        self.control.swarm_event_tx,
+                        &self.client_event_tx,
+                        idle_reconnect_grace,
+                    ),
+                )
+                .await?;
+                match retained {
+                    Some(handle) => handle,
+                    None => return connection_result,
+                }
+            } else {
+                self.event_handle
+            };
 
         {
             // Retain the existing turn owner, not the socket. Its JoinHandle and
@@ -125,6 +130,17 @@ impl Connection<'_> {
             // Input prompts belong to this transport and cannot safely be replayed
             // to a new client. Close response channels instead of waiting forever.
             self.stdin_responses.lock().await.clear();
+            while only_in_memory
+                && crate::server::usage_limit_resume::only_in_memory(&self.client_session_id)
+            {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            // The disk has it now, so the next attach can take it up. Otherwise
+            // the turn goes on: the host is back, or a person took it over.
+            let kept_on_disk = only_in_memory
+                && tool::client_approval::waits_for_host(&self.client_session_id)
+                && crate::server::usage_limit_resume::running_wait(&self.client_session_id)
+                    .is_some();
             if let Some(handle) = self.processing_task.take() {
                 crate::logging::info(&format!(
                     "Retaining disconnected turn for session {}",
@@ -162,8 +178,9 @@ impl Connection<'_> {
                     let observer = self.control.sessions.turn_observer(&self.client_session_id);
                     observer.is_some_and(|observer| observer.snapshot().1.is_some())
                 };
-                while leased()
-                    || crate::turn_cancel_registry::has_active_turn(&self.client_session_id)
+                while !kept_on_disk
+                    && (leased()
+                        || crate::turn_cancel_registry::has_active_turn(&self.client_session_id))
                 {
                     tokio::time::sleep(Duration::from_millis(25)).await;
                 }

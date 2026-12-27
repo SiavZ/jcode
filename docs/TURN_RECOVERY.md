@@ -197,7 +197,8 @@ How a wait ends:
   only be refused. It goes on once that app routes approvals again or a person
   sends a prompt. A client that only attaches does not take it up. This also
   holds after a daemon restart, and when the daemon is killed while it unloads
-  the session.
+  the session. The daemon does not unload the session while the wait is only in
+  memory.
 - After a restart the daemon itself resumes the waits of sessions that no such
   app is responsible for, or whose app left full access. It does so once and
   unloads the session afterwards. A session from before Jcode noted these apps

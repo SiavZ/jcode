@@ -326,6 +326,7 @@ pub(in crate::server) fn running_wait(session_id: &str) -> Option<ResumeState> {
 mod unattended;
 mod unsaved;
 pub(in crate::server) use unattended::{go_on_unattended, unattended};
+pub(in crate::server) use unsaved::only_in_memory;
 
 /// The durable wait of a session no task in this daemon is running: its
 /// runner died with the previous daemon.

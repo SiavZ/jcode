@@ -1,6 +1,6 @@
 // Purpose: Prove input the disk refused stays safe where its retry meets approvals, a reload's wakes, a usage limit and a kill.
 // Invariants: Only saves of the one session fail. A gated command counts as run only when it wrote its line.
-use super::super::super::super::parked_wait_hosts::{host, terminal};
+use super::super::super::super::parked_wait_hosts::{host, start_turn, terminal};
 use super::*;
 
 fn ran() -> usize {
@@ -260,6 +260,97 @@ fn a_limit_during_a_disk_failure_is_not_lost() {
     assert_eq!(
         seen, expected,
         "(fails, killed, told of it, warned, sent while it failed, sent)"
+    );
+}
+
+/// The wait is only in memory when the app that answers the session's approvals
+/// leaves. Nothing is sent while it is away. Once it is back the turn goes on,
+/// once, whenever the disk works again. A person's prompt takes the turn over.
+#[test]
+fn a_wait_only_in_memory_outlives_its_approving_app() {
+    let mut seen = Vec::new();
+    for case in [
+        "back before the disk",
+        "back after the disk",
+        "back after a restart",
+        "a terminal looks in",
+        "a person prompts",
+    ] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let cli = Cli::new("L");
+        let id = idle_session();
+        let (session, sent) = (id.clone(), cli.clone());
+        let waits = crate::storage::jcode_dir().unwrap().join("provider-waits");
+        std::fs::create_dir_all(&waits).unwrap();
+        let folder = move |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&waits, mode).unwrap();
+        };
+        let (away, unloaded) = daemon(&cli, move |server| async move {
+            let mut app = host(&server, &session, false).await;
+            folder(0o500);
+            start_turn(&server, &session, "deploy the release").await;
+            app.until(parked).await;
+            // Its lifecycle may stay until the disk holds the wait.
+            drop((app.reader, app.writer));
+            pass(2 * RESET).await;
+            if case == "a terminal looks in" {
+                let looks = terminal(&server, &session).await;
+                drop((looks.reader, looks.writer));
+                pass(2 * RESET).await;
+            }
+            let away = sent.sent().len();
+            let mut app = None;
+            match case {
+                "back before the disk" => {
+                    app = Some(host(&server, &session, false).await);
+                    pass(DAY / 4).await;
+                    assert_eq!(sent.sent().len(), away, "sent without its record");
+                }
+                "a person prompts" => {
+                    let mut person = terminal(&server, &session).await;
+                    let prompt = json!({"type":"message","id":2,"content":DONE});
+                    person.send(&prompt.to_string()).await;
+                    let done = |event: &_| matches!(event, ServerEvent::Done { id: 2 });
+                    person.until(done).await;
+                    drop((person.reader, person.writer));
+                    pass(DAY / 4).await;
+                }
+                _ => {}
+            }
+            folder(0o700);
+            pass(DAY / 4).await;
+            let unloaded = !server.sessions.read().await.contains_key(&session);
+            if ["back after the disk", "a terminal looks in"].contains(&case) {
+                assert_eq!(sent.sent().len(), away, "sent while the app is away");
+                app = Some(host(&server, &session, false).await);
+                pass(DAY / 4).await;
+            }
+            drop(app);
+            (away, unloaded)
+        });
+        if case == "back after a restart" {
+            let (session, sent) = (id.clone(), cli.clone());
+            daemon(&cli.restarted(), move |server| async move {
+                assert_eq!(sent.sent().len(), 1, "sent while the app is away");
+                let _app = host(&server, &session, false).await;
+                pass(DAY / 4).await;
+            });
+        }
+        restart(&cli, &id, DAY / 2);
+        let prompted = runs(&cli, DONE);
+        seen.push((case, away, unloaded, cli.sent().len(), prompted));
+    }
+    let expected = [
+        ("back before the disk", 1, false, 2, 0),
+        ("back after the disk", 1, true, 2, 0),
+        ("back after a restart", 1, true, 2, 0),
+        ("a terminal looks in", 1, true, 2, 0),
+        ("a person prompts", 1, true, 2, 1),
+    ];
+    assert_eq!(
+        seen, expected,
+        "(case, sent while away, unloaded once saved, sent, person's prompts sent)"
     );
 }
 

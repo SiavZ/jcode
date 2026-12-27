@@ -23,6 +23,11 @@ pub(super) fn state(session_id: &str) -> Option<ResumeState> {
     unsaved().get(session_id).map(|(state, _)| state.clone())
 }
 
+/// Whether the session's wait would be lost with its runner.
+pub(in crate::server) fn only_in_memory(session_id: &str) -> bool {
+    unsaved().contains_key(session_id)
+}
+
 /// Save a new wait, or keep it here when the disk fails. False when a newer
 /// turn owns the record.
 pub(super) fn save_or_keep(state: &ResumeState, expected: Option<&str>) -> anyhow::Result<bool> {
