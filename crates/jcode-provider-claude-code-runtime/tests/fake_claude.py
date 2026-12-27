@@ -116,7 +116,7 @@ def handle_host_control(msg):
     elif sub == "interrupt":
         interrupted[0] = True
         send({"type": "control_response", "response": {"subtype": "success", "request_id": rid, "response": {}}})
-    elif sub == "set_model":
+    elif sub == "set_model" and not os.path.exists(os.path.join(state_dir, "refuse-model")):
         global model
         model = req.get("model", model)
         send({"type": "control_response", "response": {"subtype": "success", "request_id": rid, "response": {}}})

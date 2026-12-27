@@ -40,6 +40,11 @@ finishes. Jcode calls this a follow-up.
   way when its session cannot be resumed. The server first checks that the saved
   history still ends with it. That holds for one turn. A wake alone proves
   nothing, and neither does one of a conversation the user cleared or stopped.
+- After a changed model, effort or other launch setting, an outdated process is
+  kept only for a turn that shows its follow-up and prompts nothing. A prompt
+  that comes meanwhile runs with the new setting in the resumed session. The
+  follow-up stays in that session, and a message sent while it is shown waits
+  for the end of the turn.
 - A second follow-up that dies with its process is reported as not continued,
   also when an earlier one ended well.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a

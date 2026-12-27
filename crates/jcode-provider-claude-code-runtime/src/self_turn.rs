@@ -366,12 +366,26 @@ pub struct Wakes {
     pub only: bool,
 }
 
+/// Whether a turn's input is only wakes (plus reminders jcode adds), so that it
+/// adopts instead of prompting.
+pub fn only_wakes(texts: &[String]) -> bool {
+    let reminder = |text: &str| text.trim_start().starts_with("<system-reminder>");
+    let texts = texts.iter().filter(|text| !reminder(text));
+    let mut parts = texts
+        .flat_map(|text| text.split("\n\n"))
+        .filter(|part| !part.trim().is_empty() && !reminder(part))
+        .peekable();
+    parts.peek().is_some() && parts.all(|part| provider_wake_token(part).is_some())
+}
+
 /// Take every wake out of a turn's input `texts`, so none reaches Claude Code
 /// as a prompt. A wake with an unknown token (spent, or from before a
 /// restart) has nothing to show and is dropped too.
 pub fn split_wakes(texts: &mut Vec<String>, tokens: &mut WakeTokens) -> Wakes {
-    let mut wakes = Wakes::default();
-    let (mut found, mut other) = (false, false);
+    let mut wakes = Wakes {
+        only: only_wakes(texts),
+        ..Wakes::default()
+    };
     for text in texts.iter_mut() {
         // A reminder block may span paragraphs, so it is kept whole.
         if text.trim_start().starts_with("<system-reminder>") {
@@ -381,12 +395,9 @@ pub fn split_wakes(texts: &mut Vec<String>, tokens: &mut WakeTokens) -> Wakes {
         let mut kept = Vec::new();
         for part in text.split("\n\n") {
             let Some(token) = provider_wake_token(part) else {
-                other |=
-                    !part.trim().is_empty() && !part.trim_start().starts_with("<system-reminder>");
                 kept.push(part);
                 continue;
             };
-            found = true;
             for (from, to) in [
                 (&mut tokens.live, &mut wakes.live),
                 (&mut tokens.lost, &mut wakes.lost),
@@ -399,7 +410,6 @@ pub fn split_wakes(texts: &mut Vec<String>, tokens: &mut WakeTokens) -> Wakes {
         *text = kept.join("\n\n");
     }
     texts.retain(|text| !text.trim().is_empty());
-    wakes.only = found && !other;
     wakes
 }
 

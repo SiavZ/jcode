@@ -128,6 +128,9 @@ struct SessionState {
     /// Once a child ran (or the instance changed), it names a session this
     /// provider already moved past, possibly under another account.
     hint_spent: bool,
+    /// A setting changed, and the child was kept only to show its follow-up. It
+    /// gets no new input.
+    outdated: bool,
 }
 
 /// Claude via the local Claude Code CLI.

@@ -327,6 +327,42 @@ async fn follow_up_that_dies_beside_a_steer_is_not_continued() {
     provider.shutdown().await;
 }
 
+/// The effort changed, and the child stays only to show its follow-up. A message
+/// the user sends meanwhile would run there with the old effort, so it is not
+/// handed over.
+#[tokio::test]
+async fn steer_is_not_handed_to_a_child_with_outdated_settings() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let session = "session-fake-steered-outdated";
+    let mut bus = jcode_base::bus::Bus::global().subscribe();
+    let mut history = vec![Message::user("selfexit twice gated")];
+    let (wake, _) = wake_and_turn(&provider, session, &history).await;
+    assert_eq!(next_wake(&mut bus, session).await, wake);
+    history.extend([Message::assistant_text("started"), Message::user(&wake)]);
+    let events = run_turn(&provider, &history, None).await;
+    let second = next_wake(&mut bus, session).await;
+    history.extend([
+        Message::assistant_text(&text(&events)),
+        Message::user(&second),
+    ]);
+    provider.set_reasoning_effort("high").unwrap();
+    let mut turn = Turn::start_with(&provider, &history).await;
+    turn.read_until(is_text).await;
+    assert_eq!(fake.launches().len(), 1, "kept for its follow-up");
+    turn.push("steer", SoftInterruptSource::User);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    std::fs::write(fake.root.join("exit"), "").unwrap();
+    turn.read_until(|_| false).await;
+    // Nothing but talk happened there, so the follow-up goes on.
+    assert!(errors(&turn.events).is_empty(), "{:?}", turn.events);
+    assert_eq!(turn.queued(), ["steer"]);
+    let launches = fake.launches();
+    assert_eq!(launches.len(), 2);
+    assert!(launches[1]["argv"].to_string().contains("\"high\""));
+    provider.shutdown().await;
+}
+
 /// A daemon restart, on the same account or another. A steer the CLI answered
 /// before it is history for the next daemon. One the CLI only held is still in
 /// jcode's queue, and the next daemon sends it once.

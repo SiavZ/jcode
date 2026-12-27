@@ -40,6 +40,7 @@ use crate::prompt::{
     self, CONTINUE_AFTER_EXIT, CONTINUE_IN_NEW_SESSION, CONTINUE_LOST_FOLLOW_UP,
     CONTINUE_SAVED_WORK, FOLLOW_UP_NOT_CONTINUED, LOST_FOLLOW_UP, NEW_SESSION_FOLLOW_UP,
 };
+use crate::self_turn::only_wakes;
 use crate::settings::SessionStart;
 use crate::turn::{self, TurnEnd, TurnRequest, report, report_exit};
 
@@ -128,6 +129,7 @@ impl ClaudeCodeProvider {
             let tokens = self.wake_tokens.lock();
             tokens.unwrap_or_else(|p| p.into_inner()).take_restored()
         };
+        let new = prompt::turn_input(&messages[missing_start..]);
 
         // That prompt is never input again: the child is asked to go on with it.
         let mut go_on = unanswered.is_some() && missing_start == messages.len();
@@ -136,6 +138,7 @@ impl ClaudeCodeProvider {
             cwd,
             resume_hint: resume_hint.as_deref(),
             append_system_prompt: &append_system_prompt,
+            adopts: !already_ran && new.images.is_empty() && only_wakes(&new.texts),
         };
         // Whether this request wrote any input to a child.
         let mut input_sent = false;
@@ -369,7 +372,7 @@ impl ClaudeCodeProvider {
                 known_limits: self.rate_limit_snapshot(),
                 out: &out,
                 results: &mut results,
-                steer_queue: steer_queue.clone(),
+                steer_queue: steer_queue.clone().filter(|_| !state.outdated),
                 on_rate_limits: &on_rate_limits,
                 shown: shown.clone(),
             })

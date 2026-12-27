@@ -58,6 +58,8 @@ pub(super) struct ChildRequest<'a> {
     pub cwd: Option<PathBuf>,
     pub resume_hint: Option<&'a str>,
     pub append_system_prompt: &'a str,
+    /// The turn only shows what the child holds and prompts nothing.
+    pub adopts: bool,
 }
 
 /// When a new session may stand in for a stored one that does not start.
@@ -159,6 +161,7 @@ impl ClaudeCodeProvider {
             ref cwd,
             resume_hint,
             append_system_prompt,
+            adopts,
         } = request;
         let plain_instance = self.active_instance();
         let instance = settings::with_account_token(plain_instance.clone()).await?;
@@ -230,8 +233,10 @@ impl ClaudeCodeProvider {
                 .collect();
             // A follow-up Claude Code holds dies with its child. Serve it on
             // this child; the next turn finds nothing held and restarts. A
-            // permission downgrade still restarts at once.
-            let keep_for_follow_up = child.is_alive()
+            // permission downgrade still restarts at once, and so does a
+            // prompt: it must not run with the old settings.
+            let keep_for_follow_up = adopts
+                && child.is_alive()
                 && same_home
                 && child.self_turns().holds()
                 && (serves_mode || (permission_mode != "plan" && mode != "bypassPermissions"));
@@ -265,6 +270,7 @@ impl ClaudeCodeProvider {
                     *self.rate_limits.lock().unwrap_or_else(|p| p.into_inner()) = None;
                 }
                 child.set_tools(tools);
+                state.outdated = !failed.is_empty();
                 state.child = Some(child.clone());
                 *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =
                     Some(Arc::downgrade(&child));
@@ -351,6 +357,7 @@ impl ClaudeCodeProvider {
         };
         // Only now: had no launch answered, the next request needs the hint.
         state.hint_spent = true;
+        state.outdated = false;
         let info = child.init.lock().unwrap_or_else(|p| p.into_inner()).clone();
         let usage_env: std::collections::BTreeMap<_, _> = instance
             .env

@@ -426,3 +426,75 @@ pub(super) async fn continued_in_a_new_session(
     assert!(!argv.contains("--resume"), "no old session resumed: {argv}");
     text(&events)
 }
+
+/// A setting changed while Claude Code held its own follow-up. A real prompt,
+/// with or without the wake, goes to the resumed session with the new setting.
+#[tokio::test]
+async fn a_prompt_beside_a_held_follow_up_runs_with_the_changed_setting() {
+    for (changed, prompt) in [("model", "model"), ("effort", "text"), ("system", "system")] {
+        for with_wake in [true, false] {
+            let fake = Fake::new();
+            let provider = fake.provider();
+            let session = format!("session-fake-changed-{changed}-{with_wake}");
+            let wake = wake_after(&provider, &session, "selfdone").await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let mut system = SYSTEM;
+            match changed {
+                "model" => {
+                    std::fs::write(fake.root.join("refuse-model"), "").unwrap();
+                    provider.set_model("claude-code:claude-sonnet-5").unwrap();
+                }
+                "effort" => provider.set_reasoning_effort("high").unwrap(),
+                _ => system = "You are jcode. NEWRULE",
+            }
+            let mut messages = vec![
+                Message::user("selfdone"),
+                Message::assistant_text("started"),
+            ];
+            messages.extend(with_wake.then(|| Message::user(&wake)));
+            messages.push(Message::user(prompt));
+            let events = run_turn_with_system(&provider, system, &messages, None).await;
+            let case = format!("{changed}, wake {with_wake}: {events:?}");
+            let launches = fake.launches();
+            assert_eq!(launches.len(), 2, "{case}");
+            let argv = launches[1]["argv"].to_string();
+            assert!(argv.contains("--resume="), "{argv}");
+            match changed {
+                "model" => assert_eq!(text(&events), "model:claude-sonnet-5", "{case}"),
+                "effort" => assert!(argv.contains("\"high\""), "{argv}"),
+                _ => assert!(text(&events).contains("NEWRULE"), "{case}"),
+            }
+            assert_eq!(replay::sent(&fake), ["selfdone", prompt], "{case}");
+            assert!(errors(&events).is_empty(), "{case}");
+            let told = case.matches("restarted before its own follow-up").count();
+            assert_eq!(told, usize::from(with_wake), "{case}");
+            // Its own wake, still on the way, goes on with it later.
+            assert_eq!(provider.is_stale_wake(&wake), with_wake, "{case}");
+            provider.shutdown().await;
+        }
+    }
+}
+
+/// The wake alone only shows what the child holds, so a model change the CLI
+/// refuses does not lose it. The next prompt gets the new model.
+#[tokio::test]
+async fn a_refused_model_change_still_shows_the_held_follow_up() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-refused-model", "selfdone").await;
+    std::fs::write(fake.root.join("refuse-model"), "").unwrap();
+    provider.set_model("claude-code:claude-sonnet-5").unwrap();
+    let events = adopt_wake(&provider, &wake, "selfdone").await;
+    assert_eq!(text(&events), "continued", "{events:?}");
+    assert_eq!(fake.launches().len(), 1);
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+        Message::assistant_text("continued"),
+        Message::user("model"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&events), "model:claude-sonnet-5", "{events:?}");
+    provider.shutdown().await;
+}
