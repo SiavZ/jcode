@@ -151,7 +151,7 @@ impl Agent {
         }
     }
 
-    pub(super) async fn ensure_provider_conversation_reset(&mut self) -> Result<()> {
+    pub(crate) async fn ensure_provider_conversation_reset(&mut self) -> Result<()> {
         if self.provider_conversation_reset_pending {
             // This is part of the retry gate: cancellation while waiting for a
             // compaction reader must not expose a summary of discarded history.

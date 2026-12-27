@@ -37,7 +37,8 @@ finishes. Jcode calls this a follow-up.
   holds after a daemon restart. An id that names none, from an import or an
   earlier version, is still resumed.
 - A limited follow-up that waited through a daemon restart goes on in the same
-  way when its session cannot be resumed. The server first checks that the saved
+  way when its session cannot be resumed, also when the model, the account or the
+  agent profile changed meanwhile. The server first checks that the saved
   history still ends with it. That holds for one turn. A wake alone proves
   nothing, and neither does one of a conversation the user cleared or stopped.
 - After a changed model, effort or other launch setting, an outdated process is

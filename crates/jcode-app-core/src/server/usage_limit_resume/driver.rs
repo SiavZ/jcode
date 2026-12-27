@@ -333,6 +333,13 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         // The process that held the wake's follow-up is gone, and the follow-up
         // did nothing before the limit: have its session go on with it.
         if std::mem::take(&mut from_earlier_daemon) {
+            // A changed model, account or profile left a reset for this turn. It
+            // forgets the wakes jcode vouched for, so it must come first.
+            if let Err(failed) = guard.ensure_provider_conversation_reset().await {
+                error = failed;
+                held = Some(guard);
+                continue;
+            }
             for wake in guard.pending_wakes() {
                 guard.provider_handle().take_back_wake(wake);
             }

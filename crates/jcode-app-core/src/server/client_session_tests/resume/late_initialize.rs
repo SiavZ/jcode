@@ -487,3 +487,6 @@ fn a_worker_report_after_the_failure_reaches_the_session() {
         "(delivered, queued), session {status}"
     );
 }
+
+#[path = "restored_change.rs"]
+mod restored_change;
