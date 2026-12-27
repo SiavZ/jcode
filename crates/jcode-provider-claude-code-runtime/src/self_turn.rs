@@ -270,6 +270,9 @@ pub struct WakeTokens {
     /// session that ran it can go on; any other must be asked to, or the user
     /// told.
     unfinished: Vec<String>,
+    /// Lost ones jcode took back after a restart: it checked that its history
+    /// still ends with them. That holds for the next turn alone.
+    restored: Vec<String>,
 }
 
 impl WakeTokens {
@@ -319,8 +322,16 @@ impl WakeTokens {
     pub fn take_back(&mut self, text: &str) {
         if self.is_stale(text) && !self.is_unfinished(text) {
             let tokens = text.split("\n\n").filter_map(provider_wake_token);
-            keep(&mut self.lost, tokens.map(String::from));
+            let tokens: Vec<_> = tokens.map(String::from).collect();
+            keep(&mut self.restored, tokens.clone());
+            keep(&mut self.lost, tokens);
         }
+    }
+
+    /// Take the wakes jcode vouched for: a turn begins, or the user left the
+    /// conversation they are of.
+    pub fn take_restored(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.restored)
     }
 
     /// Whether `text` is only wakes with nothing to show, to drop unrun.

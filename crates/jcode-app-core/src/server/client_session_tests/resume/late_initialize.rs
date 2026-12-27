@@ -389,6 +389,33 @@ fn the_session_that_went_on_is_saved() {
     assert_eq!(saved.unwrap().split('@').next(), Some(opened));
 }
 
+/// The daemon restarts while a limited follow-up waits, and the CLI has lost its
+/// session. The wait goes on in a new session, once.
+#[test]
+fn a_restored_follow_up_goes_on_when_its_session_is_gone() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let (cli, id) = (FakeCli::new(), idle_session());
+    let session = id.clone();
+    clocked_daemon(move |server| async move {
+        let mut bus = Bus::global().subscribe();
+        let (mut client, wakes) = (terminal(&server, &session).await, StdMutex::default());
+        start_turn(&server, &session, "selflimit").await;
+        tokio::select! {
+            _ = client.until(parked) => {}
+            () = deliver_wakes(&server, &session, &mut bus, &wakes) => {}
+        }
+    });
+    overdue(&id, 1);
+    std::fs::remove_file(cli.root.path().join("sessions.json")).unwrap();
+    clocked_daemon(move |server| async move {
+        let mut client = terminal(&server, &id).await;
+        told(&mut client, time_for_a_retry()).await;
+    });
+    let sent = cli.prompts();
+    assert_eq!(cli.delivered("selflimit"), sent.len(), "{sent:?}");
+    assert_eq!(cli.delivered("was replaced by this new one"), 1, "{sent:?}");
+}
+
 /// Stopped by the user while it launches, a follow-up is not run later.
 #[test]
 fn a_stopped_follow_up_is_not_sent() {

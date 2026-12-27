@@ -36,6 +36,10 @@ finishes. Jcode calls this a follow-up.
   to the first account. The stored session id names its account, so this also
   holds after a daemon restart. An id that names none, from an import or an
   earlier version, is still resumed.
+- A limited follow-up that waited through a daemon restart goes on in the same
+  way when its session cannot be resumed. The server first checks that the saved
+  history still ends with it. That holds for one turn. A wake alone proves
+  nothing, and neither does one of a conversation the user cleared or stopped.
 - A second follow-up that dies with its process is reported as not continued,
   also when an earlier one ended well.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a

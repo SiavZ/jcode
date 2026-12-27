@@ -124,6 +124,10 @@ impl ClaudeCodeProvider {
             }
         };
         let already_ran = newest_input_ran(&messages);
+        let restored = {
+            let tokens = self.wake_tokens.lock();
+            tokens.unwrap_or_else(|p| p.into_inner()).take_restored()
+        };
 
         // That prompt is never input again: the child is asked to go on with it.
         let mut go_on = unanswered.is_some() && missing_start == messages.len();
@@ -243,12 +247,13 @@ impl ClaudeCodeProvider {
             // nothing by itself, so ask it to continue. A new session, even
             // one that ran a prompt since, has only jcode's history, so it
             // is told to check before it acts.
+            let vouched = continuous || wakes.lost.iter().all(|wake| restored.contains(wake));
             let mut continue_lost: Option<&str> = None;
             if adopt
                 && wakes.live.is_empty()
                 && !wakes.lost.is_empty()
                 && !cancelled
-                && (resumed || continuous && died_talking.is_none())
+                && (resumed || vouched && died_talking.is_none())
             {
                 // One continuation answers every follow-up lost so far.
                 wakes.lost.extend(child.wake_tokens().take_lost());

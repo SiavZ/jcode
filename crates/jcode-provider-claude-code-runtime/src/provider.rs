@@ -64,6 +64,8 @@ impl Provider for ClaudeCodeProvider {
         // The Agent may still supply the last SessionId it observed. It must
         // never resurrect the discarded branch, even after this child exits.
         state.hint_spent = true;
+        let tokens = self.wake_tokens.lock();
+        tokens.unwrap_or_else(|p| p.into_inner()).take_restored();
         if let Some(child) = child {
             jcode_base::logging::info("Claude Code: conversation reset, stopping the CLI");
             self.retire_child(&child).await;

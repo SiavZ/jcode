@@ -131,3 +131,79 @@ async fn the_same_account_still_resumes_its_session() {
         assert!(ended(&events), "{gone:?}: {events:?}");
     }
 }
+
+/// jcode was restarted while a limited follow-up waited. The CLI lost its
+/// session, or the window `moved` to the other account. Returns the wake, the
+/// history that ends with it and the stored session id.
+async fn limited_before_a_restart(
+    session: &str,
+    moved: bool,
+) -> (Fake, ClaudeCodeProvider, String, Vec<Message>, String) {
+    let fake = Fake::new();
+    let (first, _) = with_personal_account(&fake);
+    let mut messages = vec![Message::user("selflimit")];
+    let (wake, events) = wake_and_turn(&first, session, &messages).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    messages.extend([Message::assistant_text("started"), Message::user(&wake)]);
+    let limited = run_turn(&first, &messages, None).await;
+    assert_eq!(errors(&limited).len(), 1, "{limited:?}");
+    first.shutdown().await;
+    let (second, _) = with_personal_account(&fake);
+    if moved {
+        let pin = AccountPin::new("personal", None);
+        second
+            .set_account_pin(AccountProviderKind::ClaudeCode, Some(pin))
+            .unwrap();
+    } else {
+        std::fs::remove_file(fake.root.join("sessions.json")).unwrap();
+    }
+    (fake, second, wake, messages, stored_id(&events))
+}
+
+/// jcode checked that its history still ends with that wake and took it back.
+/// The old session is out of reach, so a new one is told to check and go on.
+#[tokio::test]
+async fn a_restored_follow_up_goes_on_in_a_new_session() {
+    for moved in [false, true] {
+        let session = format!("session-fake-restored-{moved}");
+        let (fake, provider, wake, messages, stored) =
+            limited_before_a_restart(&session, moved).await;
+        provider.take_back_wake(&wake);
+        let events = rewind::collect_with_hint(&provider, &messages, Some(&stored)).await;
+        let sent = replay::sent(&fake);
+        assert_eq!(sent.len(), 2, "moved={moved}: {events:?}");
+        assert!(sent[1].contains("User: selflimit\n"), "{sent:?}");
+        assert!(sent[1].contains("not a new request from the user"));
+        assert!(!sent[1].contains("(wake "), "{sent:?}");
+        assert!(errors(&events).is_empty(), "{events:?}");
+        assert!(!resumes(fake.launches().last().unwrap()));
+        assert!(provider.is_stale_wake(&wake), "continued once");
+        provider.shutdown().await;
+    }
+}
+
+/// That check vouches for the next turn alone. A wake nobody took back, one of a
+/// conversation the user cleared and one whose turn they stopped run nothing.
+#[tokio::test]
+async fn a_restored_follow_up_the_user_left_is_not_continued() {
+    for left in ["unknown", "cleared", "stopped"] {
+        let session = format!("session-fake-restored-{left}");
+        let (fake, provider, wake, messages, stored) =
+            limited_before_a_restart(&session, false).await;
+        if left != "unknown" {
+            provider.take_back_wake(&wake);
+        }
+        if left == "cleared" {
+            provider.reset_conversation_state().await.unwrap();
+        }
+        if left == "stopped" {
+            let tools = tools();
+            let turn = provider.complete(&messages, &tools, SYSTEM, Some(&stored));
+            drop(turn.await.unwrap());
+        }
+        let events = rewind::collect_with_hint(&provider, &messages, Some(&stored)).await;
+        assert_eq!(replay::sent(&fake), ["selflimit"], "{left}: {events:?}");
+        assert!(text(&events).is_empty(), "{left}: {events:?}");
+        provider.shutdown().await;
+    }
+}
