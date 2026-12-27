@@ -57,7 +57,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from fake_claude_startup import (agent_call, initialize, late_host, mcp_handshake, send, set_mode, start,
+from fake_claude_startup import (agent_call, before_exit, initialize, late_host, mcp_handshake, send, set_mode, start,
                                  usage)
 from fake_claude_steer import Steps
 
@@ -456,7 +456,7 @@ def turn(msg):
         # `twice`: dies when the next prompt is in. `late`: the second follow-up starts only then, too.
         if "late" in words: next_prompt()
         if "twice" in words: result(None), lifecycle("started") if "quiet" in words else assistant_text("second")
-        time.sleep(0.3) if "twice" not in words or "late" in words else next_prompt()
+        before_exit(words, state_dir, next_prompt)
         os._exit(0)
     elif cmd == "racefollow":
         assistant_text("follow")

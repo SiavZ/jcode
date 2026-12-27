@@ -52,6 +52,8 @@ struct Steer {
 pub(super) struct Steers {
     queue: Option<SoftInterruptQueue>,
     handed: Vec<Steer>,
+    /// Whether any was written to the CLI, whatever became of it.
+    pub(super) sent: bool,
 }
 
 fn same(a: &SoftInterruptMessage, b: &SoftInterruptMessage) -> bool {
@@ -97,6 +99,7 @@ impl Steers {
         Self {
             queue,
             handed: Vec::new(),
+            sent: false,
         }
     }
 
@@ -147,6 +150,7 @@ impl Steers {
         self.handed.retain(|steer| !steer.uuid.is_empty());
         for message in new {
             let uuid = uuid::Uuid::new_v4().to_string();
+            self.sent = true;
             if let Err(error) = child.send(&user_line(&message, &uuid)).await {
                 jcode_base::logging::warn(&format!("Claude Code: steer not sent: {error:#}"));
                 return;

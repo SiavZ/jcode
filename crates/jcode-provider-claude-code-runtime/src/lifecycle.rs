@@ -23,6 +23,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
 // └── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
 use super::*;
+use jcode_message_types::StreamEvent;
 
 /// A child launched in `default` mode asks jcode about every tool it did not
 /// pre-approve, so jcode can apply the modes it decides itself without a
@@ -48,7 +49,62 @@ fn resumable_id(stored: &str, instance_id: &str) -> Option<String> {
     }
 }
 
+/// How often a turn launches the CLI again because it did not answer.
+const UNANSWERED_LAUNCHES: usize = 2;
+
+/// What a turn needs of its child.
+pub(super) struct ChildRequest<'a> {
+    pub tools: &'a [ToolDefinition],
+    pub cwd: Option<PathBuf>,
+    pub resume_hint: Option<&'a str>,
+    pub append_system_prompt: &'a str,
+}
+
+/// When a new session may stand in for a stored one that does not start.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum NewSession {
+    Always,
+    /// Not for a CLI that did not answer: that says nothing about the session.
+    IfRefused,
+}
+
 impl ClaudeCodeProvider {
+    /// The child for a turn. A launch that goes unanswered read no input, so
+    /// while the turn has sent none either (`input_sent`) it is repeated a
+    /// few times before a new session, or the error, ends it. `None`: the
+    /// user stopped the turn meanwhile.
+    pub(super) async fn launch_child(
+        &self,
+        state: &mut SessionState,
+        request: &ChildRequest<'_>,
+        input_sent: bool,
+        out: &mpsc::Sender<Result<StreamEvent>>,
+    ) -> Result<Option<Arc<ChildHandle>>> {
+        let mut repeats = if input_sent { 0 } else { UNANSWERED_LAUNCHES };
+        loop {
+            let new_session = if repeats == 0 {
+                NewSession::Always
+            } else {
+                NewSession::IfRefused
+            };
+            match self.ensure_child(state, request, new_session).await {
+                Err(err) if repeats > 0 && err.is::<process::Unanswered>() => {
+                    repeats -= 1;
+                    jcode_base::logging::warn(&format!(
+                        "Claude Code: launching again, nothing was sent yet: {err}"
+                    ));
+                    let status = StreamEvent::StatusDetail {
+                        detail: "Claude Code did not answer in time, starting it again".into(),
+                    };
+                    if out.send(Ok(status)).await.is_err() {
+                        return Ok(None);
+                    }
+                }
+                launched => return launched.map(Some),
+            }
+        }
+    }
+
     fn expose_mcp(&self, tools: &[ToolDefinition]) -> bool {
         self.settings().expose_jcode_tools
             && !control::exposed_tools_with_file_tools(
@@ -85,11 +141,15 @@ impl ClaudeCodeProvider {
     pub(super) async fn ensure_child(
         &self,
         state: &mut SessionState,
-        tools: &[ToolDefinition],
-        cwd: Option<PathBuf>,
-        resume_hint: Option<&str>,
-        append_system_prompt: &str,
+        request: &ChildRequest<'_>,
+        new_session: NewSession,
     ) -> Result<Arc<ChildHandle>> {
+        let &ChildRequest {
+            tools,
+            ref cwd,
+            resume_hint,
+            append_system_prompt,
+        } = request;
         let plain_instance = self.active_instance();
         let instance = settings::with_account_token(plain_instance.clone()).await?;
         let model = settings::normalize_model_id(&read(&self.model));
@@ -143,7 +203,7 @@ impl ClaudeCodeProvider {
                     launch.spec.host_file_tools == host_file_tools,
                 ),
                 ("effort", launch.spec.effort == effort),
-                ("cwd", launch.cwd == cwd),
+                ("cwd", launch.cwd == *cwd),
                 (
                     "system prompt",
                     launch.append_system_prompt == append_system_prompt,
@@ -219,7 +279,6 @@ impl ClaudeCodeProvider {
         } else {
             resume_hint.and_then(|stored| resumable_id(stored, &instance.id))
         };
-        state.hint_spent = true;
         let resume = state
             .resume_id
             .clone()
@@ -252,6 +311,12 @@ impl ClaudeCodeProvider {
                         state.seeded = true;
                         child
                     }
+                    Err(err)
+                        if new_session == NewSession::IfRefused
+                            && err.is::<process::Unanswered>() =>
+                    {
+                        return Err(err);
+                    }
                     Err(err) => {
                         jcode_base::logging::warn(&format!(
                             "Claude Code: could not resume session {id}, starting a new one: {err}"
@@ -274,6 +339,8 @@ impl ClaudeCodeProvider {
                 .await?
             }
         };
+        // Only now: had no launch answered, the next request needs the hint.
+        state.hint_spent = true;
         let info = child.init.lock().unwrap_or_else(|p| p.into_inner()).clone();
         let usage_env: std::collections::BTreeMap<_, _> = instance
             .env

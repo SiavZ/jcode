@@ -35,6 +35,7 @@ use tokio::sync::mpsc;
 
 use super::{ClaudeCodeProvider, ClaudeCodeRateLimits};
 use crate::history::{SeenHistory, after_earlier_prompts, newest_input_ran};
+use crate::lifecycle::ChildRequest;
 use crate::prompt;
 use crate::settings::SessionStart;
 use crate::turn::{self, TurnEnd, TurnRequest};
@@ -148,21 +149,24 @@ impl ClaudeCodeProvider {
 
         // The prompt that stands in for a lost follow-up; a retry resends it.
         let mut continue_lost: Option<&str> = None;
+        let request = ChildRequest {
+            tools: &tools,
+            cwd,
+            resume_hint: resume_hint.as_deref(),
+            append_system_prompt: &append_system_prompt,
+        };
+        // Whether this request wrote any input to a child.
+        let mut input_sent = false;
         // One automatic restart when the child died before producing output.
         for attempt in 0..2 {
             let mut state = self.state.lock().await;
             let previous = state.child.clone();
             let child = match self
-                .ensure_child(
-                    &mut state,
-                    &tools,
-                    cwd.clone(),
-                    resume_hint.as_deref(),
-                    &append_system_prompt,
-                )
+                .launch_child(&mut state, &request, input_sent, &out)
                 .await
             {
-                Ok(child) => child,
+                Ok(Some(child)) => child,
+                Ok(None) => return,
                 Err(err) => {
                     if out
                         .send(Ok(StreamEvent::Error {
@@ -375,6 +379,7 @@ impl ClaudeCodeProvider {
                 on_rate_limits: &on_rate_limits,
             })
             .await;
+            input_sent |= outcome.input_sent;
 
             // Nothing reached the child, so the seen-history checkpoint must
             // stay put: the next request resends the full history.

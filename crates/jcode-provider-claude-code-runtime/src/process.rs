@@ -63,6 +63,19 @@ const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Grace period after a control `interrupt` before the child is killed.
 pub const INTERRUPT_GRACE: Duration = Duration::from_secs(3);
 
+/// The CLI did not answer a control request within its limit. For a launch that
+/// is `initialize`, before which the CLI is sent no input.
+#[derive(Debug)]
+pub struct Unanswered(String);
+
+impl std::fmt::Display for Unanswered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unanswered {}
+
 /// Data the CLI reports in its `initialize` response.
 #[derive(Debug, Clone, Default)]
 pub struct InitInfo {
@@ -269,9 +282,10 @@ impl ChildHandle {
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
                     .remove(&request_id);
-                Err(anyhow!(
-                    "Claude Code did not answer a control request in time"
-                ))
+                Err(
+                    Unanswered("Claude Code did not answer a control request in time".into())
+                        .into(),
+                )
             }
         }
     }
@@ -435,17 +449,39 @@ impl ChildHandle {
                 return;
             }
         }
-        if let Err(error) = child.start_kill() {
-            jcode_base::logging::debug(&format!("Claude Code child kill failed: {error}"));
-        }
-        match tokio::time::timeout(Duration::from_secs(5), child.wait()).await {
-            Ok(Ok(_)) => {}
-            Ok(Err(error)) => {
-                jcode_base::logging::warn(&format!("Claude Code child reap failed: {error}"))
-            }
-            Err(_) => jcode_base::logging::warn("Claude Code child did not exit after kill"),
-        }
+        kill_and_reap(child).await;
         guard.take();
+    }
+
+    /// Kill a child that never served a turn, with every process it started.
+    async fn kill_group(&self) {
+        let mut guard = self.child.lock().await;
+        let Some(child) = guard.as_mut() else {
+            return;
+        };
+        #[cfg(unix)]
+        if let Some(pid) = child.id() {
+            // SAFETY: plain signal to the group our own child leads. The child
+            // is not reaped yet, so its pid is not reused.
+            unsafe {
+                libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
+            }
+        }
+        kill_and_reap(child).await;
+        guard.take();
+    }
+}
+
+async fn kill_and_reap(child: &mut Child) {
+    if let Err(error) = child.start_kill() {
+        jcode_base::logging::debug(&format!("Claude Code child kill failed: {error}"));
+    }
+    match tokio::time::timeout(Duration::from_secs(5), child.wait()).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => {
+            jcode_base::logging::warn(&format!("Claude Code child reap failed: {error}"))
+        }
+        Err(_) => jcode_base::logging::warn("Claude Code child did not exit after kill"),
     }
 }
 

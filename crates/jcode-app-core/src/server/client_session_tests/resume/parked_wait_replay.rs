@@ -485,6 +485,9 @@ fn b8d_damaged_record() {
     }
 }
 
+#[cfg(unix)]
+#[path = "late_initialize.rs"]
+mod late_initialize;
 #[path = "parked_wait_agent.rs"]
 mod parked_wait_agent;
 #[path = "parked_wait_attach.rs"]

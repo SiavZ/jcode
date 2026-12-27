@@ -3807,6 +3807,7 @@ dependencies = [
  "jcode-plan",
  "jcode-productivity-core",
  "jcode-provider-anthropic-runtime",
+ "jcode-provider-claude-code-runtime",
  "jcode-provider-core",
  "jcode-provider-openai-runtime",
  "jcode-schema-dialect",

@@ -80,6 +80,8 @@ pub struct TurnOutcome {
     /// The prompt ended well by itself, whatever became of a steer that the CLI
     /// ran after it.
     pub prompt_done: bool,
+    /// The user's words were written to the CLI: the prompt, or a steer.
+    pub input_sent: bool,
     /// Session id the CLI reported, when it differs from the child's.
     pub session_id: Option<String>,
     pub(crate) native_history: NativeHistory,
@@ -171,6 +173,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             produced_output: false,
             prompt_unseen: false,
             prompt_done: false,
+            input_sent: false,
             child_usable: true,
             session_id: None,
             native_history,
@@ -191,6 +194,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             produced_output: false,
             prompt_unseen: true,
             prompt_done: false,
+            input_sent: true,
             child_usable: false,
             session_id: None,
             native_history,
@@ -412,6 +416,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         produced_output: translator.produced_output() || foreign_translator.produced_output(),
         prompt_unseen: waiting,
         prompt_done,
+        input_sent: !adopt_only || steers.sent,
         child_usable,
         session_id: reported_session,
         native_history,

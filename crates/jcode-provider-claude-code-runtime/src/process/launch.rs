@@ -227,17 +227,22 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         init_request["hooks"] = control::agent_hooks();
     }
     let started = now_millis();
-    let response = handle
-        .control(init_request, INITIALIZE_TIMEOUT)
-        .await
-        .map_err(|err| {
+    let response = match handle.control(init_request, INITIALIZE_TIMEOUT).await {
+        Ok(response) => response,
+        Err(err) => {
+            // The next launch may resume the same session: leave nothing of
+            // this one running.
+            handle.kill_group().await;
             let tail = handle.stderr_tail();
-            if tail.is_empty() {
+            return Err(if tail.is_empty() {
                 err
+            } else if err.is::<Unanswered>() {
+                Unanswered(format!("{err}\n{tail}")).into()
             } else {
                 anyhow!("{err}\n{tail}")
-            }
-        })?;
+            });
+        }
+    };
     let info = InitInfo::from_response(&response);
     jcode_base::logging::info(&format!(
         "Claude Code: initialized in {}ms (account {}, plan {}, {} models)",

@@ -5,6 +5,7 @@
 # ├── external: json [test]
 # ├── external: os [test]
 # ├── external: select [test]
+# ├── external: subprocess [test]
 # ├── external: sys [test]
 # ├── external: threading [test]
 # ├── external: time [test]
@@ -16,6 +17,7 @@
 import json
 import os
 import select
+import subprocess
 import sys
 import threading
 import time
@@ -95,7 +97,38 @@ def start(argv, log_path, state_dir):
     return session_id, resume, model, "--mcp-config" in argv
 
 
+def before_exit(words, state_dir, next_prompt):
+    # `gated`: dies once `<state>/exit` exists.
+    if "gated" in words:
+        while not os.path.exists(os.path.join(state_dir, "exit")):
+            time.sleep(0.02)
+    elif "twice" in words and "late" not in words:
+        next_prompt()
+    else:
+        time.sleep(0.3)
+
+
+def hang(state_dir):
+    # `hang-initialize` holds how many of the next launches never answer
+    # `initialize`, and `helper` to leave a process of theirs behind. Probes do.
+    path = os.path.join(state_dir, "hang-initialize")
+    words = open(path).read().split() if os.path.exists(path) else ["0"]
+    if words[0] == "0" or "--no-session-persistence" in sys.argv:
+        return
+    with open(path, "w") as f:
+        f.write(" ".join([str(int(words[0]) - 1)] + words[1:]))
+    if "helper" in words:
+        quiet = subprocess.DEVNULL
+        helper = subprocess.Popen(["sleep", "300"], stdin=quiet, stdout=quiet, stderr=quiet)
+        with open(os.path.join(state_dir, "helpers"), "a") as f:
+            f.write(f"{helper.pid}\n")
+    with open(os.path.join(state_dir, "hung"), "a") as f:
+        f.write(f"{os.getpid()}\n")
+    time.sleep(300)
+
+
 def initialize(rid, state_dir):
+    hang(state_dir)
     response = {"subtype": "success", "response": {
         "account": {"email": "fake@example.com", "subscriptionType": "Claude Max", "organization": "Fake Org"},
         "models": [{"value": "default", "resolvedModel": "claude-opus-5-5"},
