@@ -386,7 +386,11 @@ pub fn acknowledge_reload_signal(signal: &ReloadSignal) {
 pub fn reload_refusal(request_id: &str) -> Option<String> {
     ReloadState::load()
         .filter(|state| state.phase == ReloadPhase::Failed && state.request_id == request_id)
-        .map(|state| state.detail.unwrap_or_default())
+        .map(|state| {
+            state
+                .detail
+                .unwrap_or_else(|| "unknown reload failure".to_string())
+        })
 }
 
 pub async fn wait_for_reload_ack(

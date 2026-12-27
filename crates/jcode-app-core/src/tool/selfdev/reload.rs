@@ -430,9 +430,13 @@ impl SelfDevTool {
 
         if let Some(refusal) = server::reload_refusal(&request_id) {
             // No restart comes, so nothing may report one later.
-            let _ = ReloadContext::load_for_session(session_id);
-            if !test_mode {
-                let _ = build::rollback_pending_activation_for_session(session_id);
+            if let Err(error) = ReloadContext::load_for_session(session_id) {
+                crate::logging::warn(&format!("Refused reload kept its context: {error}"));
+            }
+            if !test_mode
+                && let Err(error) = build::rollback_pending_activation_for_session(session_id)
+            {
+                crate::logging::warn(&format!("Refused reload kept its build active: {error}"));
             }
             anyhow::bail!("The server goes on without a reload: {refusal}");
         }
