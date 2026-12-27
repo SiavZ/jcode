@@ -212,6 +212,13 @@ impl SelfTurns {
         (lines, present)
     }
 
+    /// The process died. A follow-up whose every line a turn already read has
+    /// nothing left to show, and that turn says how it ended, so no wake asks
+    /// for it again. Lines left unread still do.
+    pub fn died(&mut self) {
+        self.active &= !self.lines.is_empty();
+    }
+
     /// The jcode turn detached. Lines it left unread were routed back first;
     /// if a self-started turn is still held with no wake on its way, wake again.
     /// Returns the generation to time out, or the requests to refuse when

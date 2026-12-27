@@ -1,7 +1,52 @@
 // Purpose: Let the child die in its own follow-up after it said something, then check when that follow-up goes on.
 // Invariants: It goes on once, in the session that said it, and only when nothing but text can have come of it.
 use super::*;
-use replay::{play, sent, two_accounts};
+use replay::{play, reported, sent, two_accounts};
+
+/// The child dies in the adopted follow-up after `command` had it do more than
+/// talk. The exit is reported once and nothing goes on by itself, also when the
+/// session is woken again. The next prompt does.
+pub(super) async fn dies_having_acted(command: &str) {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let session = format!("session-fake-adoptexit-{command}");
+    let mut messages = vec![Message::user(command)];
+    let (wake, _) = wake_and_turn(&provider, &session, &messages).await;
+    let mut bus = jcode_base::bus::Bus::global().subscribe();
+    messages.extend([Message::assistant_text("started"), Message::user(&wake)]);
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(text(&events).contains("continued"), "{events:?}");
+    assert_eq!(errors(&events).len(), 1, "{events:?}");
+
+    // Any further wake gets its turn, as the server gives it one.
+    let next = next_wake(&mut bus, &session);
+    if let Ok(next) = tokio::time::timeout(Duration::from_secs(2), next).await {
+        messages.push(Message::user(&next));
+        let events = run_turn(&provider, &messages, None).await;
+        panic!("{command}: woken again: {:?} {events:?}", sent(&fake));
+    }
+    assert_eq!(sent(&fake).len(), 1, "the wake is not sent as a prompt");
+    assert_eq!(fake.launches().len(), 1, "{command}");
+
+    // jcode keeps what came before the last finished tool. The rest it dropped at
+    // the error, but the session has it and goes on with the next prompt.
+    if command == "selfexit tool" {
+        messages.extend([
+            Message::assistant_text("continued"),
+            Message::tool_result("toolu_last", "1\thello", false),
+        ]);
+    }
+    messages.push(Message::user("session"));
+    let events = run_turn(&provider, &messages, None).await;
+    let reply = text(&events);
+    assert!(
+        reply.starts_with("session:resume:"),
+        "{command}: {events:?}"
+    );
+    assert_eq!(reported(&events), 0, "{command}: {events:?}");
+    assert_eq!(sent(&fake)[1..], ["session"], "{command}");
+    provider.shutdown().await;
+}
 
 /// The child died in the follow-up after it said something, but before any tool.
 /// Its session goes on once: neither the first prompt nor the wake is sent again,

@@ -344,17 +344,7 @@ async fn wake_beside_a_prompt_is_not_sent() {
 #[tokio::test]
 async fn exit_after_adopted_output_is_an_error() {
     for command in ["selfexit tool", "selfexit open", "selfexit writing"] {
-        let fake = Fake::new();
-        let provider = fake.provider();
-        let session = format!("session-fake-adoptexit-{command}");
-        let wake = wake_after(&provider, &session, command).await;
-        let events = follow_up::adopt_wake(&provider, &wake, command).await;
-        assert!(text(&events).contains("continued"), "{events:?}");
-        assert!(!errors(&events).is_empty(), "{events:?}");
-        let prompts = follow_up::sent_prompts(&fake).len();
-        assert_eq!(prompts, 1, "the wake is not sent as a prompt");
-        assert_eq!(fake.launches().len(), 1, "{command}");
-        provider.shutdown().await;
+        text_exit::dies_having_acted(command).await;
     }
 }
 

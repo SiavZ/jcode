@@ -426,7 +426,15 @@ impl ClaudeCodeProvider {
             // transcript; the next request carries it again.
             if !(outcome.prompt_unseen && matches!(outcome.end, TurnEnd::Exited(_))) {
                 state.seeded = true;
-                let mut history = SeenHistory::new(&messages, outcome.native_history);
+                let mut native = outcome.native_history;
+                if let TurnEnd::Exited(tail) = &outcome.end {
+                    // jcode drops the same output at this error as at the CLI's own.
+                    native.observe(&StreamEvent::Error {
+                        message: tail.clone(),
+                        retry_after_secs: None,
+                    });
+                }
+                let mut history = SeenHistory::new(&messages, native);
                 history.cancelled = outcome.end == TurnEnd::Cancelled;
                 history.unanswered = unanswered;
                 if start < messages.len() {

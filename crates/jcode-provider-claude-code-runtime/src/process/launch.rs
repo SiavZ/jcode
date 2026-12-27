@@ -408,6 +408,9 @@ pub(crate) async fn detach_turn(
             idle.extend(answer);
             armed.extend(generation);
         }
+        if !handle.is_alive() {
+            self_turns.died();
+        }
         match self_turns.after_detach(|| handle.wake_session()) {
             Ok(generation) => armed.extend(generation),
             Err(refused) => idle.extend(refused),

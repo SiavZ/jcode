@@ -185,7 +185,7 @@ async fn timed_out_launches_read_no_prompt_and_are_gone() {
 
 /// The child dies in its own follow-up before a word of it, and the launches
 /// that should go on time out. This request wrote nothing, so the third gets
-/// the continuation, once. The wake sent meanwhile has nothing left to run.
+/// the continuation, once. No second wake asks for it again.
 #[tokio::test]
 async fn a_follow_up_goes_on_after_timed_out_launches() {
     let fake = Fake::new();
@@ -201,11 +201,9 @@ async fn a_follow_up_goes_on_after_timed_out_launches() {
     let sent = replay::sent(&fake);
     assert_eq!(sent.len(), 2, "{sent:?}");
     assert!(sent[1].contains("its notification is above"), "{sent:?}");
-    let second = next_wake(&mut bus, session).await;
-    assert_ne!(second, wake);
-    for wake in [&wake, &second] {
-        assert!(provider.is_stale_wake(wake), "it would run again");
-    }
+    assert!(provider.is_stale_wake(&wake), "it would run again");
+    let second = tokio::time::timeout(Duration::from_secs(2), next_wake(&mut bus, session));
+    assert!(second.await.is_err(), "woken again");
     provider.shutdown().await;
 }
 

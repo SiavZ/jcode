@@ -157,6 +157,21 @@ fn leftover_turn_after_detach_is_woken_again() {
 }
 
 #[test]
+fn only_an_unread_turn_of_a_dead_process_is_woken_again() {
+    let mut turns = SelfTurns::default();
+    turns.route_detached(started(), || true);
+    turns.take_for_attach();
+    turns.died();
+    assert_eq!(turns.after_detach(|| panic!("already read")), Ok(None));
+
+    turns.route_detached(started(), || true);
+    turns.take_for_attach();
+    turns.route_detached(json!({"type": "assistant"}), || true);
+    turns.died();
+    assert!(matches!(turns.after_detach(|| true), Ok(Some(_))));
+}
+
+#[test]
 fn wake_input_detection() {
     let issued = || {
         let mut tokens = WakeTokens::default();
