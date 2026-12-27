@@ -2535,6 +2535,13 @@
           "relation": "module-declaration"
         },
         {
+          "target": "crates/jcode-app-core/src/agent_tests/session_accounts/gateway_profiles.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod gateway_profiles",
+          "relation": "module-declaration"
+        },
+        {
           "target": "crates/jcode-app-core/src/agent_tests/session_accounts/identity.rs",
           "kind": "declaration",
           "usage": "test",

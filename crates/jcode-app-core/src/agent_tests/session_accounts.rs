@@ -12,6 +12,7 @@
 // ├── crates/jcode-app-core/src/agent_tests.rs
 // ├── crates/jcode-app-core/src/agent_tests/account_rename.rs
 // ├── crates/jcode-app-core/src/agent_tests/session_accounts/api_routes.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts/gateway_profiles.rs
 // ├── crates/jcode-app-core/src/agent_tests/session_accounts/identity.rs
 // ├── crates/jcode-app-core/src/session_accounts.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
@@ -405,5 +406,7 @@ async fn swarm_child_inherits_pins() {
 }
 #[path = "session_accounts/api_routes.rs"]
 mod api_routes;
+#[path = "session_accounts/gateway_profiles.rs"]
+mod gateway_profiles;
 #[path = "session_accounts/identity.rs"]
 mod identity;

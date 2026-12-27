@@ -174,7 +174,7 @@ impl MultiProvider {
 
         for candidate in sequence {
             let label = Self::provider_label(candidate);
-            let key = self.provider_runtime_cooldown_key(candidate);
+            let key = &self.provider_runtime_cooldown_key(candidate);
 
             if candidate != active {
                 // Account rotation may have exhausted the pool since the first

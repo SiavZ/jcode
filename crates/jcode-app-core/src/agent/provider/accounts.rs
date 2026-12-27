@@ -128,6 +128,8 @@ impl Agent {
             _ => return,
         };
         let label = self.provider.oauth_account_label();
+        let slot = self.provider.display_name();
+        let slot = crate::provider::models::openrouter_slot_cooldown_key(&slot);
         let (key, label) = match (
             provider,
             self.provider.active_resolved_credential(),
@@ -145,6 +147,7 @@ impl Agent {
                 ("anthropic-api", None)
             }
             ("openai" | "claude", _, _) => return,
+            ("openrouter", _, _) => (slot.as_str(), None),
             (single, _, _) => (single, None),
         };
         // Each rejection fences probes, including a rejection during an existing cooldown.

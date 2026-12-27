@@ -16,6 +16,10 @@ through dimming only, without numeric badges. Accounts in the same tier keep the
 cycles within a tier before considering lower-priority accounts. Exhausted or
 unavailable accounts are skipped while a ready account exists.
 
+A rejected login or a spent limit of one `[providers.<name>]` profile holds back
+only that profile, for up to five minutes. Other profiles keep working, also
+when they use the same gateway address.
+
 ## Automatic defaults
 
 ### Manual account hot-swapping

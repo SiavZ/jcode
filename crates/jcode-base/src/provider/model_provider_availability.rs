@@ -134,6 +134,16 @@ pub fn record_provider_unavailable_for_account_label(
     record_provider_unavailable_for_key(provider_runtime_scope_key(provider, label), reason);
 }
 
+/// Cooldown key of the OpenRouter slot, by the name its runtime shows. Every
+/// `[providers.<name>]` profile runs in that slot with a login of its own, so
+/// a rejection of one must not hold back the others.
+pub fn openrouter_slot_cooldown_key(runtime_name: &str) -> String {
+    if runtime_name.eq_ignore_ascii_case("openrouter") {
+        return "openrouter".to_string();
+    }
+    format!("openrouter:{runtime_name}")
+}
+
 /// Clear the unavailability of `provider` for one account label.
 pub fn clear_provider_unavailable_for_label(provider: &str, account_label: &str) {
     let key = provider_runtime_scope_key(provider, Some(account_label));

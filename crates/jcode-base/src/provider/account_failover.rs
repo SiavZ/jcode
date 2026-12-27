@@ -80,8 +80,15 @@ impl super::MultiProvider {
         }
     }
 
-    pub(super) fn provider_runtime_cooldown_key(&self, provider: ActiveProvider) -> &'static str {
-        match provider {
+    pub(super) fn provider_runtime_cooldown_key(&self, provider: ActiveProvider) -> String {
+        let key = match provider {
+            ActiveProvider::OpenRouter => {
+                let runtime = self.active_openrouter_execution_provider();
+                let name = runtime.map(|runtime| runtime.runtime_display_name());
+                return super::models::openrouter_slot_cooldown_key(
+                    name.as_deref().unwrap_or("openrouter"),
+                );
+            }
             ActiveProvider::OpenAI if jcode_provider_core::is_chatgpt_web_model(&self.model()) => {
                 "openai-web"
             }
@@ -90,7 +97,8 @@ impl super::MultiProvider {
                 "anthropic-api"
             }
             _ => Self::provider_key(provider),
-        }
+        };
+        key.to_string()
     }
 }
 
