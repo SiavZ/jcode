@@ -94,7 +94,8 @@ def start(argv, log_path, state_dir):
     if session_id is None:
         session_id = str(uuid.uuid4())
     known.add(session_id)
-    save_known(known)
+    # Like the real CLI. A model probe beside a launch must not undo its entry.
+    if "--no-session-persistence" not in argv: save_known(known)
     return session_id, resume, model, "--mcp-config" in argv
 
 
