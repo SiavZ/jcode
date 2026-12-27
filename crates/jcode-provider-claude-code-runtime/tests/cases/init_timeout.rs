@@ -127,6 +127,33 @@ async fn a_prompt_no_launch_read_goes_to_its_session_once() {
     provider.shutdown().await;
 }
 
+/// A CLI that does not even read its input cannot take a long system prompt in:
+/// the write of `initialize` blocks. It counts into the same limit.
+#[tokio::test]
+async fn a_launch_that_reads_nothing_is_timed_out_too() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let (mut messages, stored) = idle(&fake, &provider).await;
+    messages.push(Message::user("session"));
+    std::fs::write(fake.root.join("hang-initialize"), "2 deaf").unwrap();
+    let system = "Long instructions. ".repeat(100_000);
+    let stream = provider
+        .complete(&messages, &tools(), &system, None)
+        .await
+        .unwrap();
+    let both = async {
+        time_out(&fake, 1).await;
+        time_out(&fake, 2).await;
+    };
+    let (events, ()): (Vec<_>, ()) = tokio::join!(stream.map(Result::unwrap).collect(), both);
+    let id = stored.split_once('@').unwrap().0;
+    assert_eq!(text(&events), format!("session:resume:{id}"), "{events:?}");
+    assert_eq!(restarts(&events), 2, "{events:?}");
+    assert_eq!(replay::sent(&fake), ["text", "session"], "delivered once");
+    assert_eq!(left_running(&pids(&fake, "hung")).await, [""; 0]);
+    provider.shutdown().await;
+}
+
 /// A CLI that never answers ends the request with one bare error after a
 /// bounded number of launches. None read the prompt, all are gone, and the same
 /// request sent again goes to the same Claude session once.

@@ -41,6 +41,9 @@ finishes. Jcode calls this a follow-up.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input.
+- The CLI has 60 seconds to read and answer `initialize`. If it does not, the
+  same session is launched up to two more times, but only while the turn has
+  sent no input.
 
 Code: `crates/jcode-provider-claude-code-runtime`. Tests use the fake CLI in
 its `tests/fake_claude.py`.

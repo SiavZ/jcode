@@ -227,7 +227,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         init_request["hooks"] = control::agent_hooks();
     }
     let started = now_millis();
-    let response = match handle.control(init_request, INITIALIZE_TIMEOUT).await {
+    let response = match handle.initialize(init_request).await {
         Ok(response) => response,
         Err(err) => {
             // The next launch may resume the same session: leave nothing of

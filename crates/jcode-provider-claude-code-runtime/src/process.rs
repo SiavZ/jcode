@@ -63,6 +63,8 @@ const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Grace period after a control `interrupt` before the child is killed.
 pub const INTERRUPT_GRACE: Duration = Duration::from_secs(3);
 
+const LATE: &str = "Claude Code did not answer a control request in time";
+
 /// The CLI did not answer a control request within its limit. For a launch that
 /// is `initialize`, before which the CLI is sent no input.
 #[derive(Debug)]
@@ -252,7 +254,22 @@ impl ChildHandle {
         Ok(())
     }
 
-    /// Send a host control request and wait for its response.
+    /// `initialize`, on a child that nothing else uses yet: its write counts into
+    /// the limit too, as a CLI that reads nothing blocks a long one. A timeout
+    /// can leave half a line on stdin, so the caller must kill the child.
+    async fn initialize(&self, request: Value) -> Result<Value> {
+        let answer = self.control(request, INITIALIZE_TIMEOUT);
+        match tokio::time::timeout(INITIALIZE_TIMEOUT, answer).await {
+            Ok(answer) => answer,
+            Err(_) => {
+                lock(&self.pending).clear();
+                Err(Unanswered(LATE.into()).into())
+            }
+        }
+    }
+
+    /// Send a host control request and wait for its response. `timeout` starts
+    /// after the write: one cut short would break the lines that follow it.
     pub async fn control(&self, request: Value, timeout: Duration) -> Result<Value> {
         let request_id = format!("jcode-{}", uuid::Uuid::new_v4());
         let (tx, rx) = oneshot::channel();
@@ -273,10 +290,7 @@ impl ChildHandle {
             )),
             Err(_) => {
                 lock(&self.pending).remove(&request_id);
-                Err(
-                    Unanswered("Claude Code did not answer a control request in time".into())
-                        .into(),
-                )
+                Err(Unanswered(LATE.into()).into())
             }
         }
     }

@@ -41,6 +41,7 @@ def start(argv, log_path, state_dir):
                                 "entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT"),
                                 "fork_subagent": os.environ.get("CLAUDE_CODE_FORK_SUBAGENT")}) + "\n")
 
+    if "deaf" in hanging(state_dir): hang(state_dir)
     if os.path.exists(os.path.join(state_dir, "cannot-start")):
         sys.stderr.write("fake claude cannot start\n")
         sys.exit(1)
@@ -116,11 +117,16 @@ def before_exit(words, state_dir, next_prompt, read):
         time.sleep(0.3)
 
 
+def hanging(state_dir):
+    path = os.path.join(state_dir, "hang-initialize")
+    return open(path).read().split() if os.path.exists(path) else ["0"]
+
+
 def hang(state_dir):
     # `hang-initialize` holds how many of the next launches never answer
-    # `initialize`, and `helper` to leave a process of theirs behind. Probes do.
-    path = os.path.join(state_dir, "hang-initialize")
-    words = open(path).read().split() if os.path.exists(path) else ["0"]
+    # `initialize`, `deaf` when they do not even read it, and `helper` to leave
+    # a process of theirs behind. Probes do.
+    path, words = os.path.join(state_dir, "hang-initialize"), hanging(state_dir)
     if words[0] == "0" or "--no-session-persistence" in sys.argv:
         return
     with open(path, "w") as f:
