@@ -215,11 +215,10 @@ async fn deliver_wakes(
     }
 }
 
-/// As T3 saw it: the CLI dies in its own follow-up, both launches that should
-/// go on time out, and a second wake waits meanwhile. The turn itself goes on,
-/// once, with no error, and the second wake runs nothing. Returns the reply
-/// the session file has.
-fn goes_on_once_beside_a_waiting_wake(command: &'static str) -> String {
+/// As T3 saw it: the CLI dies in its own follow-up and both launches that should
+/// go on time out. The turn itself goes on, once, with no error, and no second
+/// wake asks for the follow-up again. Returns the reply the session file has.
+fn goes_on_once_without_a_second_wake(command: &'static str) -> String {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let (cli, id) = (FakeCli::new(), idle_session());
     let (fake, session) = (cli.clone(), id.clone());
@@ -262,7 +261,7 @@ fn goes_on_once_beside_a_waiting_wake(command: &'static str) -> String {
     });
     let sent = cli.prompts();
     assert_eq!(errors, [], "{sent:?}");
-    assert_eq!(wakes, 2, "the second wake waited");
+    assert_eq!(wakes, 1, "woken again");
     assert_eq!(sent.len(), 2, "{sent:?}");
     assert_eq!(cli.delivered(command), 1, "{sent:?}");
     assert_eq!(cli.delivered("its notification is above"), 1, "{sent:?}");
@@ -278,15 +277,15 @@ fn goes_on_once_beside_a_waiting_wake(command: &'static str) -> String {
 }
 
 #[test]
-fn a_dead_follow_up_goes_on_once_beside_a_waiting_wake() {
-    let reply = goes_on_once_beside_a_waiting_wake("selfexit quiet gated");
+fn a_dead_follow_up_goes_on_once_without_a_second_wake() {
+    let reply = goes_on_once_without_a_second_wake("selfexit quiet gated");
     assert_eq!(reply, "unknown command A");
 }
 
 /// It had said something, but used no tool. What it said is saved too.
 #[test]
-fn a_follow_up_that_died_after_text_goes_on_once_beside_a_waiting_wake() {
-    let reply = goes_on_once_beside_a_waiting_wake("selfexit gated");
+fn a_follow_up_that_died_after_text_goes_on_once_without_a_second_wake() {
+    let reply = goes_on_once_without_a_second_wake("selfexit gated");
     assert_eq!(reply, "continued\n\nunknown command A");
 }
 
