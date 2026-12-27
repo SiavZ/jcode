@@ -296,6 +296,59 @@ async fn steer_after_a_continued_follow_up_leaves_it_finished() {
     }
 }
 
+/// A daemon restart, on the same account or another. A steer the CLI answered
+/// before it is history for the next daemon. One the CLI only held is still in
+/// jcode's queue, and the next daemon sends it once.
+#[tokio::test]
+async fn steer_crosses_a_daemon_restart_and_an_account_change_once() {
+    for (moved, answered) in [(false, true), (false, false), (true, true), (true, false)] {
+        let case = format!("moved {moved}, answered {answered}");
+        let fake = Fake::new();
+        let first = replay::two_accounts(&fake);
+        let prompt = if answered {
+            "steps 0 late"
+        } else {
+            "steps 0 stuck"
+        };
+        let mut turn = Turn::start(&first, prompt).await;
+        turn.read_until(is_text).await;
+        turn.push("text steer", SoftInterruptSource::User);
+        child_read(&fake, |line| says(line, "text steer")).await;
+        let mut history = vec![Message::user(prompt)];
+        if answered {
+            turn.read_until(|_| false).await;
+            let injected = turn.at(is_injection);
+            history.extend([
+                Message::assistant_text(&text(&turn.events[..injected])),
+                Message::user("text steer"),
+                Message::assistant_text(&text(&turn.events[injected..])),
+            ]);
+        } else {
+            turn.stream = Box::pin(futures::stream::empty());
+        }
+        first.shutdown().await;
+        let left: &[&str] = if answered { &[] } else { &["text steer"] };
+        assert_eq!(turn.queued(), left, "{case}");
+
+        let second = replay::two_accounts(&fake);
+        if moved {
+            replay::use_account(&second, "b");
+        }
+        let input = if answered { "text next" } else { "text steer" };
+        history.push(Message::user(input));
+        let stored = rewind::session_id(&turn.events).to_owned();
+        let events = rewind::collect_with_hint(&second, &history, Some(&stored)).await;
+        assert!(errors(&events).is_empty(), "{case}: {events:?}");
+        assert_eq!(text(&events), "Hello from fake claude", "{case}");
+        assert!(!events.iter().any(is_injection), "{case}");
+        let sent = prompts(&fake);
+        assert_eq!(sent.len(), 3, "{case}: {sent:?}");
+        let new_input = sent[2].rsplit("</previous_conversation>").next().unwrap();
+        assert_eq!(new_input.trim(), input, "{case}: {sent:?}");
+        second.shutdown().await;
+    }
+}
+
 #[tokio::test]
 async fn steer_cancelled_while_queued_never_runs() {
     let fake = Fake::new();
