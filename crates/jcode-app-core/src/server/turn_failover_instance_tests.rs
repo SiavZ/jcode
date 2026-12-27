@@ -373,7 +373,7 @@ async fn looking_for_another_account_marks_nothing_as_spent() {
     let file = crate::storage::jcode_dir().unwrap();
     let marks = || std::fs::read(file.join("account_exhaustion.json")).unwrap();
     let saved = marks();
-    let looks = wait_until_follow_up_can_move(&agent, &error);
+    let looks = wait_until_follow_up_can_move(&agent, &error, Some(&lease));
     tokio::pin!(looks);
     let second = std::time::Duration::from_secs(1);
     // The first look finds the task running, the later ones find it ended.
@@ -389,4 +389,59 @@ async fn looking_for_another_account_marks_nothing_as_spent() {
         "(marked by the refusal, marked again by a look, spent after its reset)"
     );
     assert!(calls.lock().unwrap().is_empty());
+}
+
+/// The refused follow-up stayed for a background task that ends before the wait
+/// first looks. It still moves to the ready account. One that did not stay for
+/// work is left to the reset, or the wait would only wake it in a loop.
+#[tokio::test]
+async fn a_task_that_ends_before_the_wait_looks_still_frees_the_follow_up() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let ids = ["cc-gap-spent", "cc-gap-ready"];
+    let mut config = crate::config::Config::load();
+    config.provider.cross_provider_failover = crate::config::CrossProviderFailoverMode::Countdown;
+    config.provider.claude_code.instances = ["default", ids[0], ids[1]]
+        .map(|id| crate::config::ClaudeCodeInstanceConfig {
+            id: id.into(),
+            ..Default::default()
+        })
+        .into();
+    config.save().unwrap();
+    for stayed in [true, false] {
+        let task = Arc::new(StdMutex::new(Some(running_task())));
+        let provider = ClaudeCodeInstances {
+            home: Default::default(),
+            task: Arc::clone(&task),
+            instance: Arc::new(StdMutex::new(ids[0].into())),
+            ids,
+            spent: ids[0],
+            before_limit: BeforeLimit::BusyFollowUp,
+            calls: Default::default(),
+        };
+        let mut session = crate::session::Session::create(None, None);
+        let text = format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+        let wake = crate::message::ContentBlock::Text {
+            text,
+            cache_control: None,
+        };
+        session.add_message(crate::message::Role::User, vec![wake]);
+        let registry = crate::tool::Registry::empty();
+        let agent = Agent::new_with_session(Arc::new(provider), registry, session, None);
+        let agent = Arc::new(Mutex::new(agent));
+        let mut held = agent.lock().await;
+        let lease = held.claim_server_turn().unwrap();
+        let limit = "weekly limit reached [account-usage-limit resets_at=4102444800]";
+        let mut error = anyhow::anyhow!(limit);
+        if stayed {
+            let events = mpsc::unbounded_channel().0;
+            error = retry_turn_with_server_failover(&mut held, &lease, Err(error), None, events)
+                .await
+                .expect_err("it stays for the task");
+        }
+        drop(held);
+        *task.lock().unwrap() = None;
+        let looks = wait_until_follow_up_can_move(&agent, &error, Some(&lease));
+        let moved = tokio::time::timeout(std::time::Duration::from_secs(4), looks).await;
+        assert_eq!(moved.is_ok(), stayed, "stayed for the task: {stayed}");
+    }
 }

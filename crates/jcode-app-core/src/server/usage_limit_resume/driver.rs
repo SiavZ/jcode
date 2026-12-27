@@ -294,7 +294,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         let wait = async {
             tokio::select! {
                 ready = ticket.wait_with_usage_checks(plan.delay, account, wait_started, margin) => ready,
-                _ = turn_failover::wait_until_follow_up_can_move(&agent, &error), if !ran_tools => true,
+                _ = turn_failover::wait_until_follow_up_can_move(&agent, &error, turn_lease), if !ran_tools => true,
             }
         };
         if ticket.outwait(wait, &state).await != Some(true) {

@@ -184,6 +184,7 @@ pub(crate) struct TurnLease {
     interrupt_baseline: OnceLock<InterruptBaseline>,
     pub(crate) swarm_nudge: SwarmNudge,
     pub(crate) ran_tools: Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) stayed_for_work: std::sync::atomic::AtomicBool,
     /// What the provider did that no saved message tells of.
     pub(crate) open_work: super::open_work::OpenWork,
 }
@@ -333,6 +334,7 @@ fn new_lease(guard: OwnedMutexGuard<()>, observer: &TurnObserver) -> anyhow::Res
         interrupt_baseline: OnceLock::new(),
         swarm_nudge: Default::default(),
         ran_tools: Default::default(),
+        stayed_for_work: Default::default(),
         open_work: Default::default(),
         reservation: Arc::new(Reservation {
             _guard: guard,

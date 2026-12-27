@@ -19,17 +19,23 @@
 // ├── crates/jcode-app-core/src/server/turn_failover.rs
 // └── crates/jcode-app-core/src/server/turn_failover_helpers_01.rs
 use super::*;
+use std::sync::atomic::Ordering;
 
 /// Resolves when a Claude Code follow-up, parked with `error` because the spent
 /// account's process still ran background work, can go on elsewhere: that work
 /// ended and another account has room. Never resolves for any other turn.
+/// `lease` tells of work that ended before this first looks.
 pub(in crate::server) async fn wait_until_follow_up_can_move(
     agent: &Arc<Mutex<Agent>>,
     error: &anyhow::Error,
+    lease: Option<&crate::agent::TurnLease>,
 ) {
+    let stayed = lease.is_some_and(|lease| lease.stayed_for_work.load(Ordering::Relaxed));
     let stays = {
         let agent = agent.lock().await;
-        agent.newest_input_is_wake() && agent.on_claude_code() && agent.provider_work_runs().await
+        agent.newest_input_is_wake()
+            && agent.on_claude_code()
+            && (stayed || agent.provider_work_runs().await)
     };
     let message = crate::util::format_error_chain(error);
     if !stays {
@@ -55,6 +61,7 @@ pub(in crate::server) async fn retry_turn_with_server_failover(
     event_tx: mpsc::UnboundedSender<ServerEvent>,
 ) -> anyhow::Result<()> {
     agent.validate_server_turn(lease)?;
+    lease.stayed_for_work.store(false, Ordering::Relaxed);
     let mut attempts = 0;
     // Turn-local only: the relay may not publish local account cooldowns.
     let mut attempted_accounts = HashSet::new();
@@ -91,6 +98,7 @@ pub(in crate::server) async fn retry_turn_with_server_failover(
             }
             if agent.provider_work_runs().await {
                 // It stays, but the refusal marks its account like any other.
+                lease.stayed_for_work.store(true, Ordering::Relaxed);
                 pick_failover_target(agent, &message, &mut attempted_accounts);
                 break;
             }
