@@ -114,10 +114,6 @@ impl TurnOutcome {
     }
 }
 
-/// How long the CLI may take to read a prompt. One that stopped reading blocks
-/// the write as soon as the pipe is full.
-const PROMPT_WRITE_LIMIT: Duration = Duration::from_secs(60);
-
 /// Inputs of one turn.
 pub struct TurnRequest<'a> {
     pub child: &'a Arc<ChildHandle>,
@@ -161,7 +157,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
 
     let (line_tx, mut line_rx) = mpsc::unbounded_channel();
     child.set_tools(tools);
-    let self_started = child.attach_turn(line_tx);
+    let self_started = child.attach_turn(line_tx, out);
     let adopt_only = user_line.is_none();
     // Drop results left over from an earlier, cancelled turn.
     while results.try_recv().is_ok() {}
@@ -208,7 +204,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     }
 
     if let Some(user_line) = &user_line {
-        let write = tokio::time::timeout(PROMPT_WRITE_LIMIT, child.send(user_line));
+        let write = tokio::time::timeout(process::WRITE_LIMIT, child.write(user_line));
         let failed = tokio::select! {
             biased;
             written = write => match written {
@@ -218,7 +214,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     let tail = if tail.is_empty() { err.to_string() } else { tail };
                     Some((TurnEnd::Exited(tail), false))
                 }
-                Err(_) => Some((TurnEnd::Exited("it stopped reading its input".into()), true)),
+                Err(_) => Some((TurnEnd::Exited(process::UNREAD.into()), true)),
             },
             _ = out.closed() => Some((TurnEnd::Cancelled, true)),
         };

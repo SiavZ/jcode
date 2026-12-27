@@ -125,6 +125,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         stdin: Mutex::new(Some(stdin)),
         child: Mutex::new(Some(child)),
         turn_tx: StdMutex::new(None),
+        turn_out: StdMutex::new(None),
         pending: StdMutex::new(HashMap::new()),
         stderr_tail: stderr_tail.clone(),
         tasks: crate::tasks::NativeTasks::default(),

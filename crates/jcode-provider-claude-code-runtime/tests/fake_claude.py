@@ -57,7 +57,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from fake_claude_startup import (agent_call, before_exit, crash, initialize, late_host, mcp_handshake, send, set_mode, stall, start,
+from fake_claude_startup import (agent_call, before_exit, crash, deaf, initialize, late_host, mcp_handshake, send, set_mode, stall, start,
                                  usage)
 from fake_claude_steer import Steps
 
@@ -182,6 +182,10 @@ def turn(msg):
           "tools": ["Read", "Write", "Bash"] + [f"mcp__jcode__{t}" for t in mcp_tools]})
 
     if cmd == "late-host": return late_host(state_dir, read_line, handle_host_control, control_request, wait_response, lambda t: (assistant_text(t), result(user_uuid)))
+    if cmd == "deaf":  # Stops reading inside its turn, a tool still open. `asks`: a jcode tool.
+        lifecycle("started"), read("toolu_deaf", None) if "asks" not in words else control_request({"subtype": "mcp_message", "server_name": "jcode", "message": {
+            "method": "tools/call", "jsonrpc": "2.0", "id": 4, "params": {"name": "echo", "arguments": {"text": "x"}}}})
+        return deaf(state_dir)
     if cmd == "agent": return agent_call(words[1:], control_request, wait_response, lambda t, end=True: (assistant_text(t), end and result(user_uuid)))
     if cmd == "text":
         mid = "msg_text1"

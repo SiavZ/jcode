@@ -6,6 +6,7 @@
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/background.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/control.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process/input.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/self_turn.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/settings.rs
@@ -22,6 +23,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/probe.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process/input.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
@@ -36,7 +38,9 @@
 //! turn's channel. Control requests that need no turn state are answered by
 //! the reader itself so a child never stalls between turns.
 
+mod input;
 mod launch;
+pub(crate) use input::{UNREAD, WRITE_LIMIT};
 pub(crate) use launch::detach_turn;
 pub use launch::spawn;
 
@@ -48,7 +52,7 @@ use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
-use jcode_message_types::ToolDefinition;
+use jcode_message_types::{StreamEvent, ToolDefinition};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin};
@@ -169,6 +173,8 @@ pub struct ChildHandle {
     child: Mutex<Option<Child>>,
     /// Sender for the active turn, if any.
     turn_tx: StdMutex<Option<mpsc::UnboundedSender<ChildEvent>>>,
+    /// The latest turn's consumer, which leaves when the user presses Stop.
+    turn_out: StdMutex<Option<mpsc::WeakSender<Result<StreamEvent>>>>,
     /// Pending host -> child control requests awaiting a response.
     pending: StdMutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>,
     stderr_tail: Arc<StdMutex<String>>,
@@ -238,25 +244,11 @@ impl ChildHandle {
         self.launch.spec.session.session_id()
     }
 
-    /// Write one JSON line to the child's stdin.
-    pub async fn send(&self, value: &Value) -> Result<()> {
-        let mut guard = self.stdin.lock().await;
-        let stdin = guard.as_mut().context("Claude Code stdin is closed")?;
-        let mut line = serde_json::to_string(value)?;
-        line.push('\n');
-        stdin
-            .write_all(line.as_bytes())
-            .await
-            .context("write to Claude Code stdin")?;
-        stdin.flush().await.context("flush Claude Code stdin")?;
-        Ok(())
-    }
-
     /// `initialize`, on a child that nothing else uses yet: its write counts into
     /// the limit too, as a CLI that reads nothing blocks a long one. A timeout
     /// can leave half a line on stdin, so the caller must kill the child.
     async fn initialize(&self, request: Value) -> Result<Value> {
-        let answer = self.control(request, INITIALIZE_TIMEOUT);
+        let answer = self.ask(request, INITIALIZE_TIMEOUT, Duration::MAX);
         match tokio::time::timeout(INITIALIZE_TIMEOUT, answer).await {
             Ok(answer) => answer,
             Err(_) => {
@@ -269,13 +261,15 @@ impl ChildHandle {
     /// Send a host control request and wait for its response. `timeout` starts
     /// after the write: one cut short would break the lines that follow it.
     pub async fn control(&self, request: Value, timeout: Duration) -> Result<Value> {
+        self.ask(request, timeout, WRITE_LIMIT).await
+    }
+
+    async fn ask(&self, request: Value, timeout: Duration, write: Duration) -> Result<Value> {
         let request_id = format!("jcode-{}", uuid::Uuid::new_v4());
         let (tx, rx) = oneshot::channel();
         lock(&self.pending).insert(request_id.clone(), tx);
-        if let Err(err) = self
-            .send(&control::control_request(&request_id, request))
-            .await
-        {
+        let line = control::control_request(&request_id, request);
+        if let Err(err) = self.send_within(&line, write).await {
             lock(&self.pending).remove(&request_id);
             return Err(err);
         }
@@ -296,7 +290,12 @@ impl ChildHandle {
     /// Route stdout lines to `tx` until the turn detaches. Lines of turns
     /// Claude Code started on its own are replayed first; returns whether there
     /// was such a turn to adopt.
-    pub fn attach_turn(&self, tx: mpsc::UnboundedSender<ChildEvent>) -> bool {
+    pub fn attach_turn(
+        &self,
+        tx: mpsc::UnboundedSender<ChildEvent>,
+        out: &mpsc::Sender<Result<StreamEvent>>,
+    ) -> bool {
+        *lock(&self.turn_out) = Some(out.downgrade());
         let mut self_turns = lock(&self.self_turns);
         let (held, present) = self_turns.take_for_attach();
         // This turn shows the held output, so wakes sent for it are stale.

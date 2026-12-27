@@ -1359,6 +1359,7 @@
       "registrations": ["lib.rs mod process"],
       "outbound": [
         {"target": "crates/jcode-provider-claude-code-runtime/src/process/launch.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod launch", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/process/input.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod input", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/control.rs", "kind": "static", "usage": "runtime", "evidence": "control_request"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/settings.rs", "kind": "static", "usage": "runtime", "evidence": "SpawnSpec"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/self_turn.rs", "kind": "static", "usage": "runtime", "evidence": "split_wakes"},
@@ -1372,6 +1373,26 @@
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::io, tokio::process, tokio::sync, tokio::time::timeout"},
         {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "uuid::Uuid::new_v4"},
         {"target": "external: libc", "kind": "static", "usage": "runtime", "evidence": "libc::kill, libc::pid_t, libc::SIGTERM"}
+      ]
+    },
+    "crates/jcode-provider-claude-code-runtime/src/process/input.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "bounded child input",
+      "build_identity": "jcode-provider-claude-code-runtime",
+      "reusable": true,
+      "purpose": "Write lines to the CLI's stdin and end a write the CLI does not read.",
+      "invariants": "A line cut short is the last one this CLI gets. It is shut down, and an attached turn learns why.",
+      "public_api": ["send"],
+      "tests": ["crates/jcode-provider-claude-code-runtime/tests/cases/unread.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/init_timeout.rs", "crates/jcode-provider-claude-code-runtime/src/tasks_process_tests.rs"],
+      "registrations": ["process.rs mod input"],
+      "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "ChildHandle"},
+        {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::logging::debug, jcode_base::logging::warn"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::to_string"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow!"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::select!, tokio::time::sleep"}
       ]
     },
     "crates/jcode-provider-claude-code-runtime/src/process/launch.rs": {

@@ -155,6 +155,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/probe.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/process.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process/input.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/prompt.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/provider.rs

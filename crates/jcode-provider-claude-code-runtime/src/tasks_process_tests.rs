@@ -85,7 +85,8 @@ for raw in sys.stdin:
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
     let child = spawn_script(temp.path(), &script).await;
     let (sender, mut receiver) = mpsc::unbounded_channel();
-    child.attach_turn(sender);
+    let (out, _events) = mpsc::channel(1);
+    child.attach_turn(sender, &out);
     child
         .control(json!({"subtype":"task_probe"}), Duration::from_secs(3))
         .await

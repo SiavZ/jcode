@@ -2,6 +2,9 @@
 // Invariants: A launch hangs only after it read `initialize`; the 60 s limits pass on tokio's clock, all process I/O in real time.
 use super::*;
 
+#[path = "unread.rs"]
+mod unread;
+
 const LATE: &str = "Claude Code did not answer a control request in time";
 
 /// The next `launches` launches read `initialize` and never answer it.
@@ -427,7 +430,8 @@ async fn past_the_limit(
     let clock = async {
         for _ in 0..15 {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            if !process_state(&pids(fake, "hung")[0]).is_empty() {
+            let hung = pids(fake, "hung");
+            if hung.iter().any(|pid| !process_state(pid).is_empty()) {
                 tokio::time::pause();
                 tokio::time::advance(Duration::from_secs(61)).await;
                 tokio::time::resume();
