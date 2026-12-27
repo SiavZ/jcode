@@ -217,6 +217,44 @@ fn native_tool_results_are_recognized_and_changed_results_diverge() {
     assert_eq!(seen.missing_start(&messages), Err(Some(3)));
 }
 
+/// A file written in one call is part of the call's input. It must not cost the
+/// session its checkpoint.
+#[test]
+fn a_large_tool_input_is_recognized() {
+    let content = "x".repeat(2 * 1024 * 1024);
+    let input = json!({"file_path": "/tmp/big", "content": content});
+    let mut native = NativeHistory::default();
+    native.observe(&StreamEvent::ToolUseStart {
+        id: "tool-1".into(),
+        name: "Write".into(),
+    });
+    let streamed = input.to_string();
+    for part in streamed.as_bytes().chunks(4096) {
+        let part = String::from_utf8(part.to_vec()).unwrap();
+        native.observe(&StreamEvent::ToolInputDelta(part));
+    }
+    native.observe(&StreamEvent::ToolUseEnd);
+    native.observe(&StreamEvent::ToolResult {
+        tool_use_id: "tool-1".into(),
+        content: "written".into(),
+        is_error: false,
+    });
+    let seen = SeenHistory::new(&[Message::user("first")], native);
+    let call = ContentBlock::ToolUse {
+        id: "tool-1".into(),
+        name: "Write".into(),
+        input,
+        thought_signature: None,
+    };
+    let messages = [
+        Message::user("first"),
+        message(Role::Assistant, vec![call]),
+        Message::tool_result("tool-1", "written", false),
+        Message::user("next"),
+    ];
+    assert_eq!(seen.missing_start(&messages), Ok(3));
+}
+
 #[test]
 fn native_checkpoint_memory_is_capped_and_overflow_forces_reseeding() {
     let mut native = NativeHistory::default();

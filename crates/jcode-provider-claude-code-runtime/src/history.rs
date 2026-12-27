@@ -28,7 +28,10 @@ use serde::Serialize;
 /// Digests kept of one turn, about 150 KB at the cap. Long tool turns are
 /// common; a turn past the cap cannot be checked and forces a new session.
 const MAX_NATIVE_TOOLS: usize = 4096;
-const MAX_TOOL_INPUT_BYTES: usize = 64 * 1024;
+/// Input of one call, held only until the call is complete and then kept as a
+/// digest. A file written in one call is all in it. A longer input cannot be
+/// checked and forces a new session too.
+const MAX_TOOL_INPUT_BYTES: usize = 4 * 1024 * 1024;
 
 #[cfg(test)]
 #[path = "history_tests.rs"]
