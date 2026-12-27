@@ -125,7 +125,7 @@ pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
     write_bytes_inner(path, bytes, true, false)
 }
 
-#[cfg(debug_assertions)]
+#[cfg(feature = "test-support")]
 thread_local! {
     /// Synced writes of this thread. A sync leaves no trace a test could read.
     pub static SYNCED_WRITES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -196,7 +196,7 @@ fn write_atomic_inner(
 
         if durable {
             file.sync_all()?;
-            #[cfg(debug_assertions)]
+            #[cfg(feature = "test-support")]
             SYNCED_WRITES.set(SYNCED_WRITES.get() + 1);
         }
 
@@ -357,7 +357,7 @@ pub fn sync_written(files: &[&Path]) -> Result<()> {
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(error) => return Err(error.into()),
         }
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "test-support")]
         SYNCED_WRITES.set(SYNCED_WRITES.get() + 1);
     }
     // The names too: a first journal line creates its file.

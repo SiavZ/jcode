@@ -158,6 +158,8 @@ global-hotkey = "0.7"
 
 [dev-dependencies]
 jcode-alloc-counter = { path = "../jcode-alloc-counter" }
+# Tests count the writes that were synced to the disk.
+jcode-storage = { path = "../jcode-storage", features = ["test-support"] }
 # The browserless login integration test installs the real terminal presenter.
 jcode-terminal-prompt = { path = "../jcode-terminal-prompt" }
 # Dev-only cycle (cargo permits dev-dependencies on dependents): base's
