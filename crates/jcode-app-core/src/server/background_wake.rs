@@ -123,13 +123,14 @@ pub(in crate::server) async fn dispatch_swarm_worker_report(
     soft_interrupt_queues: &SessionInterruptQueues,
     swarm: LiveTurnSwarmContext,
 ) {
-    // Do not revive a coordinator that the user explicitly stopped.
+    // Do not revive a coordinator that the user explicitly stopped. One whose
+    // last turn failed was not stopped, and its report would be lost here.
     if swarm
         .members
         .read()
         .await
         .get(&event.session_id)
-        .is_none_or(|member| matches!(member.status.as_str(), "stopped" | "crashed" | "failed"))
+        .is_none_or(|member| matches!(member.status.as_str(), "stopped" | "crashed"))
     {
         return;
     }

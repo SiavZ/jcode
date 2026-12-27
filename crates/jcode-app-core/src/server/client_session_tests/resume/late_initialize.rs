@@ -367,3 +367,51 @@ fn a_stopped_follow_up_is_not_sent() {
     });
     assert_eq!(cli.delivered("the delegate ended"), 0);
 }
+
+/// The failed follow-up leaves its session `failed`. Nobody stopped it, so a
+/// worker report that arrives then runs there.
+#[test]
+fn a_worker_report_after_the_failure_reaches_the_session() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let (cli, id) = (FakeCli::new(), idle_session());
+    let fake = cli.clone();
+    let (status, queued) = clocked_daemon(move |server| async move {
+        let mut client = idle(&server, &fake, &id).await;
+        fake.hang(ALL);
+        let run = async {
+            start_turn(&server, &id, "text the delegate ended").await;
+            fake.time_out(ALL).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let status = status(&server, &id).await;
+            let report = crate::bus::SwarmWorkerReported {
+                session_id: id.clone(),
+                worker_session_id: "worker".into(),
+                notification: "text the worker reported".into(),
+            };
+            crate::server::background_tasks::dispatch_swarm_worker_report(
+                &report,
+                &server.sessions,
+                &server.soft_interrupt_queues,
+                context(&server),
+            )
+            .await;
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let agent = server.sessions.read().await[&id].clone();
+            let queued = agent
+                .lock()
+                .await
+                .soft_interrupt_queue()
+                .lock()
+                .unwrap()
+                .len();
+            (status, queued)
+        };
+        told(&mut client, run).await.0
+    });
+    let delivered = cli.delivered("the worker reported");
+    assert_eq!(
+        (delivered, queued),
+        (1, 0),
+        "(delivered, queued), session {status}"
+    );
+}
