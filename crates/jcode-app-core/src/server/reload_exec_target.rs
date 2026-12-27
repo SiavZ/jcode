@@ -332,30 +332,26 @@ fn reload_exec_target(is_selfdev_session: bool) -> Option<(PathBuf, &'static str
     }
 }
 
-/// The reload target, or the running build when that one cannot be started.
-/// The caller asks before it stops anything: once the sessions are stopped and
-/// the sockets gone, a build that does not run leaves nobody to serve them.
+/// The reload target, or why there is none that can run. Ask before a reload is
+/// announced or anything is stopped: once the sessions are stopped and the
+/// sockets gone, a build that does not run leaves nobody to serve them.
 pub(crate) async fn startable_reload_target(
     is_selfdev_session: bool,
-) -> Option<(PathBuf, &'static str)> {
-    let (target, label) = reload_exec_target(is_selfdev_session)?;
-    let Some(reason) = start_failure(&target).await else {
-        return Some((target, label));
-    };
-    let running = running_server_binary().filter(|running| {
-        build::resolve_binary_payload(running) != build::resolve_binary_payload(&target)
-    });
-    let Some(running) = running else {
-        return Some((target, label));
-    };
-    crate::logging::error(&format!(
-        "Reload target {target:?} cannot be started ({reason}); restarting {running:?} instead"
-    ));
-    // The label also decides which launch flags are passed on.
-    Some((running, label))
+) -> Result<(PathBuf, &'static str), String> {
+    let target = reload_exec_target(is_selfdev_session).ok_or("no reloadable binary found")?;
+    // A test session never runs its target.
+    if !jcode_build_support::is_selfdev_test_session()
+        && let Some(reason) = start_failure(&target.0).await
+    {
+        let refusal = format!("{} cannot be started: {reason}", target.0.display());
+        crate::logging::error(&format!("Reload refused: {refusal}"));
+        return Err(refusal);
+    }
+    Ok(target)
 }
 
 /// Why `binary` cannot run, if that is certain. A slow answer is no failure.
+/// The limit stays below the 15 seconds a self-dev reload waits for its answer.
 async fn start_failure(binary: &Path) -> Option<String> {
     let mut probe = jcode_env::tokio_command(binary);
     probe
@@ -365,7 +361,7 @@ async fn start_failure(binary: &Path) -> Option<String> {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
-    match tokio::time::timeout(std::time::Duration::from_secs(20), probe.status()).await {
+    match tokio::time::timeout(std::time::Duration::from_secs(10), probe.status()).await {
         Ok(Ok(status)) if !status.success() => Some(status.to_string()),
         Ok(Err(error)) => Some(error.to_string()),
         _ => None,

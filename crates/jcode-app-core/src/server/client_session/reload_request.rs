@@ -63,10 +63,6 @@ pub(in crate::server) async fn handle_reload(
     // await_reload_signal can publish it on a hosted daemon.
     let hosted = crate::server::reload::hosted_daemon();
     let deferred = crate::server::reload::hosted_reload_busy();
-    if !hosted {
-        mark_remote_reload_started(&request_id);
-    }
-
     let (triggering_session, prefer_selfdev_binary) = match agent.try_lock() {
         Ok(agent_guard) => (
             Some(agent_guard.session_id().to_string()),
@@ -81,6 +77,15 @@ pub(in crate::server) async fn handle_reload(
         }
     };
 
+    if !hosted {
+        if let Err(refusal) = crate::server::startable_reload_target(prefer_selfdev_binary).await {
+            send_event_to_targets([client_event_tx], reload_refused(refusal));
+            send_event_to_targets([client_event_tx], ServerEvent::Done { id });
+            return;
+        }
+        mark_remote_reload_started(&request_id);
+    }
+
     let notice = if deferred {
         Some(ServerEvent::ReloadProgress {
             step: "deferred".into(),
@@ -88,7 +93,10 @@ pub(in crate::server) async fn handle_reload(
             success: None,
             output: None,
         })
-    } else if !hosted && notify_reloading(swarm_members).await == 0 {
+    } else if !hosted
+        && notify_live_clients(swarm_members, ServerEvent::Reloading { new_socket: None }).await
+            == 0
+    {
         Some(ServerEvent::Reloading { new_socket: None })
     } else {
         None

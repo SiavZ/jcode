@@ -228,6 +228,25 @@ pub(super) async fn await_reload_signal(
             None
         };
         let reload_started = std::time::Instant::now();
+        let (binary, label) =
+            match super::startable_reload_target(signal.prefer_selfdev_binary).await {
+                Ok(target) => target,
+                Err(refusal) => {
+                    crate::server::write_reload_state(
+                        &signal.request_id,
+                        &signal.hash,
+                        crate::server::ReloadPhase::Failed,
+                        Some(refusal.clone()),
+                    );
+                    super::acknowledge_reload_signal(&signal);
+                    super::client_session::notify_live_clients(
+                        &swarm_members,
+                        super::client_session::reload_refused(refusal),
+                    )
+                    .await;
+                    continue;
+                }
+            };
         crate::server::write_reload_state(
             &signal.request_id,
             &signal.hash,
@@ -236,7 +255,11 @@ pub(super) async fn await_reload_signal(
         );
         super::acknowledge_reload_signal(&signal);
         if hosted_idle.is_some() {
-            super::client_session::notify_reloading(&swarm_members).await;
+            super::client_session::notify_live_clients(
+                &swarm_members,
+                crate::protocol::ServerEvent::Reloading { new_socket: None },
+            )
+            .await;
         }
 
         if jcode_env::var("JCODE_TEST_SESSION")
@@ -252,7 +275,6 @@ pub(super) async fn await_reload_signal(
             continue;
         }
 
-        let target = super::startable_reload_target(signal.prefer_selfdev_binary).await;
         persist_reload_recovery_intents(
             &signal.request_id,
             &swarm_members,
@@ -332,69 +354,58 @@ pub(super) async fn await_reload_signal(
             serde_json::json!({ "count": stopped }),
         );
 
-        if let Some((binary, label)) = target {
-            if binary.exists() {
-                let socket = super::socket_path();
-                crate::logging::info(&format!(
-                    "Server: exec'ing into {} binary {:?} (socket: {:?}, prep={}ms, state={})",
-                    label,
-                    binary,
-                    socket,
-                    reload_started.elapsed().as_millis(),
-                    crate::server::reload_state_summary(std::time::Duration::from_secs(60))
-                ));
-                super::reload_trace::record_value(
-                    &signal.request_id,
-                    "exec_start",
-                    serde_json::json!({
-                        "binary_label": label,
-                        "binary": binary,
-                        "socket": socket,
-                        "elapsed_ms": reload_started.elapsed().as_millis(),
-                    }),
-                );
-                let mut cmd = ProcessCommand::new(&binary);
-                if label == "managed-cloud" {
-                    cmd.args(inherited_serve_flags(std::env::args()));
-                }
-                super::lifecycle::append_reexec_serve_args(&mut cmd, &socket);
-                // Auto provider detection is dominated by credential-file probes.
-                // The replacement process is the same trusted daemon with the same
-                // environment, so carry the already-resolved, non-secret status
-                // snapshot across exec instead of repeating those probes while the
-                // socket is unavailable. Provider credentials themselves are still
-                // loaded normally when their runtimes are constructed or used.
-                if let Ok(auth_status) =
-                    serde_json::to_string(&crate::auth::AuthStatus::check_fast())
-                {
-                    cmd.env("JCODE_RELOAD_AUTH_STATUS", auth_status);
-                }
-                prepare_server_exec(&mut cmd, &socket);
-                let err = crate::platform::replace_process(&mut cmd);
-                crate::server::write_reload_state(
-                    &signal.request_id,
-                    &signal.hash,
-                    crate::server::ReloadPhase::Failed,
-                    Some(err.to_string()),
-                );
-                crate::logging::error(&format!(
-                    "Failed to exec into {} {:?}: {}",
-                    label, binary, err
-                ));
-            } else {
-                crate::server::write_reload_state(
-                    &signal.request_id,
-                    &signal.hash,
-                    crate::server::ReloadPhase::Failed,
-                    Some(format!("missing binary: {}", binary.display())),
-                );
+        if binary.exists() {
+            let socket = super::socket_path();
+            crate::logging::info(&format!(
+                "Server: exec'ing into {} binary {:?} (socket: {:?}, prep={}ms, state={})",
+                label,
+                binary,
+                socket,
+                reload_started.elapsed().as_millis(),
+                crate::server::reload_state_summary(std::time::Duration::from_secs(60))
+            ));
+            super::reload_trace::record_value(
+                &signal.request_id,
+                "exec_start",
+                serde_json::json!({
+                    "binary_label": label,
+                    "binary": binary,
+                    "socket": socket,
+                    "elapsed_ms": reload_started.elapsed().as_millis(),
+                }),
+            );
+            let mut cmd = ProcessCommand::new(&binary);
+            if label == "managed-cloud" {
+                cmd.args(inherited_serve_flags(std::env::args()));
             }
+            super::lifecycle::append_reexec_serve_args(&mut cmd, &socket);
+            // Auto provider detection is dominated by credential-file probes.
+            // The replacement process is the same trusted daemon with the same
+            // environment, so carry the already-resolved, non-secret status
+            // snapshot across exec instead of repeating those probes while the
+            // socket is unavailable. Provider credentials themselves are still
+            // loaded normally when their runtimes are constructed or used.
+            if let Ok(auth_status) = serde_json::to_string(&crate::auth::AuthStatus::check_fast()) {
+                cmd.env("JCODE_RELOAD_AUTH_STATUS", auth_status);
+            }
+            prepare_server_exec(&mut cmd, &socket);
+            let err = crate::platform::replace_process(&mut cmd);
+            crate::server::write_reload_state(
+                &signal.request_id,
+                &signal.hash,
+                crate::server::ReloadPhase::Failed,
+                Some(err.to_string()),
+            );
+            crate::logging::error(&format!(
+                "Failed to exec into {} {:?}: {}",
+                label, binary, err
+            ));
         } else {
             crate::server::write_reload_state(
                 &signal.request_id,
                 &signal.hash,
                 crate::server::ReloadPhase::Failed,
-                Some("no reloadable binary found".to_string()),
+                Some(format!("missing binary: {}", binary.display())),
             );
         }
         std::process::exit(42);

@@ -365,8 +365,18 @@ use subscription_readiness::{prewarm_idle_agent, subscribe_should_mark_ready};
 mod client_session_rename;
 use client_session_rename::{reclaim_coordinator_slot_on_resume, rename_swarm_member_session};
 
-pub(super) async fn notify_reloading(
+pub(super) fn reload_refused(refusal: String) -> ServerEvent {
+    ServerEvent::ReloadProgress {
+        step: "failed".into(),
+        message: format!("The server goes on without a reload: {refusal}"),
+        success: Some(false),
+        output: None,
+    }
+}
+
+pub(super) async fn notify_live_clients(
     swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+    event: ServerEvent,
 ) -> usize {
     let live_sessions = {
         let members = swarm_members.read().await;
@@ -384,12 +394,7 @@ pub(super) async fn notify_reloading(
 
     let mut delivered = 0;
     for session_id in &live_sessions {
-        delivered += fanout_live_client_event(
-            swarm_members,
-            session_id,
-            ServerEvent::Reloading { new_socket: None },
-        )
-        .await;
+        delivered += fanout_live_client_event(swarm_members, session_id, event.clone()).await;
     }
     crate::logging::info(&format!(
         "Server reload: notified {delivered} clients across {} sessions",

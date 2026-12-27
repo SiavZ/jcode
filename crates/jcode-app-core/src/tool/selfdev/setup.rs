@@ -309,7 +309,11 @@ impl SelfDevTool {
         let request_id = server::send_reload_signal(hash.clone(), None, false);
         let timeout = std::time::Duration::from_secs(SelfDevTool::reload_timeout_secs());
 
-        match server::wait_for_reload_ack(&request_id, timeout).await {
+        let ack = server::wait_for_reload_ack(&request_id, timeout).await;
+        if let Some(refusal) = server::reload_refusal(&request_id) {
+            anyhow::bail!("The server goes on without a reload: {refusal}");
+        }
+        match ack {
             Ok(ack) => Ok(ToolOutput::new(format!(
                 "Reload initiated into build {}. The server is restarting into the newer binary.",
                 ack.hash

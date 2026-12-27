@@ -235,6 +235,11 @@ pub(super) async fn run_server_reload_command_to(
                     detail: message,
                 });
             }
+            Ok(ServerEvent::ReloadProgress {
+                message,
+                success: Some(false),
+                ..
+            }) => anyhow::bail!("server reload failed: {message}"),
             Ok(ServerEvent::ReloadProgress { .. }) => {}
             Ok(ServerEvent::Done { id }) if id == request_id => break,
             Ok(ServerEvent::Error { id, message, .. }) if id == request_id => {

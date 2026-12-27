@@ -206,6 +206,24 @@ pub(in crate::tui::app) async fn handle_remote_event<B: Backend>(
             process_remote_followups(app, remote).await;
             Ok((RemoteEventOutcome::Continue, needs_redraw))
         }
+        // No restart is coming: stop waiting for one, and take the history that
+        // was put off for it without asking for the same reload again.
+        RemoteRead::Event(
+            event @ ServerEvent::ReloadProgress {
+                success: Some(false),
+                ..
+            },
+        ) => {
+            state.server_reload_in_progress = false;
+            state.last_disconnect_reason = None;
+            app.server_auto_reload_attempts = MAX_AUTO_SERVER_RELOADS;
+            let needs_redraw = handle_server_event(app, event, remote);
+            if !remote.has_loaded_history() {
+                remote.request_history().await?;
+            }
+            process_remote_followups(app, remote).await;
+            Ok((RemoteEventOutcome::Continue, needs_redraw))
+        }
         RemoteRead::Event(ServerEvent::ClientDebugRequest { id, command }) => {
             // Frame-oriented debug commands used to enable visual debugging and
             // immediately read the frame buffer. On the first request the buffer

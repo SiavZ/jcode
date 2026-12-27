@@ -17,13 +17,15 @@ use std::os::unix::fs::PermissionsExt;
 async fn a_reload_into_a_build_that_cannot_start_keeps_the_daemon() -> Result<()> {
     let _env = setup_test_env()?;
     let mut wrong = Vec::new();
-    for (case, build, mode) in [
+    for (case, build, mode, in_place) in [
         // An install that was cut off.
-        ("not executable", "half a build", 0o644),
+        ("not executable", "half a build", 0o644, false),
         // As when a library is missing or the system refuses the signature.
-        ("dies at once", "#!/bin/sh\nexit 1\n", 0o755),
+        ("dies at once", "#!/bin/sh\nexit 1\n", 0o755, false),
+        // The daemon's own file was replaced, so no build is left to run.
+        ("own file replaced", "#!/bin/sh\nexit 1\n", 0o755, true),
     ] {
-        if let Err(error) = reload_into(build, mode).await {
+        if let Err(error) = reload_into(build, mode, in_place).await {
             wrong.push(format!("{case}: {error:#}"));
         }
     }
@@ -31,7 +33,7 @@ async fn a_reload_into_a_build_that_cannot_start_keeps_the_daemon() -> Result<()
     Ok(())
 }
 
-async fn reload_into(build: &str, mode: u32) -> Result<()> {
+async fn reload_into(build: &str, mode: u32, in_place: bool) -> Result<()> {
     let root = tempfile::Builder::new()
         .prefix("jcode-reload-fallback-")
         .tempdir()?;
@@ -40,7 +42,9 @@ async fn reload_into(build: &str, mode: u32) -> Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let (socket, debug) = (runtime.join("jcode.sock"), runtime.join("jcode-debug.sock"));
-    let mut child = jcode_env::command(env!("CARGO_BIN_EXE_jcode"))
+    let own = root.path().join("jcode");
+    std::fs::copy(env!("CARGO_BIN_EXE_jcode"), &own)?;
+    let mut child = jcode_env::command(&own)
         .args(["--no-update", "--socket"])
         .arg(&socket)
         .arg("serve")
@@ -61,28 +65,50 @@ async fn reload_into(build: &str, mode: u32) -> Result<()> {
         wait_for_server_ready(&socket, &debug).await?;
         // Newer than the running build, so a reload picks it.
         let stable = home.join("builds/stable/jcode");
-        std::fs::create_dir_all(stable.parent().unwrap())?;
-        std::fs::write(&stable, build)?;
-        std::fs::set_permissions(&stable, std::fs::Permissions::from_mode(mode))?;
+        let target = if in_place { &own } else { &stable };
+        std::fs::create_dir_all(target.parent().unwrap())?;
+        let new = root.path().join("new-build");
+        std::fs::write(&new, build)?;
+        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(mode))?;
+        std::fs::rename(&new, target)?;
 
         let mut client = wait_for_server_client(&socket).await?;
         client.subscribe().await?;
         client.reload().await?;
-        let gone = async { while client.read_event().await.is_ok() {} };
-        tokio::time::timeout(Duration::from_secs(120), gone).await?;
-        for _ in 0..1200 {
-            if let Some(status) = child.try_wait()? {
-                anyhow::bail!("the daemon is gone: {status}");
+        // The client hears that no reload comes, and is never told to wait for
+        // one: it would hold its prompts for a restart.
+        let told = async {
+            loop {
+                match client.read_event().await? {
+                    ServerEvent::Reloading { .. } => anyhow::bail!("told to wait"),
+                    ServerEvent::ReloadProgress { success, .. } => {
+                        anyhow::ensure!(success == Some(false), "told of a success");
+                        return Ok(());
+                    }
+                    _ => {}
+                }
             }
-            // Only a daemon that came up through a reload writes this.
-            let marker = std::fs::read_to_string(runtime.join("jcode.reload"));
-            if marker.is_ok_and(|marker| marker.contains("socket_ready")) {
-                wait_for_server_client(&socket).await?;
-                return Ok(());
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        match tokio::time::timeout(Duration::from_secs(120), told).await {
+            Ok(told) => told?,
+            Err(_) => anyhow::bail!("the client is not told"),
         }
-        anyhow::bail!("the daemon runs but did not reload")
+        let report = jcode_env::command(env!("CARGO_BIN_EXE_jcode"))
+            .args(["--no-update", "--socket"])
+            .arg(&socket)
+            .args(["server", "reload", "--force"])
+            .env("JCODE_HOME", &home)
+            .env("JCODE_RUNTIME_DIR", &runtime)
+            .output()?;
+        let said = String::from_utf8_lossy(&report.stderr).into_owned();
+        anyhow::ensure!(
+            !report.status.success() && said.contains("cannot be started"),
+            "`jcode server reload` said: {} {said}",
+            String::from_utf8_lossy(&report.stdout)
+        );
+        anyhow::ensure!(child.try_wait()?.is_none(), "the daemon is gone");
+        wait_for_server_client(&socket).await?;
+        Ok(())
     }
     .await;
     kill_child(&mut child);

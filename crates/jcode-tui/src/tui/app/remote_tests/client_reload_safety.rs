@@ -109,6 +109,65 @@ fn client_reload_safety_ordinary_startup_retains_history_reload_policy() {
     }
 }
 
+/// The daemon goes on when no build can be started. A client that deferred its
+/// history for the reload must take it now, and must not wait for a restart.
+#[test]
+fn client_reload_safety_refused_reload_ends_the_wait_and_loads_history() {
+    let mut app = create_test_app();
+    app.auto_server_reload = true;
+    app.client_binary_mtime = None;
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    rt.block_on(async {
+        let mut remote = RemoteConnection::dummy();
+        let mut peer = remote.take_dummy_peer().expect("isolated socketpair peer");
+        let backend = ratatui::backend::TestBackend::new(90, 20);
+        let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
+        let mut state = crate::tui::app::remote::RemoteRunState::default();
+        handle_server_event(&mut app, update_history("fresh-session"), &mut remote);
+        process_remote_followups(&mut app, &mut remote).await;
+        assert!(!remote.has_loaded_history());
+
+        for event in [
+            ServerEvent::Reloading { new_socket: None },
+            ServerEvent::ReloadProgress {
+                step: "failed".into(),
+                message: "no build can be started".into(),
+                success: Some(false),
+                output: None,
+            },
+        ] {
+            crate::tui::app::remote::handle_remote_event(
+                &mut app,
+                &mut terminal,
+                &mut remote,
+                &mut state,
+                crate::tui::backend::RemoteRead::Event(event),
+            )
+            .await
+            .expect("reload event");
+        }
+        assert!(!state.server_reload_in_progress, "no restart is coming");
+        // The answer still says that a newer build is installed.
+        handle_server_event(&mut app, update_history("fresh-session"), &mut remote);
+        assert!(remote.has_loaded_history(), "history was deferred again");
+
+        drop(remote);
+        let mut wire = String::new();
+        peer.read_to_string(&mut wire).await.expect("closed peer");
+        let requests: Vec<Request> = wire
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("request"))
+            .collect();
+        assert!(
+            matches!(
+                requests[..],
+                [Request::Reload { .. }, Request::GetHistory { .. }]
+            ),
+            "{wire}"
+        );
+    });
+}
+
 #[test]
 fn client_reload_safety_pending_auto_reload_writes_no_request() {
     let mut app = create_test_app();

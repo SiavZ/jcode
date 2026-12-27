@@ -428,6 +428,15 @@ impl SelfDevTool {
             server::reload_state_summary(std::time::Duration::from_secs(60))
         ));
 
+        if let Some(refusal) = server::reload_refusal(&request_id) {
+            // No restart comes, so nothing may report one later.
+            let _ = ReloadContext::load_for_session(session_id);
+            if !test_mode {
+                let _ = build::rollback_pending_activation_for_session(session_id);
+            }
+            anyhow::bail!("The server goes on without a reload: {refusal}");
+        }
+
         match execution_mode {
             ToolExecutionMode::Direct => {
                 if test_mode {

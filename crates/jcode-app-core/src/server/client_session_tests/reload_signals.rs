@@ -56,6 +56,7 @@ fn mark_remote_reload_started_writes_starting_marker() -> Result<()> {
 fn handle_reload_queues_signal_for_canary_session() -> Result<()> {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().map_err(|e| anyhow!(e))?;
+    let _test = jcode_env::EnvVarGuard::set("JCODE_TEST_SESSION", "1");
     let prev_runtime = jcode_env::var_os("JCODE_RUNTIME_DIR");
     crate::env::set_var("JCODE_RUNTIME_DIR", temp.path());
 
@@ -272,6 +273,7 @@ async fn forced_peer_reload_queues_without_interrupting_hosted_turn() -> Result<
 async fn handle_reload_does_not_wait_for_busy_agent_lock() -> Result<()> {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().map_err(|e| anyhow!(e))?;
+    let _test = jcode_env::EnvVarGuard::set("JCODE_TEST_SESSION", "1");
     let prev_runtime = jcode_env::var_os("JCODE_RUNTIME_DIR");
     crate::env::set_var("JCODE_RUNTIME_DIR", temp.path());
     let mut rx = crate::server::subscribe_reload_signal_for_tests();

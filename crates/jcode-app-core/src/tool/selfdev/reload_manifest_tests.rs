@@ -138,6 +138,49 @@ async fn synthetic_reload_preserves_manifest(override_home: bool, mode: ToolExec
     assert_eq!(std::fs::read(&manifest).unwrap(), original);
 }
 
+/// The server acknowledges a refusal too. Nothing restarts then, so the tool
+/// must fail and leave no note that reports a finished reload later.
+#[tokio::test]
+async fn a_refused_reload_fails_the_tool_and_leaves_no_context() {
+    let _storage_guard = crate::storage::lock_test_env();
+    let home = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set("JCODE_HOME", home.path());
+    let _runtime = EnvVarGuard::set("JCODE_RUNTIME_DIR", home.path());
+    let _test = EnvVarGuard::set("JCODE_TEST_SESSION", "1");
+    let repo = create_repo_fixture();
+    for mode in [ToolExecutionMode::Direct, ToolExecutionMode::AgentTurn] {
+        let mut rx = server::subscribe_reload_signal_for_tests();
+        rx.borrow_and_update();
+        let refuser = tokio::spawn(async move {
+            while rx.changed().await.is_ok() {
+                if let Some(signal) = rx.borrow_and_update().clone() {
+                    server::write_reload_state(
+                        &signal.request_id,
+                        &signal.hash,
+                        server::ReloadPhase::Failed,
+                        Some("the build cannot be started".into()),
+                    );
+                    server::acknowledge_reload_signal(&signal);
+                }
+            }
+        });
+        let result = SelfDevTool::new()
+            .do_reload(None, "refused-reload", mode, Some(repo.path()), None)
+            .await;
+        refuser.abort();
+        let error = result.expect_err("a refused reload is no success");
+        assert!(
+            error.to_string().contains("the build cannot be started"),
+            "{error}"
+        );
+        assert!(
+            ReloadContext::peek_for_session("refused-reload")
+                .unwrap()
+                .is_none()
+        );
+    }
+}
+
 // jcode_env::home_dir honors HOME on Unix. Windows may resolve its known-folder
 // profile independently, so do not remove JCODE_HOME in that environment.
 #[cfg(unix)]

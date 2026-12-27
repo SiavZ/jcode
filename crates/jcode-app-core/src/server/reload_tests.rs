@@ -425,6 +425,57 @@ async fn graceful_shutdown_sessions_does_not_wait_on_running_sessions_without_si
         .expect("running sessions without shutdown signals should not consume the grace period");
 }
 
+/// The test binary rejects the arguments of the start check, so it stands for
+/// a build that cannot run.
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn a_refused_reload_is_told_and_never_announced() {
+    use crate::server::{ReloadPhase, ReloadState};
+    use jcode_env::EnvVarGuard;
+
+    let _env = crate::storage::lock_test_env();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
+    let _runtime = EnvVarGuard::set("JCODE_RUNTIME_DIR", temp.path());
+    let _real = EnvVarGuard::set("JCODE_TEST_SESSION", "0");
+    let limit = std::time::Duration::from_secs(120);
+    for hosted in ["serverless", ""] {
+        let _hosted = EnvVarGuard::set(crate::serverless_client::SERVERLESS_RUNTIME_ENV, hosted);
+        let (tx, mut events) = mpsc::unbounded_channel();
+        let mut window = member("window", "ready");
+        window.event_txs.insert("conn".into(), tx);
+        let listener = tokio::spawn(super::await_reload_signal(
+            Arc::new(crate::server::session_manager::SessionManager::from_agents(
+                HashMap::new(),
+            )),
+            Arc::new(RwLock::new(HashMap::from([("window".into(), window)]))),
+            Arc::new(RwLock::new(HashMap::new())),
+            broadcast::channel(8).0,
+        ));
+        // It ignores a signal that was sent before it listens.
+        tokio::task::yield_now().await;
+        let request = crate::server::send_reload_signal("hash".into(), None, false);
+        crate::server::wait_for_reload_ack(&request, limit)
+            .await
+            .expect("the caller is answered");
+        let event = tokio::time::timeout(limit, events.recv())
+            .await
+            .expect("the window is told");
+        assert!(
+            matches!(
+                event,
+                Some(crate::protocol::ServerEvent::ReloadProgress {
+                    success: Some(false),
+                    ..
+                })
+            ),
+            "hosted={hosted:?}: {event:?}"
+        );
+        assert_eq!(ReloadState::load().unwrap().phase, ReloadPhase::Failed);
+        listener.abort();
+    }
+}
+
 #[path = "reload_shutdown_tests.rs"]
 mod shutdown;
 #[path = "reload_shutdown_intent_tests.rs"]

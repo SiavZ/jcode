@@ -381,6 +381,14 @@ pub fn acknowledge_reload_signal(signal: &ReloadSignal) {
     }));
 }
 
+/// Why the server refused this request, if it did. It is written before the
+/// request is acknowledged.
+pub fn reload_refusal(request_id: &str) -> Option<String> {
+    ReloadState::load()
+        .filter(|state| state.phase == ReloadPhase::Failed && state.request_id == request_id)
+        .map(|state| state.detail.unwrap_or_default())
+}
+
 pub async fn wait_for_reload_ack(
     request_id: &str,
     timeout: std::time::Duration,
