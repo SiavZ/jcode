@@ -38,9 +38,7 @@ pub(in crate::server) async fn wait_until_follow_up_can_move(
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         let agent = agent.lock().await;
-        if !agent.provider_work_runs().await
-            && pick_failover_target(&agent, &message, &mut HashSet::new()).is_some()
-        {
+        if !agent.provider_work_runs().await && claude_code_account_is_ready(&agent, &message) {
             return;
         }
     }
@@ -87,10 +85,15 @@ pub(in crate::server) async fn retry_turn_with_server_failover(
         // provider would get the notice as a prompt. Another Claude Code account
         // is asked to go on with it instead (see `take_unfinished`), unless the
         // switch would end background work of the account's own process.
-        if agent.newest_input_is_wake()
-            && (!agent.on_claude_code() || agent.provider_work_runs().await)
-        {
-            break;
+        if agent.newest_input_is_wake() {
+            if !agent.on_claude_code() {
+                break;
+            }
+            if agent.provider_work_runs().await {
+                // It stays, but the refusal marks its account like any other.
+                pick_failover_target(agent, &message, &mut attempted_accounts);
+                break;
+            }
         }
         let Some(target) = pick_failover_target(agent, &message, &mut attempted_accounts) else {
             break;

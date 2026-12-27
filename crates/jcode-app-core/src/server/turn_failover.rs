@@ -195,6 +195,14 @@ fn target_pool_key(spec: &str, selection: Option<&RouteSelection>) -> Option<Str
         .or_else(|| route_pool_key(spec.split_once(':')?.0))
 }
 
+fn failover_enabled(error: &str) -> bool {
+    crate::config::Config::load()
+        .provider
+        .cross_provider_failover
+        == crate::config::CrossProviderFailoverMode::Countdown
+        && error_wants_failover(error)
+}
+
 /// Remember the failed account and pick the next pool-approved route, or
 /// `None` when automatic switching is disabled or nothing eligible remains.
 pub(super) fn pick_failover_target(
@@ -202,14 +210,7 @@ pub(super) fn pick_failover_target(
     error: &str,
     attempted_accounts: &mut HashSet<String>,
 ) -> Option<FailoverTarget> {
-    if crate::config::Config::load()
-        .provider
-        .cross_provider_failover
-        != crate::config::CrossProviderFailoverMode::Countdown
-    {
-        return None;
-    }
-    if !error_wants_failover(error) {
+    if !failover_enabled(error) {
         return None;
     }
     let routes = agent.model_routes();
@@ -320,6 +321,12 @@ fn pick_claude_code_instance(
         selection: Some(selection),
         label: describe_route(&route),
     })
+}
+
+/// Whether a turn that failed with `error` could go on on another Claude Code
+/// account now. Only looks: the refusal has marked the spent account already.
+fn claude_code_account_is_ready(agent: &Agent, error: &str) -> bool {
+    failover_enabled(error) && pick_claude_code_instance(agent, &agent.model_routes(), "").is_some()
 }
 
 /// Whether this window's same-provider account policy allows an automatic

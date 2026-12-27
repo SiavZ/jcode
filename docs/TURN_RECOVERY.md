@@ -320,7 +320,8 @@ Code: `src/cli/acp/`.
   Once a tool has started, even without a result, the turn stays where it is.
 - Such a failover does not change the assigned account. Clients are told the
   assigned one, and the session goes back to it after its reset once the
-  backup's process holds no background work. Which account is spent, and until
+  backup's process holds no background work. Only a refusal marks an account as
+  spent, not the search for one with room. Which account is spent, and until
   when, is kept in `JCODE_HOME/account_exhaustion.json`, so a daemon restart
   does not send a session back early. All Jcode processes of that folder share
   the file and only its owner can read it. A removed account leaves it. If the

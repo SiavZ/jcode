@@ -308,3 +308,85 @@ fn a_parked_follow_up_moves_when_the_background_task_ends() {
         assert_eq!(pin.as_deref(), Some(ids[1]));
     }
 }
+
+/// Looking for another account asks nothing of the spent one, so it says
+/// nothing new about its limit. The refusal marks it, also while the follow-up
+/// stays for a background task, and that mark ends with the reset it named.
+#[tokio::test]
+async fn looking_for_another_account_marks_nothing_as_spent() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let ids = ["cc-look-spent", "cc-look-full"];
+    let mut config = crate::config::Config::load();
+    config.provider.cross_provider_failover = crate::config::CrossProviderFailoverMode::Countdown;
+    config.provider.claude_code.instances = ["default", ids[0], ids[1]]
+        .map(|id| crate::config::ClaudeCodeInstanceConfig {
+            id: id.into(),
+            ..Default::default()
+        })
+        .into();
+    config.save().unwrap();
+    let limit = |at: i64| format!("weekly limit reached [account-usage-limit resets_at={at}]");
+    let others =
+        |reason: &str| crate::provider::claude_code_failover_instances(ids[1], reason, Some(true));
+    // The other account has no room, so every look finds nothing.
+    let spent = || !others("").iter().any(|id| id == ids[0]);
+    others(&limit(4102444800));
+    assert!(!spent());
+
+    let provider = ClaudeCodeInstances {
+        home: Default::default(),
+        task: Arc::new(StdMutex::new(Some(running_task()))),
+        instance: Arc::new(StdMutex::new(ids[0].into())),
+        ids,
+        spent: ids[0],
+        before_limit: BeforeLimit::BusyFollowUp,
+        calls: Default::default(),
+    };
+    let mut session = crate::session::Session::create(None, None);
+    session.add_message(
+        crate::message::Role::User,
+        vec![crate::message::ContentBlock::Text {
+            text: format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE),
+            cache_control: None,
+        }],
+    );
+    let (calls, task) = (Arc::clone(&provider.calls), Arc::clone(&provider.task));
+    let registry = crate::tool::Registry::empty();
+    let agent = Agent::new_with_session(Arc::new(provider), registry, session, None);
+    let agent = Arc::new(Mutex::new(agent));
+
+    let resets_at = chrono::Utc::now().timestamp() + 5;
+    let mut held = agent.lock().await;
+    let lease = held.claim_server_turn().unwrap();
+    let error = retry_turn_with_server_failover(
+        &mut held,
+        &lease,
+        Err(anyhow::anyhow!(limit(resets_at))),
+        None,
+        mpsc::unbounded_channel().0,
+    )
+    .await
+    .expect_err("it stays for the task");
+    drop(held);
+    let marked = spent();
+
+    let file = crate::storage::jcode_dir().unwrap();
+    let marks = || std::fs::read(file.join("account_exhaustion.json")).unwrap();
+    let saved = marks();
+    let looks = wait_until_follow_up_can_move(&agent, &error);
+    tokio::pin!(looks);
+    let second = std::time::Duration::from_secs(1);
+    // The first look finds the task running, the later ones find it ended.
+    assert!(tokio::time::timeout(second / 2, &mut looks).await.is_err());
+    *task.lock().unwrap() = None;
+    assert!(tokio::time::timeout(second * 2, &mut looks).await.is_err());
+    let rewritten = marks() != saved;
+    assert!(tokio::time::timeout(second * 5, &mut looks).await.is_err());
+    assert!(chrono::Utc::now().timestamp() > resets_at);
+    assert_eq!(
+        (marked, rewritten, spent()),
+        (true, false, false),
+        "(marked by the refusal, marked again by a look, spent after its reset)"
+    );
+    assert!(calls.lock().unwrap().is_empty());
+}
