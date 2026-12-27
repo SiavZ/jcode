@@ -15,6 +15,8 @@ use super::*;
 
 #[tokio::test]
 async fn do_reload_returns_after_ack_in_direct_mode() {
+    // The channel keeps one answer for the whole process.
+    let _storage_guard = crate::storage::lock_test_env();
     let request_id = server::send_reload_signal("direct-hash".to_string(), None, true);
     let waiter = tokio::spawn({
         let request_id = request_id.clone();

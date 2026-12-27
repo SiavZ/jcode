@@ -169,9 +169,10 @@ async fn a_refused_reload_fails_the_tool_and_leaves_no_context() {
             .await;
         refuser.abort();
         let error = result.expect_err("a refused reload is no success");
-        assert!(
-            error.to_string().contains("the build cannot be started"),
-            "{error}"
+        // The text of a timeout quotes the same reason.
+        assert_eq!(
+            error.to_string(),
+            "The server goes on without a reload: the build cannot be started"
         );
         assert!(
             ReloadContext::peek_for_session("refused-reload")
