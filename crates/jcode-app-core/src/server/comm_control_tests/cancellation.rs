@@ -448,7 +448,8 @@ async fn assigned_start_blocked_on_plan_never_revives_stopped_or_terminal_member
                 state.get_mut(&worker).unwrap().status = terminal.to_string();
             }
         })
-        .await;
+        .await
+        .unwrap();
         assert!(
             predecessor.cancelled.is_cancelled(),
             "actual Stop must own the old publication"

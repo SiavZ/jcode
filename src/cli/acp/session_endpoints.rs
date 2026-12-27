@@ -387,7 +387,13 @@ impl AcpRuntime {
         } else if let Err(error) = session_close::close_unattached(&session_id).await {
             crate::logging::warn(&format!("ACP close of {session_id} failed: {error:#}"));
             // A kept wait would send the closed session's request again.
-            crate::server::cancel_pending_resume(&session_id);
+            if let Err(error) = crate::server::stop_pending_resume(&session_id) {
+                self.client.cancel_session(&session_id);
+                let message = format!("Failed to stop the session's turn: {error:#}");
+                return self
+                    .write_error_value(id, JSONRPC_SERVER_ERROR, message)
+                    .await;
+            }
         }
         self.client.cancel_session(&session_id);
         self.write_result(id, json!({})).await?;

@@ -132,6 +132,17 @@ pub(super) async fn register_owned_durable_resume(
 /// Cancel the pending resume for `session_id`, if any. A user message
 /// supersedes the resume, and an explicit cancellation stops it.
 pub fn cancel_pending_resume(session_id: &str) -> bool {
+    cancel(session_id).0
+}
+
+/// [`cancel_pending_resume`] for a person's Stop. `Err`: nothing runs here any
+/// more, but the disk still holds the wait, so tell them.
+pub fn stop_pending_resume(session_id: &str) -> anyhow::Result<()> {
+    cancel(session_id).1
+}
+
+/// Whether there was a wait, and whether the disk took its end.
+fn cancel(session_id: &str) -> (bool, anyhow::Result<()>) {
     let mut pending = PENDING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -146,16 +157,16 @@ pub fn cancel_pending_resume(session_id: &str) -> bool {
     } else {
         durable::clear(session_id, None)
     };
-    let durable_removed = match record {
-        Ok(removed) => removed,
+    let (durable_removed, saved) = match record {
+        Ok(removed) => (removed, Ok(())),
         Err(error) => {
             crate::logging::error(&format!(
                 "Could not cancel durable provider wait for {session_id}: {error:#}"
             ));
-            false
+            (false, Err(error))
         }
     };
-    match removed {
+    let cancelled = match removed {
         Some((_, token, _)) => {
             crate::logging::info(&format!(
                 "Cancelled pending usage-limit resume for {session_id}: stopped or superseded"
@@ -164,7 +175,8 @@ pub fn cancel_pending_resume(session_id: &str) -> bool {
             true
         }
         None => durable_removed,
-    }
+    };
+    (cancelled, saved)
 }
 
 /// Sessions being unloaded that nobody stopped.

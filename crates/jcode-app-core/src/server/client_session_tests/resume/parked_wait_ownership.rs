@@ -280,6 +280,76 @@ fn clearing_the_session_ends_a_parked_wait() {
     assert!(usage_limit_resume::pending_state(&id).unwrap().is_none());
 }
 
+/// The disk takes neither the stop nor the removal of the record, so a restart
+/// would send the turn again. The person is told, and can stop it again.
+#[cfg(unix)]
+#[test]
+fn a_stop_the_disk_refuses_is_told_and_works_when_repeated() {
+    use std::os::unix::fs::PermissionsExt;
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let provider = ClaudeProvider::new(1);
+    let (id, _) = park_wake(&provider);
+    let waits = crate::storage::jcode_dir().unwrap().join("provider-waits");
+    let folder = move |mode| {
+        std::fs::set_permissions(&waits, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let (session, calls) = (id.clone(), provider.clone());
+    let told = daemon(&provider, move |server| async move {
+        let mut client = Client::connect(&server, &session, &[]).await;
+        client.until(parked).await;
+        let mut told = Vec::new();
+        for mode in [0o500, 0o700] {
+            folder(mode);
+            client.send(r#"{"type":"cancel","id":2}"#).await;
+            let failed = std::cell::Cell::new(false);
+            client
+                .until(|event| {
+                    if let ServerEvent::Notification { message, .. } = event {
+                        failed.set(failed.get() || message.contains("Stop it again"));
+                    }
+                    matches!(event, ServerEvent::Interrupted)
+                })
+                .await;
+            told.push(failed.get());
+        }
+        pass(3 * DAY).await;
+        assert_eq!(calls.calls(), 1, "still attached");
+        told
+    });
+    assert_eq!(told, [true, false], "told of a failed stop");
+    assert!(usage_limit_resume::pending_state(&id).unwrap().is_none());
+    let calls = provider.clone();
+    daemon(&provider, move |server| async move {
+        let _client = Client::connect(&server, &id, &[]).await;
+        pass(3 * DAY).await;
+        assert_eq!(calls.calls(), 1, "next daemon");
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn closing_an_unloaded_session_fails_while_the_disk_keeps_its_wait() {
+    use std::os::unix::fs::PermissionsExt;
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let provider = ClaudeProvider::new(1);
+    let (id, _) = park_wake(&provider);
+    let waits = crate::storage::jcode_dir().unwrap().join("provider-waits");
+    let session = id.clone();
+    daemon(&provider, move |server| async move {
+        let close = json!({"type":"cancel","id":9,"close":session}).to_string();
+        for (mode, closes) in [(0o500, false), (0o700, true)] {
+            std::fs::set_permissions(&waits, std::fs::Permissions::from_mode(mode)).unwrap();
+            let answer = |event: &ServerEvent| match event {
+                ServerEvent::Error { id: 9, .. } => !closes,
+                ServerEvent::Done { id: 9 } => closes,
+                _ => false,
+            };
+            Client::open(&server, &close).await.until(answer).await;
+        }
+    });
+    assert!(usage_limit_resume::pending_state(&id).unwrap().is_none());
+}
+
 /// The narrowest race: the restore has read the record, and owns nothing yet.
 #[test]
 fn cancel_beats_a_restore_that_already_read_the_record() {
@@ -306,7 +376,7 @@ fn cancel_beats_a_restore_that_already_read_the_record() {
             tokio::task::yield_now().await;
         }
         // It holds the agent, and waits for the member list behind this guard.
-        swarm::cancel_session_turn(&id).await;
+        swarm::cancel_session_turn(&id).await.unwrap();
         drop(members);
         assert!(restore.await.unwrap(), "the restore went ahead");
         pass(3 * DAY).await;

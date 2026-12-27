@@ -84,6 +84,61 @@ async fn cancelling_a_coordinator_cancels_waiting_descendant_without_active_turn
 
 use super::{cancel_active_turns, cancel_spawned_descendant_turns, swarm_descendants};
 
+/// The coordinator's client is told when the disk keeps a stopped worker's
+/// wait, and stopping again ends it.
+#[cfg(unix)]
+#[allow(
+    clippy::await_holding_lock,
+    reason = "test environment guard serializes process globals across async assertions"
+)]
+#[tokio::test]
+async fn a_worker_stop_the_disk_refuses_is_told_to_the_coordinator() {
+    use crate::server::usage_limit_resume as resume;
+    use std::os::unix::fs::PermissionsExt;
+    let _lock = crate::storage::lock_test_env();
+    let _runtime = IsolatedRuntime::new();
+    let home = tempfile::tempdir().unwrap();
+    let _home = jcode_env::EnvVarGuard::set("JCODE_HOME", home.path());
+    let id = format!("cascade-disk-{}", crate::id::new_id("wait"));
+    let parent = format!("{id}-parent");
+    let (coordinator, mut told) = member(&parent, None);
+    let (worker, _events) = member(&id, Some(&parent));
+    let members = HashMap::from([(parent.clone(), coordinator), (id.clone(), worker)]);
+    let members = Arc::new(RwLock::new(members));
+    let swarms = Arc::new(RwLock::new(HashMap::new()));
+    let state = resume::ResumeState {
+        session_id: id.clone(),
+        generation: "parked".into(),
+        resume_at: chrono::Utc::now() + chrono::Duration::hours(2),
+        quota_resumes_used: 0,
+        overload_resumes_used: 0,
+        kind: resume::ResumeKind::UsageLimit,
+        system_reminder: None,
+        in_flight: false,
+        transcript: None,
+        ran_tools: None,
+        open_calls: None,
+        margin: Default::default(),
+        terminal: false,
+    };
+    let _ticket = resume::register_durable_resume(&state, None)
+        .unwrap()
+        .unwrap();
+    let waits = home.path().join("provider-waits");
+    for (mode, refused) in [(0o500, true), (0o700, false)] {
+        std::fs::set_permissions(&waits, std::fs::Permissions::from_mode(mode)).unwrap();
+        let stopped =
+            cancel_spawned_descendant_turns(&parent, &members, &swarms, None, None, None).await;
+        assert_eq!(stopped, vec![id.clone()]);
+        let notices = std::iter::from_fn(|| told.try_recv().ok()).filter(|event| {
+            matches!(event, crate::protocol::ServerEvent::Notification { from_session, message, .. }
+                if *from_session == id && message.contains("Stop it again"))
+        });
+        assert_eq!(notices.count(), usize::from(refused));
+        assert_eq!(resume::has_pending_resume(&id), refused);
+    }
+}
+
 /// Field reports: files kept appearing in a stopped worker's directory minutes
 /// after `swarm stop`, because stop dropped the handles without cancelling.
 #[test]

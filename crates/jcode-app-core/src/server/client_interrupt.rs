@@ -66,27 +66,42 @@ pub(in crate::server::client_lifecycle) async fn cancel_processing_message(
     // A server-owned turn waiting for its quota reset has no active turn or
     // local task. Cancel its resume before the idle path acknowledges the stop.
     let stopped_session = session_label.as_str();
-    crate::server::swarm::cancel_session_turn_with(stopped_session, |had_turn| async move {
-        if had_turn {
-            update_member_status(
-                stopped_session,
-                "stopped",
-                Some("cancelled".into()),
-                swarm.members,
-                swarm.swarms_by_id,
-                Some(swarm.event_history),
-                Some(swarm.event_counter),
-                Some(swarm.event_tx),
-            )
-            .await;
-            crate::server::swarm_persistence::persist_member_lifecycle(
-                stopped_session,
-                swarm.members,
-            )
-            .await;
+    let ended =
+        crate::server::swarm::cancel_session_turn_with(stopped_session, |had_turn| async move {
+            if had_turn {
+                update_member_status(
+                    stopped_session,
+                    "stopped",
+                    Some("cancelled".into()),
+                    swarm.members,
+                    swarm.swarms_by_id,
+                    Some(swarm.event_history),
+                    Some(swarm.event_counter),
+                    Some(swarm.event_tx),
+                )
+                .await;
+                crate::server::swarm_persistence::persist_member_lifecycle(
+                    stopped_session,
+                    swarm.members,
+                )
+                .await;
+            }
+        })
+        .await;
+    if let Err(error) = ended {
+        let notice = crate::server::swarm::stop_not_saved(stopped_session, &error);
+        if crate::server::state::fanout_session_event(
+            swarm.members,
+            stopped_session,
+            notice.clone(),
+        )
+        .await
+            == 0
+            && client_event_tx.send(notice).is_err()
+        {
+            crate::logging::debug("Client disconnected before event delivery");
         }
-    })
-    .await;
+    }
     // Stopping a session also stops the workers it spawned. This runs on
     // every path, including the idle one: a coordinator waiting on
     // `await_members` has no running turn of its own while its workers do.

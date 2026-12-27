@@ -162,7 +162,11 @@ pub(crate) async fn remove_session_entry(
     sessions: &super::SessionAgents,
     session_id: &str,
 ) -> Option<AgentHandle> {
-    super::swarm::cancel_session_turn(session_id).await;
+    if let Err(error) = super::swarm::cancel_session_turn(session_id).await {
+        crate::logging::warn(&format!(
+            "Removed session {session_id} keeps its provider wait on disk: {error:#}"
+        ));
+    }
     let removed = sessions.remove(session_id).await;
     if removed.is_some() {
         if !another_daemon_owns_session(session_id) {

@@ -26,11 +26,15 @@
 //! Explicit teardown cancels continuation ownership before dropping a runtime.
 use super::*;
 
-pub(in crate::server) async fn cancel_session_turn(session_id: &str) {
-    cancel_session_turn_with(session_id, |_| async {}).await;
+/// `Err`: the turn is stopped here, but the disk still holds its provider wait.
+pub(in crate::server) async fn cancel_session_turn(session_id: &str) -> anyhow::Result<()> {
+    cancel_session_turn_with(session_id, |_| async {}).await
 }
 
-pub(in crate::server) async fn cancel_session_turn_with<F, Fut>(session_id: &str, stopped: F)
+pub(in crate::server) async fn cancel_session_turn_with<F, Fut>(
+    session_id: &str,
+    stopped: F,
+) -> anyhow::Result<()>
 where
     F: FnOnce(bool) -> Fut,
     Fut: std::future::Future<Output = ()>,
@@ -43,7 +47,7 @@ where
             || !signals.is_empty()
             || super::super::usage_limit_resume::has_pending_resume(session_id);
         // Before the runner hears of it: it clears a record it still owns.
-        super::super::usage_limit_resume::cancel_pending_resume(session_id);
+        let ended = super::super::usage_limit_resume::stop_pending_resume(session_id);
         if owns_turn {
             *state = TurnPublicationState::Cancelled;
             publication.cancelled.cancel();
@@ -52,15 +56,33 @@ where
             signal.fire();
         }
         stopped(had_turn).await;
+        ended
     } else {
         let signals = crate::turn_cancel_registry::active_turn_signals(session_id);
         let had_turn =
             !signals.is_empty() || super::super::usage_limit_resume::has_pending_resume(session_id);
-        super::super::usage_limit_resume::cancel_pending_resume(session_id);
+        let ended = super::super::usage_limit_resume::stop_pending_resume(session_id);
         for signal in signals {
             signal.fire();
         }
         stopped(had_turn).await;
+        ended
+    }
+}
+
+/// Tells a person that their Stop holds only for now.
+pub(in crate::server) fn stop_not_saved(session_id: &str, error: &anyhow::Error) -> ServerEvent {
+    ServerEvent::Notification {
+        from_session: session_id.to_string(),
+        from_name: Some("Jcode".into()),
+        notification_type: NotificationType::Message {
+            scope: Some("runtime".into()),
+            channel: None,
+            tldr: None,
+        },
+        message: format!(
+            "Jcode could not save that this turn was stopped. It could continue when the session is opened again or Jcode restarts. Stop it again when the disk works. {error:#}"
+        ),
     }
 }
 
@@ -96,12 +118,16 @@ pub(in crate::server) async fn cancel_spawned_descendant_turns(
         if let Some(state) = publication_state.as_deref_mut() {
             *state = TurnPublicationState::Cancelled;
         }
-        super::super::usage_limit_resume::cancel_pending_resume(&descendant);
+        let ended = super::super::usage_limit_resume::stop_pending_resume(&descendant);
         for signal in &signals {
             signal.fire();
         }
         if let Some(publication) = &publication {
             publication.cancelled.cancel();
+        }
+        if let Err(error) = ended {
+            let notice = stop_not_saved(&descendant, &error);
+            fanout_session_event(swarm_members, session_id, notice).await;
         }
         fanout_session_event(
             swarm_members,

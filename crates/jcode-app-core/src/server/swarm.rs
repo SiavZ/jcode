@@ -202,7 +202,7 @@ enum TurnPublicationState {
 #[path = "swarm_turn_cancel.rs"]
 mod turn_cancel;
 pub(super) use turn_cancel::{
-    cancel_session_turn, cancel_session_turn_with, cancel_spawned_descendant_turns,
+    cancel_session_turn, cancel_session_turn_with, cancel_spawned_descendant_turns, stop_not_saved,
 };
 pub(super) struct TurnPublication {
     session_id: String,

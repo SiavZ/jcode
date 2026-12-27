@@ -79,7 +79,12 @@ pub(in crate::server) async fn handle_clear_session(
             info.client_id != client_connection_id && info.session_id == old_session_id
         });
     if !shared && crate::server::usage_limit_resume::has_pending_resume(&old_session_id) {
-        crate::server::swarm::cancel_session_turn(&old_session_id).await;
+        if let Err(error) = crate::server::swarm::cancel_session_turn(&old_session_id).await {
+            send_event_to_targets(
+                [client_event_tx],
+                crate::server::swarm::stop_not_saved(&old_session_id, &error),
+            );
+        }
         let released = agent.lock().await.turn_release_signal();
         if tokio::time::timeout(std::time::Duration::from_secs(5), released.claim())
             .await

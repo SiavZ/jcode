@@ -87,12 +87,20 @@ pub(super) async fn dispatch(
                 .await
                 .values()
                 .any(|info| info.session_id == session_id);
+            let mut reply = ServerEvent::Done { id };
             if !attached {
                 crate::server::reload_recovery::recovery_turns::session_closed(&session_id);
-                crate::server::swarm::cancel_session_turn(&session_id).await;
+                if let Err(error) = crate::server::swarm::cancel_session_turn(&session_id).await {
+                    reply = ServerEvent::Error {
+                        id,
+                        message: format!("The session's waiting turn is still saved: {error:#}"),
+                        retry_after_secs: None,
+                        server_resumes: false,
+                    };
+                }
                 crate::server::closed_session::end_loaded(&session_id, soft_interrupt_queues).await;
             }
-            if client_event_tx.send(ServerEvent::Done { id }).is_err() {
+            if client_event_tx.send(reply).is_err() {
                 crate::logging::debug("Client disconnected before event delivery");
             }
         }

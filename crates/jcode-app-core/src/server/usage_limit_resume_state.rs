@@ -201,14 +201,25 @@ fn clear_at_with_remover(
     // Persist terminal intent first. Only this commit is required for success:
     // unlink is housekeeping and cannot turn terminal work back into a wait.
     state.terminal = true;
-    write_at(path, &state)?;
+    let parent = path.parent().context("Provider-wait path has no parent")?;
+    if let Err(error) = write_at(path, &state) {
+        // A full disk still takes a removal. Nothing else ends this wait now,
+        // so the removal has to outlast a power loss.
+        let removed = remove(path).map_err(anyhow::Error::from);
+        return match removed.and_then(|()| sync_parent(parent)) {
+            Ok(()) => Ok(true),
+            Err(removal) => {
+                Err(error.context(format!("The record was not removed either: {removal:#}")))
+            }
+        };
+    }
     if let Err(error) = remove(path) {
         crate::logging::warn(&format!(
             "Could not remove terminal provider-wait record: {error}"
         ));
         return Ok(true);
     }
-    if let Err(error) = sync_parent(path.parent().context("Provider-wait path has no parent")?) {
+    if let Err(error) = sync_parent(parent) {
         crate::logging::warn(&format!(
             "Could not sync terminal provider-wait removal: {error}"
         ));
@@ -273,6 +284,30 @@ mod tests {
         let blocker = dir.path().join("not-a-directory");
         std::fs::write(&blocker, b"block").unwrap();
         assert!(write_at(&blocker.join("wait.json"), &state("first")).is_err());
+    }
+
+    /// Like a full disk: no new file can be made, but the old one can go. The
+    /// name of the temporary file is longer than a file name may be.
+    #[cfg(unix)]
+    #[test]
+    fn a_stop_that_cannot_write_removes_the_record_of_its_generation() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("{}.json", "a".repeat(230)));
+        let record = serde_json::to_vec(&state("first")).unwrap();
+        for expected in [Some("first"), None] {
+            std::fs::write(&path, &record).unwrap();
+            assert!(write_at(&path, &state("first")).is_err());
+            assert!(!clear_at(&path, Some("other")).unwrap());
+            assert!(read_pending_at(&path).unwrap().is_some());
+            assert!(clear_at(&path, expected).unwrap(), "{expected:?}");
+            assert!(!path.exists(), "{expected:?}");
+        }
+        std::fs::write(&path, &record).unwrap();
+        let refused = clear_at_with_remover(&path, None, |_| {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        });
+        assert!(refused.is_err(), "the record is still resumable");
+        assert!(read_pending_at(&path).unwrap().is_some());
     }
 
     #[test]
