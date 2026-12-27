@@ -414,7 +414,8 @@ impl ClaudeCodeProvider {
             let silent = matches!(outcome.end, TurnEnd::Exited(_))
                 && !outcome.produced_output
                 && !outcome.prompt_done;
-            let may_have_run = silent && (own_prompt || go_on) && !outcome.prompt_unseen;
+            let may_have_run =
+                (silent || outcome.prompt_cut) && (own_prompt || go_on) && !outcome.prompt_unseen;
             if may_have_run {
                 unanswered = Some(from);
             } else if ended || !go_on && !outcome.prompt_unseen {

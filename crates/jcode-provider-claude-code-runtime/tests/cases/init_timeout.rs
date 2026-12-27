@@ -401,3 +401,89 @@ async fn timed_out_launches_leave_no_helper_running() {
     }
     assert_eq!(left, [""; 0], "helpers still running");
 }
+
+/// A session whose CLI answered one prompt and then reads nothing more, and its
+/// history with `prompt` after it.
+async fn stalled(prompt: &str) -> (Fake, ClaudeCodeProvider, Vec<Message>) {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    std::fs::write(fake.root.join("stall"), "").unwrap();
+    let first = run_turn(&provider, &[Message::user("text")], None).await;
+    hung(&fake, 1).await;
+    let answered = Message::assistant_text(&text(&first));
+    let messages = vec![Message::user("text"), answered, Message::user(prompt)];
+    (fake, provider, messages)
+}
+
+/// Run `messages`, passing the limit of a write that blocks.
+async fn past_the_limit(
+    fake: &Fake,
+    provider: &ClaudeCodeProvider,
+    messages: &[Message],
+) -> Vec<StreamEvent> {
+    let tools = tools();
+    let turn = provider.complete(messages, &tools, SYSTEM, None);
+    let events = turn.await.unwrap().map(Result::unwrap).collect();
+    let clock = async {
+        for _ in 0..15 {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if !process_state(&pids(fake, "hung")[0]).is_empty() {
+                tokio::time::pause();
+                tokio::time::advance(Duration::from_secs(61)).await;
+                tokio::time::resume();
+            }
+        }
+    };
+    tokio::select! {
+        events = events => events,
+        () = clock => panic!("the turn hangs on its prompt"),
+    }
+}
+
+/// A prompt larger than the pipe stays half written. At the limit, or when the
+/// user stops it, the CLI goes with the half line. The prompt is not input
+/// again: the next one names it.
+#[tokio::test]
+async fn a_prompt_the_cli_stops_reading_ends_and_is_not_sent_again() {
+    for stopped in [false, true] {
+        let (fake, provider, mut messages) = stalled(&"long prompt ".repeat(100_000)).await;
+        if stopped {
+            let tools = tools();
+            let turn = provider.complete(&messages, &tools, SYSTEM, None);
+            let turn = turn.await.unwrap();
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            drop(turn);
+        } else {
+            let events = past_the_limit(&fake, &provider, &messages).await;
+            let errors = errors(&events);
+            assert_eq!(errors.len(), 1, "{events:?}");
+            assert!(errors[0].0.contains("stopped reading"), "{errors:?}");
+        }
+        assert_eq!(left_running(&pids(&fake, "hung")).await, [""; 0]);
+        messages.push(Message::user("session"));
+        let events = run_turn(&provider, &messages, None).await;
+        assert!(text(&events).starts_with("session:resume:"), "{events:?}");
+        let sent = replay::sent(&fake);
+        assert_eq!(sent.len(), 2, "stopped={stopped}");
+        assert!(sent[1].ends_with("</previous_conversation>\n\nsession"));
+        assert!(sent[1].contains("long prompt long prompt"));
+        provider.shutdown().await;
+    }
+}
+
+/// Short enough to be named in full, so the resumed session goes on with it.
+#[tokio::test]
+async fn a_prompt_cut_at_the_limit_goes_on_as_context() {
+    let (fake, provider, messages) = stalled(&"\u{1F642}".repeat(20_000)).await;
+    replay::play(&fake, "This", "acked");
+    let events = past_the_limit(&fake, &provider, &messages).await;
+    assert_eq!(text(&events), "answer", "{events:?}");
+    assert!(errors(&events).is_empty(), "{events:?}");
+    let sent = replay::sent(&fake);
+    assert_eq!(sent.len(), 2);
+    let input = sent[1].rsplit("</previous_conversation>").next().unwrap();
+    assert!(input.contains("the last request above"), "{input}");
+    assert!(!input.contains('\u{1F642}'));
+    assert_eq!(left_running(&pids(&fake, "hung")).await, [""; 0]);
+    provider.shutdown().await;
+}

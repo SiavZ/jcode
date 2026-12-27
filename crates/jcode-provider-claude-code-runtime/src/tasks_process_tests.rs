@@ -83,30 +83,7 @@ for raw in sys.stdin:
     emit({'type':'control_response','response':{'subtype':'success','request_id':line['request_id'],'response':response}})
 "#).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let child = process::spawn(
-        LaunchConfig {
-            binary: script.display().to_string(),
-            instance: ClaudeCodeInstance::default(),
-            spec: SpawnSpec {
-                model: "model".into(),
-                effort: None,
-                permission_mode: "default".into(),
-                setting_sources: Vec::new(),
-                session: SessionStart::New("native-task-test".into()),
-                expose_mcp: false,
-                host_file_tools: Vec::new(),
-                launch_args: Vec::new(),
-                session_context: Default::default(),
-            },
-            cwd: Some(temp.path().into()),
-            append_system_prompt: String::new(),
-            jcode_session: Arc::new(StdMutex::new(Some("task-process-test".into()))),
-            wake_tokens: Default::default(),
-        },
-        &[],
-    )
-    .await
-    .unwrap();
+    let child = spawn_script(temp.path(), &script).await;
     let (sender, mut receiver) = mpsc::unbounded_channel();
     child.attach_turn(sender);
     child
@@ -177,4 +154,54 @@ for raw in sys.stdin:
     }
     assert_eq!(parent_text, "Parent still working");
     child.shutdown().await;
+}
+
+async fn spawn_script(dir: &std::path::Path, script: &std::path::Path) -> Arc<ChildHandle> {
+    std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    process::spawn(
+        LaunchConfig {
+            binary: script.display().to_string(),
+            instance: ClaudeCodeInstance::default(),
+            spec: SpawnSpec {
+                model: "model".into(),
+                effort: None,
+                permission_mode: "default".into(),
+                setting_sources: Vec::new(),
+                session: SessionStart::New("native-task-test".into()),
+                expose_mcp: false,
+                host_file_tools: Vec::new(),
+                launch_args: Vec::new(),
+                session_context: Default::default(),
+            },
+            cwd: Some(dir.into()),
+            append_system_prompt: String::new(),
+            jcode_session: Arc::new(StdMutex::new(Some("task-process-test".into()))),
+            wake_tokens: Default::default(),
+        },
+        &[],
+    )
+    .await
+    .unwrap()
+}
+
+/// Another writer waits on a pipe the CLI no longer reads and holds stdin.
+#[tokio::test]
+async fn shutdown_does_not_wait_for_a_stuck_writer() {
+    let temp = tempfile::tempdir().unwrap();
+    let script = temp.path().join("fake-claude");
+    std::fs::write(&script, r#"#!/usr/bin/env python3
+import json,sys,time
+line=json.loads(sys.stdin.readline())
+print(json.dumps({'type':'control_response','response':{'subtype':'success','request_id':line['request_id'],'response':{}}}),flush=True)
+time.sleep(300)
+"#).unwrap();
+    let child = spawn_script(temp.path(), &script).await;
+    let writer = child.clone();
+    let stuck = tokio::spawn(async move { writer.send(&json!("x".repeat(1_000_000))).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!stuck.is_finished(), "the pipe is full");
+    let stopped = tokio::time::timeout(Duration::from_secs(15), child.shutdown()).await;
+    assert!(stopped.is_ok(), "shutdown hangs on the stuck writer");
+    let write = tokio::time::timeout(Duration::from_secs(5), stuck).await;
+    assert!(write.unwrap().unwrap().is_err(), "the writer is let go");
 }

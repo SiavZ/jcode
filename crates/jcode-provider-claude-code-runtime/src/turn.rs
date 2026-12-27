@@ -87,10 +87,36 @@ pub struct TurnOutcome {
     pub only_talked: bool,
     /// It may have done more than talk, or a steer was written to the CLI.
     pub acted: bool,
+    /// The CLI stopped reading in the middle of the prompt, or the user stopped
+    /// the turn there. It is not known to have run, nor that it did not.
+    pub prompt_cut: bool,
     /// Session id the CLI reported, when it differs from the child's.
     pub session_id: Option<String>,
     pub(crate) native_history: NativeHistory,
 }
+
+impl TurnOutcome {
+    /// A turn that ended before the CLI answered anything.
+    fn unanswered(end: TurnEnd, native_history: NativeHistory) -> Self {
+        Self {
+            end,
+            produced_output: false,
+            prompt_unseen: false,
+            prompt_done: false,
+            input_sent: false,
+            only_talked: false,
+            acted: false,
+            child_usable: true,
+            prompt_cut: false,
+            session_id: None,
+            native_history,
+        }
+    }
+}
+
+/// How long the CLI may take to read a prompt. One that stopped reading blocks
+/// the write as soon as the pipe is full.
+const PROMPT_WRITE_LIMIT: Duration = Duration::from_secs(60);
 
 /// Inputs of one turn.
 pub struct TurnRequest<'a> {
@@ -178,41 +204,38 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             TurnEnd::CancelledBeforeSend
         };
         process::detach_turn(child, &mut line_rx).await;
-        return TurnOutcome {
-            end,
-            produced_output: false,
-            prompt_unseen: false,
-            prompt_done: false,
-            input_sent: false,
-            only_talked: false,
-            acted: false,
-            child_usable: true,
-            session_id: None,
-            native_history,
-        };
+        return TurnOutcome::unanswered(end, native_history);
     }
 
-    if let Some(user_line) = &user_line
-        && let Err(err) = child.send(user_line).await
-    {
-        process::detach_turn(child, &mut line_rx).await;
-        let tail = child.stderr_tail();
-        return TurnOutcome {
-            end: TurnEnd::Exited(if tail.is_empty() {
-                err.to_string()
-            } else {
-                tail
-            }),
-            produced_output: false,
-            prompt_unseen: true,
-            prompt_done: false,
-            input_sent: true,
-            only_talked: false,
-            acted: false,
-            child_usable: false,
-            session_id: None,
-            native_history,
+    if let Some(user_line) = &user_line {
+        let write = tokio::time::timeout(PROMPT_WRITE_LIMIT, child.send(user_line));
+        let failed = tokio::select! {
+            biased;
+            written = write => match written {
+                Ok(Ok(())) => None,
+                Ok(Err(err)) => {
+                    let tail = child.stderr_tail();
+                    let tail = if tail.is_empty() { err.to_string() } else { tail };
+                    Some((TurnEnd::Exited(tail), false))
+                }
+                Err(_) => Some((TurnEnd::Exited("it stopped reading its input".into()), true)),
+            },
+            _ = out.closed() => Some((TurnEnd::Cancelled, true)),
         };
+        if let Some((end, prompt_cut)) = failed {
+            if prompt_cut {
+                // Half a line may be in the pipe, and the next one would join it.
+                child.shutdown().await;
+            }
+            process::detach_turn(child, &mut line_rx).await;
+            return TurnOutcome {
+                prompt_unseen: !prompt_cut,
+                prompt_cut,
+                input_sent: true,
+                child_usable: false,
+                ..TurnOutcome::unanswered(end, native_history)
+            };
+        }
     }
 
     let mut heartbeat = tokio::time::interval(Duration::from_secs(10));
@@ -436,6 +459,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         only_talked,
         acted: acted || steers.sent,
         child_usable,
+        prompt_cut: false,
         session_id: reported_session,
         native_history,
     }

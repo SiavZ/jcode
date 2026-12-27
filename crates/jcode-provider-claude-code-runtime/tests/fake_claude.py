@@ -57,7 +57,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from fake_claude_startup import (agent_call, before_exit, crash, initialize, late_host, mcp_handshake, send, set_mode, start,
+from fake_claude_startup import (agent_call, before_exit, crash, initialize, late_host, mcp_handshake, send, set_mode, stall, start,
                                  usage)
 from fake_claude_steer import Steps
 
@@ -493,3 +493,4 @@ while True:
         handle_host_control(msg)
     elif kind == "user":
         turn(msg)
+        stall(state_dir)

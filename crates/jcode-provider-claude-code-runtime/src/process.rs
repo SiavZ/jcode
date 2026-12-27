@@ -241,9 +241,7 @@ impl ChildHandle {
     /// Write one JSON line to the child's stdin.
     pub async fn send(&self, value: &Value) -> Result<()> {
         let mut guard = self.stdin.lock().await;
-        let stdin = guard
-            .as_mut()
-            .ok_or_else(|| anyhow!("Claude Code stdin is closed"))?;
+        let stdin = guard.as_mut().context("Claude Code stdin is closed")?;
         let mut line = serde_json::to_string(value)?;
         line.push('\n');
         stdin
@@ -424,7 +422,11 @@ impl ChildHandle {
     pub async fn shutdown(&self) {
         self.release_usage();
         self.exited.store(true, std::sync::atomic::Ordering::SeqCst);
-        self.stdin.lock().await.take();
+        // A writer stuck on a full pipe holds stdin until the child is gone.
+        let stdin = tokio::time::timeout(Duration::from_millis(500), self.stdin.lock());
+        if let Ok(mut stdin) = stdin.await {
+            stdin.take();
+        }
         let mut guard = self.child.lock().await;
         let Some(child) = guard.as_mut() else {
             return;

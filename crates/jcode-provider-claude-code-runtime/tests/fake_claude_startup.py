@@ -161,6 +161,16 @@ def hang(state_dir):
     time.sleep(300)
 
 
+def stall(state_dir):
+    # `stall`: reads nothing more once it answered a prompt, one launch only.
+    path = os.path.join(state_dir, "stall")
+    if os.path.exists(path):
+        os.remove(path)
+        with open(os.path.join(state_dir, "hung"), "a") as f:
+            f.write(f"{os.getpid()}\n")
+        time.sleep(300)
+
+
 def initialize(rid, state_dir):
     hang(state_dir)
     response = {"subtype": "success", "response": {
