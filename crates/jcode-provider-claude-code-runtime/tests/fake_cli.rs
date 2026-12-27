@@ -22,6 +22,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/steer.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/text_exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
@@ -65,6 +66,8 @@ mod late_host;
 mod replay;
 #[path = "cases/rewind.rs"]
 mod rewind;
+#[path = "cases/text_exit.rs"]
+mod text_exit;
 #[path = "cases/unfinished.rs"]
 mod unfinished;
 #[path = "cases/usage_lifecycle.rs"]
@@ -331,19 +334,24 @@ async fn wake_beside_a_prompt_is_not_sent() {
     provider.shutdown().await;
 }
 
-/// A child that dies after the adopted follow-up was shown reports a failure,
-/// not a quiet end: the partial reply is no finished turn.
+/// A child that dies in the adopted follow-up after it used a tool reports a
+/// failure, not a quiet end: the partial reply is no finished turn, and the
+/// tool may have acted, also when it was still open or being written.
 #[tokio::test]
 async fn exit_after_adopted_output_is_an_error() {
-    let fake = Fake::new();
-    let provider = fake.provider();
-    let wake = wake_after(&provider, "session-fake-adoptexit", "selfexit").await;
-    let events = follow_up::adopt_wake(&provider, &wake, "selfexit").await;
-    assert!(text(&events).contains("continued"), "{events:?}");
-    assert!(!errors(&events).is_empty(), "{events:?}");
-    let prompts = follow_up::sent_prompts(&fake).len();
-    assert_eq!(prompts, 1, "the wake is not sent as a prompt");
-    provider.shutdown().await;
+    for command in ["selfexit tool", "selfexit open", "selfexit writing"] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let session = format!("session-fake-adoptexit-{command}");
+        let wake = wake_after(&provider, &session, command).await;
+        let events = follow_up::adopt_wake(&provider, &wake, command).await;
+        assert!(text(&events).contains("continued"), "{events:?}");
+        assert!(!errors(&events).is_empty(), "{events:?}");
+        let prompts = follow_up::sent_prompts(&fake).len();
+        assert_eq!(prompts, 1, "the wake is not sent as a prompt");
+        assert_eq!(fake.launches().len(), 1, "{command}");
+        provider.shutdown().await;
+    }
 }
 
 /// A usage limit Claude Code hits in its own follow-up reaches the adopting

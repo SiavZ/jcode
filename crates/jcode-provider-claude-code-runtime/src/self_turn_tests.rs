@@ -230,6 +230,58 @@ fn wake_input_detection() {
     }
 }
 
+/// Only text, thinking and known bookkeeping leave a turn's doing in no doubt.
+/// Every other line, also one of a kind not known here, may stand for an act.
+#[test]
+fn a_turn_only_talked_until_a_line_that_may_have_acted() {
+    let event = |event: Value| json!({"type": "stream_event", "event": event});
+    let blocks =
+        |kind: &str| json!({"type": "assistant", "message": {"content": [{"type": kind}]}});
+    let talk = [
+        started(),
+        blocks("text"),
+        blocks("thinking"),
+        event(json!({"type": "content_block_start", "content_block": {"type": "text"}})),
+        event(json!({"type": "content_block_delta", "delta": {"type": "text_delta"}})),
+        json!({"type": "system", "subtype": "init"}),
+        json!({"type": "system", "subtype": "task_notification"}),
+    ];
+    let acts = [
+        blocks("tool_use"),
+        blocks("server_tool_use"),
+        event(json!({"type": "content_block_start", "content_block": {"type": "tool_use"}})),
+        event(json!({"type": "content_block_delta", "delta": {"type": "input_json_delta"}})),
+        json!({"type": "user", "message": {"content": [{"type": "tool_result"}]}}),
+        json!({"type": "assistant", "parent_tool_use_id": "toolu_1", "message": {"content": []}}),
+        json!({"type": "control_request", "request": {"subtype": "can_use_tool"}}),
+        json!({"type": "system", "subtype": "task_started"}),
+        json!({"type": "tool_progress"}),
+        json!({"type": "not_known_yet"}),
+    ];
+    for act in &acts {
+        // Held before a turn adopts it, or read while one does.
+        for held in [true, false] {
+            let mut turns = SelfTurns::default();
+            for line in &talk {
+                turns.route_detached(line.clone(), || true);
+            }
+            assert!(!turns.acted);
+            if held {
+                turns.route_detached(act.clone(), || true);
+            } else {
+                turns.take_for_attach();
+                assert!(turns.deliver_attached(act));
+            }
+            assert!(turns.acted, "{act}");
+        }
+    }
+    // Lines of an abandoned turn are dropped, so it counts as acting.
+    let mut turns = SelfTurns::default();
+    turns.route_detached(started(), || true);
+    turns.abandon(1);
+    assert!(turns.acted);
+}
+
 #[test]
 fn background_subagent_lines_do_not_start_a_turn() {
     let mut turns = SelfTurns::default();

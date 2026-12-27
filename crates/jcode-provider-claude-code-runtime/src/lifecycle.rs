@@ -69,6 +69,16 @@ pub(super) enum NewSession {
 }
 
 impl ClaudeCodeProvider {
+    /// The user stopped a follow-up between two children: nothing goes on with
+    /// it, as after a Stop that reached one.
+    pub(super) fn end_follow_ups(&self, state: &mut SessionState) {
+        let tokens = self.wake_tokens.lock();
+        tokens.unwrap_or_else(|p| p.into_inner()).take_lost();
+        if let Some(history) = &mut state.history {
+            history.cancelled = true;
+        }
+    }
+
     /// The child for a turn. A launch that goes unanswered read no input, so
     /// while the turn has sent none either (`input_sent`) it is repeated a
     /// few times before a new session, or the error, ends it. `None`: the
@@ -223,7 +233,7 @@ impl ClaudeCodeProvider {
             // permission downgrade still restarts at once.
             let keep_for_follow_up = child.is_alive()
                 && same_home
-                && child.holds_self_turn()
+                && child.self_turns().holds()
                 && (serves_mode || (permission_mode != "plan" && mode != "bypassPermissions"));
             let mut reusable = failed.is_empty() || keep_for_follow_up;
             if reusable && child.model() != model {

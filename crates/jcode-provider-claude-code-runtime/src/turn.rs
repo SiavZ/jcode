@@ -82,6 +82,9 @@ pub struct TurnOutcome {
     pub prompt_done: bool,
     /// The user's words were written to the CLI: the prompt, or a steer.
     pub input_sent: bool,
+    /// It adopted a follow-up that did nothing but talk, and nothing was
+    /// written to the CLI beside it.
+    pub only_talked: bool,
     /// Session id the CLI reported, when it differs from the child's.
     pub session_id: Option<String>,
     pub(crate) native_history: NativeHistory,
@@ -105,6 +108,8 @@ pub struct TurnRequest<'a> {
     /// Messages the user sends mid-turn; the CLI reads them at a tool boundary.
     pub steer_queue: Option<jcode_agent_runtime::SoftInterruptQueue>,
     pub on_rate_limits: &'a (dyn Fn(ClaudeCodeRateLimits) + Send + Sync),
+    /// What this reply already shows from a child that died.
+    pub(crate) shown: Option<NativeHistory>,
 }
 
 /// Drive one turn: write the user line, translate output, answer control
@@ -123,6 +128,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         results,
         steer_queue,
         on_rate_limits,
+        shown,
     } = req;
 
     let (line_tx, mut line_rx) = mpsc::unbounded_channel();
@@ -140,8 +146,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     // Shows Claude Code's own turns while we prompt; its error state (auth,
     // limits) must not leak into our turn's.
     let mut foreign_translator = Translator::new(login_hint, None).for_account(account);
-    // Text of such a turn was shown last, so ours starts a new paragraph.
-    let mut after_foreign_text = false;
+    // Text of such a turn, or of an earlier child, was shown last, so ours
+    // starts a new paragraph.
+    let mut after_foreign_text = shown.is_some();
     // The held follow-up reached its own end, unfailed.
     let mut follow_up_done = false;
     let mut queued = false;
@@ -151,7 +158,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut acknowledged = adopt_only || !child.acknowledges_prompts();
     let mut pending_tools: PendingTools = HashMap::new();
     let mut reported_session: Option<String> = None;
-    let mut native_history = NativeHistory::default();
+    let mut native_history = shown.unwrap_or_default();
 
     // Nothing left to adopt (a prompt already showed it): end quietly, so the
     // wake counts as seen. A prompt cancelled while it waited is never sent.
@@ -174,6 +181,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             prompt_unseen: false,
             prompt_done: false,
             input_sent: false,
+            only_talked: false,
             child_usable: true,
             session_id: None,
             native_history,
@@ -195,6 +203,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             prompt_unseen: true,
             prompt_done: false,
             input_sent: true,
+            only_talked: false,
             child_usable: false,
             session_id: None,
             native_history,
@@ -358,6 +367,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     if follow_up_done {
         child.wake_tokens().take_unfinished();
     }
+    let only_talked = adopt_only && !steers.sent && !child.self_turns().acted;
     let mut child_usable = !matches!(end, TurnEnd::Exited(_));
     if !child_usable && held.is_some() {
         // The prompt had its result; only the steer's run died with the CLI.
@@ -417,9 +427,22 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         prompt_unseen: waiting,
         prompt_done,
         input_sent: !adopt_only || steers.sent,
+        only_talked,
         child_usable,
         session_id: reported_session,
         native_history,
+    }
+}
+
+pub(crate) fn exited_unexpectedly(tail: &str) -> StreamEvent {
+    let detail = if tail.trim().is_empty() {
+        String::new()
+    } else {
+        format!(": {}", tail.trim())
+    };
+    StreamEvent::Error {
+        message: format!("Claude Code exited unexpectedly{detail}"),
+        retry_after_secs: None,
     }
 }
 

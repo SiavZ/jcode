@@ -95,6 +95,26 @@ async fn stopped_prompt_is_not_new_input_beside_the_next_prompt() {
     stopped_prompt_is_not_sent_again(false).await;
 }
 
+/// After a Stop nothing goes on by itself: a follow-up that still ran, and
+/// died after it said something, is reported and not continued.
+#[tokio::test]
+async fn follow_up_that_dies_after_a_stop_is_not_continued() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let (wake, _) = stopped(&provider, "session-fake-stopped-dies", "selfstop dies").await;
+    let messages = [
+        Message::user("selfstop dies"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&events), "continued", "{events:?}");
+    assert_eq!(errors(&events).len(), 1, "{events:?}");
+    assert_eq!(sent(&fake), ["selfstop dies"], "{events:?}");
+    assert_eq!(fake.launches().len(), 1, "{events:?}");
+    provider.shutdown().await;
+}
+
 /// A turn of tool rounds alone has the same (empty) text with and without
 /// them. Rewound to its prompt it is a branch the user left.
 #[tokio::test]

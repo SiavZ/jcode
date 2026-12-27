@@ -296,6 +296,37 @@ async fn steer_after_a_continued_follow_up_leaves_it_finished() {
     }
 }
 
+/// The CLI read a message the user sent during its own follow-up, and died. The
+/// message may have been acted on, so the follow-up does not go on by itself.
+/// The message stays in jcode's queue.
+#[tokio::test]
+async fn follow_up_that_dies_beside_a_steer_is_not_continued() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let session = "session-fake-steered-exit";
+    let mut bus = jcode_base::bus::Bus::global().subscribe();
+    let mut history = vec![Message::user("selfexit twice")];
+    let (wake, _) = wake_and_turn(&provider, session, &history).await;
+    assert_eq!(next_wake(&mut bus, session).await, wake);
+    history.extend([Message::assistant_text("started"), Message::user(&wake)]);
+    let events = run_turn(&provider, &history, None).await;
+    let second = next_wake(&mut bus, session).await;
+    history.extend([
+        Message::assistant_text(&text(&events)),
+        Message::user(&second),
+    ]);
+    let mut turn = Turn::start_with(&provider, &history).await;
+    turn.read_until(is_text).await;
+    turn.push("steer", SoftInterruptSource::User);
+    turn.read_until(|_| false).await;
+    assert_eq!(text(&turn.events), "second", "{:?}", turn.events);
+    assert_eq!(errors(&turn.events).len(), 1, "{:?}", turn.events);
+    assert_eq!(turn.queued(), ["steer"]);
+    assert_eq!(prompts(&fake), ["selfexit twice", "steer"]);
+    assert_eq!(fake.launches().len(), 1);
+    provider.shutdown().await;
+}
+
 /// A daemon restart, on the same account or another. A steer the CLI answered
 /// before it is history for the next daemon. One the CLI only held is still in
 /// jcode's queue, and the next daemon sends it once.

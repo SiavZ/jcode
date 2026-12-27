@@ -452,11 +452,11 @@ def turn(msg):
         park_until_interrupt(user_uuid) if cmd in ("selfstop", "selfopen") else result(user_uuid)
         time.sleep(0.3)
         lifecycle("started") if "quiet" in words else assistant_text("continued")
-        if cmd != "selfexit": return result(None)
+        if cmd != "selfexit" and "dies" not in words: return result(None)
         # `twice`: dies when the next prompt is in. `late`: the second follow-up starts only then, too.
         if "late" in words: next_prompt()
         if "twice" in words: result(None), lifecycle("started") if "quiet" in words else assistant_text("second")
-        before_exit(words, state_dir, next_prompt)
+        before_exit(words, state_dir, next_prompt, read)
         os._exit(0)
     elif cmd == "racefollow":
         assistant_text("follow")

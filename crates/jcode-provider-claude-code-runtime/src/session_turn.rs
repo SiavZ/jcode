@@ -34,11 +34,11 @@ use jcode_message_types::{Message, StreamEvent, ToolDefinition};
 use tokio::sync::mpsc;
 
 use super::{ClaudeCodeProvider, ClaudeCodeRateLimits};
-use crate::history::{SeenHistory, after_earlier_prompts, newest_input_ran};
+use crate::history::{NativeHistory, SeenHistory, after_earlier_prompts, newest_input_ran};
 use crate::lifecycle::ChildRequest;
 use crate::prompt;
 use crate::settings::SessionStart;
-use crate::turn::{self, TurnEnd, TurnRequest};
+use crate::turn::{self, TurnEnd, TurnRequest, exited_unexpectedly};
 
 const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
 
@@ -157,7 +157,11 @@ impl ClaudeCodeProvider {
         };
         // Whether this request wrote any input to a child.
         let mut input_sent = false;
-        // One automatic restart when the child died before producing output.
+        // What a follow-up said, and its child's last words, when it died
+        // having done nothing else. Only its own session can go on from there.
+        let mut said: Option<(NativeHistory, String)> = None;
+        // One automatic restart when the child died before producing output,
+        // or in a follow-up that had only talked.
         for attempt in 0..2 {
             let mut state = self.state.lock().await;
             let previous = state.child.clone();
@@ -166,7 +170,12 @@ impl ClaudeCodeProvider {
                 .await
             {
                 Ok(Some(child)) => child,
-                Ok(None) => return,
+                Ok(None) => {
+                    if attempt > 0 {
+                        self.end_follow_ups(&mut state);
+                    }
+                    return;
+                }
                 Err(err) => {
                     if out
                         .send(Ok(StreamEvent::Error {
@@ -268,7 +277,7 @@ impl ClaudeCodeProvider {
                 && wakes.live.is_empty()
                 && !wakes.lost.is_empty()
                 && !cancelled
-                && (resumed || continuous)
+                && (resumed || continuous && said.is_none())
             {
                 // One continuation answers every follow-up lost so far.
                 wakes.lost.extend(child.wake_tokens().take_lost());
@@ -285,6 +294,13 @@ impl ClaudeCodeProvider {
                         }))
                         .await;
                 }
+            }
+            if let Some((_, tail)) = &said
+                && continue_lost.is_none()
+            {
+                child.wake_tokens().leave_unfinished(wakes.lost);
+                let _ = out.send(Ok(exited_unexpectedly(tail))).await;
+                return;
             }
             if let Some(text) = continue_lost {
                 adopt = false;
@@ -377,6 +393,7 @@ impl ClaudeCodeProvider {
                 results: &mut results,
                 steer_queue: steer_queue.clone(),
                 on_rate_limits: &on_rate_limits,
+                shown: said.as_ref().map(|(history, _)| history.clone()),
             })
             .await;
             input_sent |= outcome.input_sent;
@@ -384,8 +401,11 @@ impl ClaudeCodeProvider {
             // Nothing reached the child, so the seen-history checkpoint must
             // stay put: the next request resends the full history.
             if outcome.end == TurnEnd::CancelledBeforeSend {
-                // The continuation was not sent either; its wakes ask again.
-                if adopt || continue_lost.is_some() {
+                // The continuation was not sent either; its wakes ask again,
+                // unless their follow-up already ran when the user stopped it.
+                if attempt > 0 {
+                    self.end_follow_ups(&mut state);
+                } else if adopt || continue_lost.is_some() {
                     child.wake_tokens().restore(wakes);
                 }
                 return;
@@ -401,6 +421,12 @@ impl ClaudeCodeProvider {
             } else if !ended {
                 child.wake_tokens().leave_unfinished(wakes.lost);
             }
+
+            // Its session has the notification and all it did, so it can go on.
+            // Not on a branch the user may have left or after their Stop.
+            let can_go_on =
+                outcome.only_talked && continuous && !cancelled && outcome.session_id.is_none();
+            let spoken = can_go_on.then(|| outcome.native_history.clone());
 
             // A prompt still queued when the child died never reached its
             // transcript; the next request carries it again.
@@ -450,17 +476,16 @@ impl ClaudeCodeProvider {
                         ));
                         continue;
                     }
-                    let detail = if tail.trim().is_empty() {
-                        String::new()
-                    } else {
-                        format!(": {}", tail.trim())
-                    };
-                    let _ = out
-                        .send(Ok(StreamEvent::Error {
-                            message: format!("Claude Code exited unexpectedly{detail}"),
-                            retry_after_secs: None,
-                        }))
-                        .await;
+                    if attempt == 0
+                        && let Some(history) = spoken
+                    {
+                        jcode_base::logging::warn(&format!(
+                            "Claude Code exited while its own follow-up talked, going on with it: {tail}"
+                        ));
+                        said = Some((history, tail));
+                        continue;
+                    }
+                    let _ = out.send(Ok(exited_unexpectedly(&tail))).await;
                     return;
                 }
             }

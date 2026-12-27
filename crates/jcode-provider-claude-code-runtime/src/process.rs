@@ -310,9 +310,9 @@ impl ChildHandle {
         present
     }
 
-    /// Whether it holds a turn Claude Code started on its own, unshown.
-    pub fn holds_self_turn(&self) -> bool {
-        lock(&self.self_turns).holds()
+    /// The turns Claude Code started on its own.
+    pub(crate) fn self_turns(&self) -> std::sync::MutexGuard<'_, SelfTurns> {
+        lock(&self.self_turns)
     }
 
     /// Ask the jcode session for a turn that adopts a self-started one.

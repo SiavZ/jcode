@@ -53,6 +53,8 @@ pub struct SelfTurns {
     /// A `rate_limit_event` just before a self-started turn's first line. The
     /// CLI reports a rejection that way, so the turn begins with it.
     limit_event: Option<Value>,
+    /// The newest self-started turn did, or may have done, more than talk.
+    pub acted: bool,
     generation: u64,
 }
 
@@ -73,6 +75,46 @@ fn starts_turn(line: &Value) -> bool {
 
 fn is(line: &Value, kind: &str) -> bool {
     line["type"].as_str() == Some(kind)
+}
+
+/// Whether a line of a self-started turn only says something. Any other may
+/// have acted: a tool (also one still being written), a subagent, a request to
+/// jcode, or a kind of line not known here.
+fn only_talks(line: &Value) -> bool {
+    let says = |block: &Value| {
+        let kind = block["type"].as_str();
+        matches!(kind, Some("text" | "thinking" | "redacted_thinking"))
+    };
+    if !line["parent_tool_use_id"].is_null() || !line["error"].is_null() {
+        return false;
+    }
+    match line["type"].as_str() {
+        Some("command_lifecycle" | "rate_limit_event") => true,
+        Some("system") => matches!(
+            line["subtype"].as_str(),
+            Some(
+                "init" | "status" | "api_retry" | "task_notification" | "background_tasks_changed"
+            )
+        ),
+        Some("assistant" | "user") => {
+            let content = &line["message"]["content"];
+            let blocks = content.as_array();
+            content.is_string() || blocks.is_some_and(|blocks| blocks.iter().all(says))
+        }
+        Some("stream_event") => {
+            let event = &line["event"];
+            match event["type"].as_str() {
+                Some("content_block_start") => says(&event["content_block"]),
+                Some("content_block_delta") => event["delta"]["type"] != "input_json_delta",
+                Some(
+                    "message_start" | "message_delta" | "message_stop" | "content_block_stop"
+                    | "ping",
+                ) => true,
+                _ => false,
+            }
+        }
+        _ => false,
+    }
 }
 
 /// Whether a follow-up ended well at this line. `None`: it neither starts nor
@@ -112,8 +154,10 @@ impl SelfTurns {
                 armed = Some(self.generation);
             }
             self.active = true;
+            self.acted = false;
             self.lines.extend(self.limit_event.take());
         }
+        self.acted |= !only_talks(&line);
         if is(&line, "result") {
             self.active = false;
             self.partials_off = false;
@@ -136,6 +180,7 @@ impl SelfTurns {
     /// Claude Code started on its own.
     pub fn deliver_attached(&mut self, line: &Value) -> bool {
         let own = self.active;
+        self.acted |= own && !only_talks(line);
         if own && is(line, "result") {
             self.active = false;
             self.partials_off = false;
@@ -194,6 +239,8 @@ impl SelfTurns {
         }
         self.abandoned = true;
         self.partials_off = true;
+        // Lines are dropped from here on, so nothing vouches for the turn.
+        self.acted = true;
         // The wake went unanswered; the next self-started turn sends a new one.
         self.wake_pending = false;
         let (refused, mut kept): (Vec<Value>, Vec<Value>) = std::mem::take(&mut self.lines)

@@ -288,6 +288,41 @@ async fn a_request_cancelled_during_its_launch_sends_nothing() {
     provider.shutdown().await;
 }
 
+/// Stopped while the CLI is started again for a follow-up that died, with or
+/// without a word of it shown. It ran when the user stopped it, so nothing goes
+/// on with it: not its wake, and not the next prompt.
+#[tokio::test]
+async fn a_follow_up_stopped_during_its_relaunch_is_over() {
+    for command in ["selfexit", "selfexit quiet"] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let mut messages = vec![Message::user(command)];
+        let session = format!("session-fake-stopped-relaunch-{command}");
+        let (wake, _) = wake_and_turn(&provider, &session, &messages).await;
+        messages.extend([Message::assistant_text("started"), Message::user(&wake)]);
+        hang(&fake, 1, false);
+        let stream = provider
+            .complete(&messages, &tools(), SYSTEM, None)
+            .await
+            .unwrap();
+        hung(&fake, 1).await;
+        drop(stream);
+        time_out(&fake, 1).await;
+        messages.push(Message::user("session"));
+        let events = run_turn(&provider, &messages, None).await;
+        assert!(
+            provider.is_stale_wake(&wake),
+            "{command}: it would run again"
+        );
+        assert!(text(&events).starts_with("session:"), "{events:?}");
+        assert_eq!(replay::reported(&events), 0, "{events:?}");
+        let sent = replay::sent(&fake);
+        assert_eq!(sent.len(), 2, "{command}: {sent:?}");
+        assert!(sent[1].ends_with("session"), "{sent:?}");
+        provider.shutdown().await;
+    }
+}
+
 /// The limits in real time, as the reported failure had them.
 #[tokio::test]
 #[ignore = "waits two real 60 s limits"]

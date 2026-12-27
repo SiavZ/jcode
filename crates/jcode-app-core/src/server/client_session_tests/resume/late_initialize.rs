@@ -215,14 +215,14 @@ async fn deliver_wakes(
     }
 }
 
-/// As T3 saw it: the CLI dies in its own follow-up before a word of it, both
-/// launches that should go on time out, and a second wake waits meanwhile. The
-/// turn itself goes on, once, with no error, and the second wake runs nothing.
-#[test]
-fn a_dead_follow_up_goes_on_once_beside_a_waiting_wake() {
+/// As T3 saw it: the CLI dies in its own follow-up, both launches that should
+/// go on time out, and a second wake waits meanwhile. The turn itself goes on,
+/// once, with no error, and the second wake runs nothing. Returns the reply
+/// the session file has.
+fn goes_on_once_beside_a_waiting_wake(command: &'static str) -> String {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let (cli, id) = (FakeCli::new(), idle_session());
-    let fake = cli.clone();
+    let (fake, session) = (cli.clone(), id.clone());
     let (wakes, status, errors) = clocked_daemon(move |server| async move {
         let mut bus = Bus::global().subscribe();
         let mut client = terminal(&server, &id).await;
@@ -231,7 +231,7 @@ fn a_dead_follow_up_goes_on_once_beside_a_waiting_wake() {
         let provider = agent.lock().await.provider_handle();
         let run = async {
             // Its launch answers; the ones after its death do not.
-            start_turn(&server, &id, "selfexit quiet gated").await;
+            start_turn(&server, &id, command).await;
             while fake.prompts().is_empty() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -264,9 +264,30 @@ fn a_dead_follow_up_goes_on_once_beside_a_waiting_wake() {
     assert_eq!(errors, [], "{sent:?}");
     assert_eq!(wakes, 2, "the second wake waited");
     assert_eq!(sent.len(), 2, "{sent:?}");
-    assert_eq!(cli.delivered("selfexit quiet"), 1, "{sent:?}");
+    assert_eq!(cli.delivered(command), 1, "{sent:?}");
     assert_eq!(cli.delivered("its notification is above"), 1, "{sent:?}");
     assert_eq!(status, "ready");
+    let saved = Session::load(&session).unwrap();
+    let reply = saved.messages.last().unwrap();
+    assert_eq!(reply.role, Role::Assistant);
+    let text = reply.content.iter().find_map(|block| match block {
+        ContentBlock::Text { text, .. } => Some(text.clone()),
+        _ => None,
+    });
+    text.unwrap()
+}
+
+#[test]
+fn a_dead_follow_up_goes_on_once_beside_a_waiting_wake() {
+    let reply = goes_on_once_beside_a_waiting_wake("selfexit quiet gated");
+    assert_eq!(reply, "unknown command A");
+}
+
+/// It had said something, but used no tool. What it said is saved too.
+#[test]
+fn a_follow_up_that_died_after_text_goes_on_once_beside_a_waiting_wake() {
+    let reply = goes_on_once_beside_a_waiting_wake("selfexit gated");
+    assert_eq!(reply, "continued\n\nunknown command A");
 }
 
 /// The reported failure. Both launches time out before the follow-up is

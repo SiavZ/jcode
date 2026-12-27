@@ -168,7 +168,7 @@ fn prefix(messages: &[Message]) -> Fingerprint {
 /// Native output can be represented in jcode history as one assistant message
 /// plus tool-result messages. Compare text independent of stream chunking, and
 /// recognize tool blocks without replaying already-executed tool results.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct NativeHistory {
     text: Fingerprint,
     /// `text` at the newest tool result or steer. jcode saves the reply so far
