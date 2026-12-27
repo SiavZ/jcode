@@ -1,8 +1,9 @@
 // Purpose: Launch an instance with its own `--settings` and check what jcode adds to them.
-// Invariants: Only the subagent model is added, only when those settings name none, and never through argv or their file.
+// Invariants: Only the subagent defaults are added, each only when those settings leave it out, and never through argv or their file.
 use super::*;
 
 const MODEL: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
+const NO_CAP: &str = "CLAUDE_CODE_DISABLE_EXPLORE_INHERIT_CAP";
 
 /// The requests about settings the CLI read before its first prompt.
 fn asked(fake: &Fake) -> Vec<Value> {
@@ -20,22 +21,27 @@ fn asked(fake: &Fake) -> Vec<Value> {
 }
 
 /// An unnamed subagent runs on the session's model, or the instance's own
-/// choice, also beside custom settings about other things. A model those
-/// settings name wins.
+/// choice, also beside custom settings about other things. What those settings
+/// name wins.
 #[tokio::test]
 async fn own_settings_keep_the_subagent_default_and_their_own_model() {
+    let inherit = json!({NO_CAP: "1", MODEL: "inherit"});
+    let haiku = json!({NO_CAP: "1", MODEL: "haiku"});
+    let sonnet = json!({MODEL: "sonnet"});
     for (named, instance_model, separator, added) in [
-        (None, None, " ", Some("inherit")),
-        (None, None, "=", Some("inherit")),
-        (None, Some("haiku"), " ", Some("haiku")),
-        (Some("sonnet"), None, " ", None),
-        (Some("sonnet"), Some("haiku"), "=", None),
+        (json!({}), None, " ", inherit.clone()),
+        (json!({}), None, "=", inherit),
+        (json!({}), Some("haiku"), " ", haiku),
+        (sonnet.clone(), None, " ", json!({NO_CAP: "1"})),
+        (sonnet, Some("haiku"), "=", json!({NO_CAP: "1"})),
+        (json!({NO_CAP: "0"}), None, " ", json!({MODEL: "inherit"})),
+        (json!({NO_CAP: "0", MODEL: "sonnet"}), None, " ", json!({})),
     ] {
         let fake = Fake::new();
         let path = fake.root.join("mine.json");
         let mut own = json!({"env": {"MY_TOKEN": "s3cret"}, "spinnerTipsEnabled": false});
-        if let Some(model) = named {
-            own["env"][MODEL] = json!(model);
+        for (key, value) in named.as_object().unwrap() {
+            own["env"][key] = value.clone();
         }
         std::fs::write(&path, own.to_string()).unwrap();
         let mut instance = ClaudeCodeInstance {
@@ -59,11 +65,9 @@ async fn own_settings_keep_the_subagent_default_and_their_own_model() {
             .filter(|request| request["subtype"] == "apply_flag_settings")
             .map(|request| request["settings"].clone())
             .collect();
-        let expected: Vec<Value> = added
-            .map(|model| json!({"env": {MODEL: model}}))
-            .into_iter()
-            .collect();
-        assert_eq!(applied, expected, "{named:?} {instance_model:?}");
+        let mut expected = vec![json!({"env": added})];
+        expected.retain(|settings| settings["env"] != json!({}));
+        assert_eq!(applied, expected, "{named} {instance_model:?}");
         let argv = fake.launches()[0]["argv"].to_string();
         assert!(!argv.contains("s3cret"), "{argv}");
         assert_eq!(argv.matches("--settings").count(), 1, "{argv}");

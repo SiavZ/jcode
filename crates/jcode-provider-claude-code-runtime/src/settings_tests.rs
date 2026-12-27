@@ -60,17 +60,25 @@ fn unnamed_subagents_inherit_the_session_model() {
         settings_arg(&build_argv(&spec(SessionStart::New("x".into())))),
         serde_json::json!({
             "deniedMcpServers": [{"serverName": "claude-peers"}],
-            "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "inherit"},
+            "env": {
+                // Else the CLI runs Explore on Opus under a larger model.
+                "CLAUDE_CODE_DISABLE_EXPLORE_INHERIT_CAP": "1",
+                "CLAUDE_CODE_SUBAGENT_MODEL": "inherit",
+            },
         })
     );
 }
 
 #[test]
-fn an_instances_subagent_model_is_the_only_env_in_the_settings() {
+fn an_instances_subagent_choices_are_the_only_env_in_the_settings() {
     // Quotes and a backslash must survive as data, not as JSON syntax.
-    for model in ["haiku", r#"a"b\c","x":"y"#] {
+    for (model, cap) in [("haiku", None), (r#"a"b\c","x":"y"#, Some("0"))] {
         let mut instance = ClaudeCodeInstance::default();
         instance.env.insert(SUBAGENT_MODEL_ENV.into(), model.into());
+        if let Some(cap) = cap {
+            let key = "CLAUDE_CODE_DISABLE_EXPLORE_INHERIT_CAP";
+            instance.env.insert(key.into(), cap.into());
+        }
         instance
             .env
             .insert(OAUTH_TOKEN_ENV.into(), "secret-token".into());
@@ -82,7 +90,10 @@ fn an_instances_subagent_model_is_the_only_env_in_the_settings() {
             settings_arg(&argv),
             serde_json::json!({
                 "deniedMcpServers": [{"serverName": "claude-peers"}],
-                "env": {"CLAUDE_CODE_SUBAGENT_MODEL": model},
+                "env": {
+                    "CLAUDE_CODE_DISABLE_EXPLORE_INHERIT_CAP": cap.unwrap_or("1"),
+                    "CLAUDE_CODE_SUBAGENT_MODEL": model,
+                },
             })
         );
         let joined = argv.join(" ");
@@ -155,7 +166,7 @@ fn argv_for_new_session_defaults() {
             "default",
             "--session-id=abc",
             "--settings",
-            r#"{"deniedMcpServers":[{"serverName":"claude-peers"}],"env":{"CLAUDE_CODE_SUBAGENT_MODEL":"inherit"}}"#,
+            r#"{"deniedMcpServers":[{"serverName":"claude-peers"}],"env":{"CLAUDE_CODE_DISABLE_EXPLORE_INHERIT_CAP":"1","CLAUDE_CODE_SUBAGENT_MODEL":"inherit"}}"#,
         ]
     );
     assert!(!argv.iter().any(|a| a == "-p"));

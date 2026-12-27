@@ -222,11 +222,11 @@ async fn model_switch_uses_set_model_and_instance_switch_restarts() {
     };
     assert_eq!(
         subagent_model(&launches[0]),
-        json!({"CLAUDE_CODE_SUBAGENT_MODEL": "inherit"})
+        json!({"CLAUDE_CODE_DISABLE_EXPLORE_INHERIT_CAP": "1", "CLAUDE_CODE_SUBAGENT_MODEL": "inherit"})
     );
     assert_eq!(
         subagent_model(&launches[1]),
-        json!({"CLAUDE_CODE_SUBAGENT_MODEL": "haiku"})
+        json!({"CLAUDE_CODE_DISABLE_EXPLORE_INHERIT_CAP": "1", "CLAUDE_CODE_SUBAGENT_MODEL": "haiku"})
     );
     assert_eq!(
         provider.resolved_account_label(AccountProviderKind::ClaudeCode),

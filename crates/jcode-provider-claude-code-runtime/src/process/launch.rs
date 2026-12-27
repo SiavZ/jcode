@@ -258,24 +258,23 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
 }
 
 /// An instance's own `--settings` replace jcode's, and with them the model of
-/// subagents that name none. Add that one key to what the CLI holds in memory,
-/// unless they set it. Nothing of theirs is written or put on a command line,
+/// subagents that name none. Add those keys to what the CLI holds in memory,
+/// unless they set them. Nothing of theirs is written or put on a command line,
 /// and a CLI that does not know the requests runs as it did.
 async fn keep_subagent_default(handle: &ChildHandle) {
     if !settings::has_own_settings(&handle.launch.spec.launch_args) {
         return;
     }
     let limit = Duration::from_secs(15);
-    let key = settings::SUBAGENT_MODEL_ENV;
     let add = async {
         let held = json!({"subtype": "get_settings"});
         let held = handle.control(held, limit).await?;
         let sources = held["sources"].as_array().context("no settings sources")?;
-        let named = sources.iter().any(|source| {
-            source["source"] == "flagSettings" && !source["settings"]["env"][key].is_null()
-        });
-        if !named {
-            let env = json!({key: settings::subagent_model(&handle.launch.instance)});
+        let mut env = settings::subagent_env(&handle.launch.instance);
+        for source in sources.iter().filter(|s| s["source"] == "flagSettings") {
+            env.retain(|key, _| source["settings"]["env"][*key].is_null());
+        }
+        if !env.is_empty() {
             let add = json!({"subtype": "apply_flag_settings", "settings": {"env": env}});
             handle.control(add, limit).await?;
         }

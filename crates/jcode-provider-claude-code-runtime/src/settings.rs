@@ -35,6 +35,7 @@ pub use launch_args::{
     PERMISSION_MODES, effective_permission_mode, normalize_permission_mode, parse_launch_args,
 };
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use jcode_provider_core::SessionLaunchContext;
@@ -52,6 +53,15 @@ pub const DISABLE_HOOKS_SETTINGS: &str = r#"{"disableAllHooks":true}"#;
 /// Env var naming the model of native subagents that name none themselves.
 pub const SUBAGENT_MODEL_ENV: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 
+/// Settings env that makes such a subagent run the session's current model.
+/// `inherit` is the CLI's word for unset. The second one is for its Explore
+/// agent, which else runs on Opus when the session's model is a larger one
+/// (probe with 2.1.358, 2026-12-27).
+const SUBAGENT_DEFAULTS: [(&str, &str); 2] = [
+    (SUBAGENT_MODEL_ENV, "inherit"),
+    ("CLAUDE_CODE_DISABLE_EXPLORE_INHERIT_CAP", "1"),
+];
+
 /// Settings JSON for the persistent child of `instance`.
 ///
 /// It keeps claude-peers out. Its channel pushes need
@@ -60,24 +70,22 @@ pub const SUBAGENT_MODEL_ENV: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 /// whichever pane started the daemon. The jcode session runs its own
 /// claude-peers server instead.
 ///
-/// It also sets [`SUBAGENT_MODEL_ENV`], because only a `--settings` env
+/// It also sets [`SUBAGENT_DEFAULTS`], because only a `--settings` env
 /// outranks the one in the user's, project's and local Claude Code settings;
-/// the child's process env does not. The value is the instance's own, else
-/// `inherit` (the CLI's word for unset), so such a subagent runs the session's
-/// current model. A model named in the call or in the agent's definition
-/// still wins. No other instance env is copied: argv is visible to other
-/// processes.
+/// the child's process env does not. An instance's own value replaces the
+/// default. A model named in the call or in the agent's definition still wins.
+/// No other instance env is copied: argv is visible to other processes.
 fn session_settings(instance: &ClaudeCodeInstance) -> String {
     serde_json::json!({
         "deniedMcpServers": [{"serverName": "claude-peers"}],
-        "env": {SUBAGENT_MODEL_ENV: subagent_model(instance)},
+        "env": subagent_env(instance),
     })
     .to_string()
 }
 
-pub(crate) fn subagent_model(instance: &ClaudeCodeInstance) -> &str {
-    let own = instance.env.get(SUBAGENT_MODEL_ENV);
-    own.map_or("inherit", String::as_str)
+pub(crate) fn subagent_env(instance: &ClaudeCodeInstance) -> BTreeMap<&'static str, &str> {
+    let own = |(key, default)| (key, instance.env.get(key).map_or(default, String::as_str));
+    SUBAGENT_DEFAULTS.into_iter().map(own).collect()
 }
 
 /// Whether the instance's launch arguments bring their own `--settings`.
