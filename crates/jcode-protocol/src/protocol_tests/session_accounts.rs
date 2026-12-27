@@ -107,6 +107,7 @@ fn test_session_account_changed_event_roundtrip() -> Result<()> {
         label: Some("claude-fox".to_string()),
         pinned: true,
         is_default: false,
+        home: None,
         reason: Some("claude-otter is out of usage".to_string()),
     };
     let json = serde_json::to_string(&event)?;
@@ -117,6 +118,7 @@ fn test_session_account_changed_event_roundtrip() -> Result<()> {
         pinned,
         is_default,
         reason,
+        ..
     } = parse_event_json(&json)?
     else {
         return Err(anyhow!("expected SessionAccountChanged"));

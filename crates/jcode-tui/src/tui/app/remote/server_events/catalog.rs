@@ -79,6 +79,7 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
             pinned,
             is_default,
             reason,
+            ..
         } => {
             app.handle_session_account_changed(provider, label, pinned, is_default, reason);
             true

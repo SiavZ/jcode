@@ -68,6 +68,7 @@ First check the actual current state (files, git, running processes, task output
 Then continue the unfinished work, or say briefly that nothing is left to do.";
 
 impl ClaudeCodeProvider {
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn run_turn(
         &self,
         messages: Vec<Message>,
@@ -75,6 +76,7 @@ impl ClaudeCodeProvider {
         cwd: Option<PathBuf>,
         resume_hint: Option<String>,
         append_system_prompt: String,
+        steer_queue: Option<jcode_agent_runtime::SoftInterruptQueue>,
         out: mpsc::Sender<Result<StreamEvent>>,
     ) {
         let _turn_guard = self.turn_lock.lock().await;
@@ -369,6 +371,7 @@ impl ClaudeCodeProvider {
                 known_limits: self.rate_limit_snapshot(),
                 out: &out,
                 results: &mut results,
+                steer_queue: steer_queue.clone(),
                 on_rate_limits: &on_rate_limits,
             })
             .await;
@@ -384,8 +387,10 @@ impl ClaudeCodeProvider {
             }
 
             // A Stop ends what earlier turns left unfinished, and so does the
-            // child going on. A continuation that failed is still unfinished.
-            let ended = outcome.end == TurnEnd::Finished && !outcome.native_history.errored();
+            // child going on. A continuation that failed is still unfinished,
+            // but not one that ended well before a steer failed.
+            let ended = outcome.prompt_done
+                || outcome.end == TurnEnd::Finished && !outcome.native_history.errored();
             if outcome.end == TurnEnd::Cancelled || ended && !adopt {
                 child.wake_tokens().take_unfinished();
             } else if !ended {
@@ -434,7 +439,7 @@ impl ClaudeCodeProvider {
                     return;
                 }
                 TurnEnd::Exited(tail) => {
-                    if attempt == 0 && !outcome.produced_output {
+                    if attempt == 0 && !outcome.produced_output && !outcome.prompt_done {
                         jcode_base::logging::warn(&format!(
                             "Claude Code exited mid-turn, restarting with --resume: {tail}"
                         ));

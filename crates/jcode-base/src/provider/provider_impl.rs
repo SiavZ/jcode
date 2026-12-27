@@ -434,15 +434,15 @@ impl Provider for MultiProvider {
     }
 
     fn bind_session_context(&self, context: &jcode_provider_core::SessionLaunchContext) {
-        if let Some(provider) = self.claude_code_provider() {
-            provider.bind_session_context(context);
-        }
+        self.with_claude_code(|provider| provider.bind_session_context(context));
+    }
+
+    fn set_soft_interrupt_queue(&self, queue: jcode_agent_runtime::SoftInterruptQueue) {
+        self.with_claude_code(|provider| provider.set_soft_interrupt_queue(queue));
     }
 
     fn bind_tool_approval(&self, binding: jcode_provider_core::ToolApprovalBinding) {
-        if let Some(provider) = self.claude_code_provider() {
-            provider.bind_tool_approval(binding);
-        }
+        self.with_claude_code(|provider| provider.bind_tool_approval(binding));
     }
 
     fn enforces_planning_mode(&self) -> bool {

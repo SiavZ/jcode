@@ -135,7 +135,15 @@ async fn restore_for_concurrency_test(
     )
     .await;
     // A refused attach ends its connection, which drops what is only queued.
+    let mut done = false;
     while let Ok(event) = client_event_rx.try_recv() {
+        if matches!(event, ServerEvent::ModelChanged { id: 1, .. }) {
+            assert!(
+                !done,
+                "the restore snapshot must precede subscription completion"
+            );
+        }
+        done |= matches!(event, ServerEvent::Done { id: 1 });
         assert!(!matches!(event, ServerEvent::Error { .. }), "{event:?}");
     }
     drop(writer);

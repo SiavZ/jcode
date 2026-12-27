@@ -27,6 +27,13 @@ pub(super) fn apply_model_catalog(
         state.reasoning_effort = effort;
     }
 }
+fn is_claude_code(route: &crate::provider::RouteSelection) -> bool {
+    use crate::provider::ModelRouteApiMethod;
+    matches!(
+        ModelRouteApiMethod::parse(&route.api_method),
+        ModelRouteApiMethod::ClaudeCode { .. }
+    )
+}
 impl SessionUiState {
     /// The daemon says what the session is on; `None` says nothing. A model or
     /// provider it was not on ends the selected route. True for another provider.
@@ -35,65 +42,101 @@ impl SessionUiState {
             .as_ref()
             .is_some_and(|provider| self.provider_name.as_ref() != Some(provider));
         let model = model.filter(|model| provider_changed || self.model.as_ref() != Some(model));
-        if provider_changed || model.is_some() {
-            self.forget_route();
-        }
+        let left = if provider_changed || model.is_some() {
+            self.selected_route.take()
+        } else {
+            None
+        };
         self.provider_name = provider.or(self.provider_name.take());
         self.model = model.or(self.model.take());
+        self.keep_claude_route(left);
         provider_changed
-    }
-    /// The daemon left the model or provider the route was selected with. The route
-    /// that a refusal of a queued change would restore belongs to that model too.
-    pub(super) fn forget_route(&mut self) {
-        self.selected_route = None;
-        if let Some(queued) = &mut self.deferred_route {
-            queued.previous = None;
-        }
     }
     /// Record the route the session is on, and its account when it is a Claude Code one.
     pub(super) fn select_route(&mut self, selection: Option<crate::provider::RouteSelection>) {
-        use crate::provider::ModelRouteApiMethod;
         if let Some(selection) = &selection
-            && matches!(
-                ModelRouteApiMethod::parse(&selection.api_method),
-                ModelRouteApiMethod::ClaudeCode { .. }
-            )
+            && is_claude_code(selection)
         {
             self.claude_code_method = Some(selection.api_method.clone());
         }
         self.selected_route = selection;
     }
+    pub(super) fn on_claude_code(&self) -> bool {
+        self.provider_name.as_deref().is_some_and(|provider| {
+            provider.eq_ignore_ascii_case("Claude Code")
+                || provider.eq_ignore_ascii_case("claude-code")
+        })
+    }
     /// Take the session's Claude Code account from a daemon snapshot. A selected
-    /// route already names its account, and a failover must not replace that. An
-    /// unpinned session follows the default login, whatever that is called.
+    /// route already names its account, and a failover must not replace that.
     pub(super) fn adopt_accounts(&mut self, accounts: &[crate::protocol::SessionAccountInfo]) {
-        let account = accounts
-            .iter()
-            .find(|account| account.provider == "claude-code")
-            // A failover's backup is not the choice; the account it stands in for is.
-            .map(|account| account.home.as_deref().unwrap_or(account));
-        if let (None, Some(account)) = (&self.selected_route, account) {
-            let pinned = account.label.as_deref().filter(|_| account.pinned);
-            self.claude_code_method = pinned.map(|label| {
-                crate::provider::claude_code_api_method((!account.is_default).then_some(label))
-            });
+        if let (None, Some(account)) = (
+            &self.selected_route,
+            accounts.iter().find(|a| a.provider == "claude-code"),
+        ) {
+            self.assign_account(account.home.as_deref().unwrap_or(account));
         }
     }
+    /// The Claude Code account assigned to the session. An unpinned session follows
+    /// the default login, whatever that is called. Ends a route of another account.
+    fn assign_account(&mut self, account: &crate::protocol::SessionAccountInfo) {
+        let method = account.label.as_deref().map(|label| {
+            crate::provider::claude_code_api_method((!account.is_default).then_some(label))
+        });
+        self.selected_route = self
+            .selected_route
+            .take()
+            .filter(|route| !is_claude_code(route) || Some(&route.api_method) == method.as_ref());
+        self.claude_code_method = method.filter(|_| account.pinned);
+    }
     /// Keep the route `old` held on a daemon that went away: the account the next
-    /// daemon restored may be a failover's, not a choice. Returns the change still
-    /// queued on the old daemon, which the next one was never asked for.
+    /// daemon restored may be a failover's, not a choice. Returns the newest change
+    /// still queued on the old daemon, which the next one was never asked for.
     pub(super) fn inherit_route(&mut self, old: &Self) -> Option<String> {
-        let queued = old.deferred_route.as_ref();
         if self.model == old.model && self.provider_name == old.provider_name {
             self.claude_code_method = old.claude_code_method.clone();
-            self.selected_route = queued
-                .map_or(&old.selected_route, |queued| &queued.previous)
-                .clone();
+            self.selected_route = old.selected_route.clone();
+        } else {
+            self.keep_claude_route(old.selected_route.clone());
         }
-        queued.map(|queued| queued.value.clone())
+        let queued = old.pending_routes.last_key_value();
+        queued.map(|(_, queued)| queued.value.clone())
+    }
+    /// A named Claude Code account outlives a report that names only the provider
+    /// and the route's own model: that cannot tell the account from the default.
+    fn keep_claude_route(&mut self, previous: Option<crate::provider::RouteSelection>) {
+        if self.selected_route.is_none()
+            && self.on_claude_code()
+            && let Some(route) = previous
+            && route.api_method.starts_with("claude-code:")
+            && Some(&route.model) == self.model.as_ref()
+        {
+            self.select_route(Some(route));
+        }
     }
     pub(super) fn apply_model_event(&mut self, event: &ServerEvent) -> bool {
         match event {
+            ServerEvent::SessionAccountChanged {
+                provider,
+                label,
+                pinned,
+                is_default,
+                home,
+                ..
+            } if provider == "claude-code" => {
+                // A failover's backup is not the choice; the account it stands in for is.
+                let account = home.as_deref().cloned().unwrap_or_else(|| {
+                    crate::protocol::SessionAccountInfo {
+                        provider: provider.clone(),
+                        label: label.clone(),
+                        pinned: *pinned,
+                        is_default: *is_default,
+                        home: None,
+                    }
+                });
+                self.assign_account(&account);
+                self.on_claude_code()
+            }
             ServerEvent::AvailableModelsUpdated {
                 provider_name,
                 provider_model,
@@ -114,35 +157,31 @@ impl SessionUiState {
                 id,
                 model,
                 provider_name,
+                route_selection,
                 error,
                 reasoning_effort,
-                route_selection,
                 ..
             } => {
-                if *id != 0 && *id <= self.last_model_reply {
+                // A control wait can replay an older reply after a newer one. Zero is a daemon push.
+                if *id != 0 && *id <= self.confirmed_model_request {
                     return false;
                 }
-                let deferred = self.deferred_route.take_if(|deferred| deferred.id == *id);
+                let pending = self.pending_routes.remove(id);
                 if error.is_some() {
-                    // The daemon refused a change this client already showed as made.
-                    let Some(deferred) = deferred else {
-                        return false;
-                    };
-                    self.selected_route = deferred.previous;
-                    return true;
-                }
-                if *id != 0 {
-                    self.last_model_reply = *id;
-                    // The daemon answers in order, so an older queued change is settled.
-                    self.deferred_route.take_if(|deferred| deferred.id < *id);
+                    // Withdraw only this optimistic pick, keeping the last confirmed route.
+                    return pending.is_some();
                 }
                 if *id == 0 {
                     self.name_model(provider_name.clone(), Some(model.clone()));
+                } else {
+                    self.confirmed_model_request = *id;
+                    // The daemon answers in order, so an older queued change is settled.
+                    self.pending_routes.retain(|request, _| request > id);
                 }
                 if let Some(route) = route_selection {
                     self.select_route(Some(route.clone()));
-                } else if let Some(deferred) = deferred {
-                    self.select_route(deferred.requested);
+                } else if let Some(pending) = pending {
+                    self.select_route(pending.requested);
                 } else if *id != 0 {
                     // Id 0 with the same model and provider reaches this client from
                     // a turn only: a serving refresh or an automatic account failover.

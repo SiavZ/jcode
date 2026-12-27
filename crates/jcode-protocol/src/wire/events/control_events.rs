@@ -168,6 +168,9 @@ macro_rules! control_events {
                 pinned: bool,
                 #[serde(default, skip_serializing_if = "is_false")]
                 is_default: bool,
+                /// See `SessionAccountInfo::home`.
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                home: Option<Box<SessionAccountInfo>>,
                 #[serde(default, skip_serializing_if = "Option::is_none")]
                 reason: Option<String>,
             },

@@ -220,14 +220,15 @@ struct SessionUiState {
     available_model_routes: Vec<crate::provider::ModelRoute>,
     selected_route: Option<crate::provider::RouteSelection>,
     /// Api method of the Claude Code account assigned to this session: the
-    /// host's last confirmed route, else the account the daemon held at attach.
+    /// host's last confirmed route, else the account the daemon named last.
     /// The daemon names every such account "Claude Code", so only this tells
     /// their routes apart once no route is selected.
     claude_code_method: Option<String>,
-    /// A route change the daemon queued behind its running turn.
-    deferred_route: Option<DeferredRoute>,
+    /// Route changes a busy daemon queued behind its running turn, by request id.
+    /// It acknowledges them later with just a model and provider family.
+    pending_routes: std::collections::BTreeMap<u64, PendingRoute>,
     /// Id of the newest model reply applied. A control wait replays older ones later.
-    last_model_reply: u64,
+    confirmed_model_request: u64,
     reasoning_effort: Option<String>,
     /// An effort change the daemon queued behind its running turn: its request id,
     /// and the effort to restore when the daemon refuses it.
@@ -236,13 +237,11 @@ struct SessionUiState {
     planning_mode: bool,
 }
 #[derive(Clone, Debug)]
-struct DeferredRoute {
-    id: u64,
+struct PendingRoute {
     /// What the host asked for, to ask the next daemon if this one dies first.
     value: String,
+    /// `None` for a bare model name.
     requested: Option<crate::provider::RouteSelection>,
-    /// Restored when the daemon refuses the change.
-    previous: Option<crate::provider::RouteSelection>,
 }
 #[derive(Clone)]
 struct AcpRuntime {

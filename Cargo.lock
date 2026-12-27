@@ -4388,6 +4388,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "futures",
+ "jcode-agent-runtime",
  "jcode-base",
  "jcode-env",
  "jcode-message-types",

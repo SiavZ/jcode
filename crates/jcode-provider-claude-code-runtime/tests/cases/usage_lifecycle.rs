@@ -25,8 +25,9 @@ fn limit_while_a_subagent_runs(fake: &Fake) {
     assert!(script.contains(limit));
     let script = script.replace(limit, &format!("{limit}{agent}"));
     std::fs::write(fake.root.join("fake_claude.py"), script).unwrap();
-    let startup = "fake_claude_startup.py";
-    std::fs::copy(tests.join(startup), fake.root.join(startup)).unwrap();
+    for module in ["fake_claude_startup.py", "fake_claude_steer.py"] {
+        std::fs::copy(tests.join(module), fake.root.join(module)).unwrap();
+    }
     #[cfg(not(windows))]
     {
         let wrapper = fake.root.join("claude");

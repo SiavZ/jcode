@@ -44,6 +44,11 @@ fn soft_interrupt_protocol_display_role(role: Option<StoredDisplayRole>) -> Opti
     })
 }
 
+fn queued_ids(messages: &[SoftInterruptMessage]) -> Vec<String> {
+    let ids = messages.iter().filter_map(|m| m.client_id.clone());
+    ids.collect()
+}
+
 /// Whether a stored message has the text and the files of a queued one.
 pub(super) fn is_input(
     stored: &crate::session::StoredMessage,
@@ -126,18 +131,46 @@ impl Agent {
         let (spent, messages): (Vec<_>, Vec<_>) = messages
             .into_iter()
             .partition(|message| self.is_spent_wake(message));
-        let ids = |messages: &[SoftInterruptMessage]| -> Vec<String> {
-            let ids = messages.iter().filter_map(|m| m.client_id.clone());
-            ids.collect()
-        };
-        self.forget_soft_interrupts(ids(&spent));
+        self.forget_soft_interrupts(queued_ids(&spent));
 
         let start = self.session.messages.len();
+        let injected = self.add_queued_input(&messages);
+        let saved = self.commit_deliveries(queued_ids(&messages));
+        if !matches!(saved, Ok(true)) {
+            // Nothing read them yet: they stay queued and on disk.
+            self.take_back_input(start);
+            self.soft_interrupt_queue
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .splice(0..0, messages);
+            return match saved {
+                Err(error) => Err(error.context("Could not save the queued messages")),
+                // The session moved away: the turn loop stops at its next step.
+                Ok(_) => Ok(Vec::new()),
+            };
+        }
+        logging::info(&format!(
+            "AGENT_SOFT_INTERRUPT_INJECT_COMMIT session={} groups={} total_content_bytes={}",
+            self.session_id(),
+            injected.len(),
+            injected
+                .iter()
+                .map(|interrupt| interrupt.content.len())
+                .sum::<usize>()
+        ));
+        Ok(injected)
+    }
+
+    /// Add queued messages to the transcript. The caller saves it.
+    fn add_queued_input(
+        &mut self,
+        messages: &[SoftInterruptMessage],
+    ) -> Vec<InjectedSoftInterrupt> {
         let mut injected = Vec::new();
         // Every message gets its own model message: each user follow-up
         // keeps its own rewind checkpoint, and notifications keep their
         // own delivery events and transcript entries.
-        for message in &messages {
+        for message in messages {
             let (content, source) = (message.content.clone(), message.source);
             let from_person = matches!(
                 source,
@@ -177,31 +210,7 @@ impl Agent {
                 client_ids: message.client_id.iter().filter(shown).cloned().collect(),
             });
         }
-
-        let saved = self.commit_deliveries(ids(&messages));
-        if !matches!(saved, Ok(true)) {
-            // Nothing read them yet: they stay queued and on disk.
-            self.take_back_input(start);
-            self.soft_interrupt_queue
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .splice(0..0, messages);
-            return match saved {
-                Err(error) => Err(error.context("Could not save the queued messages")),
-                // The session moved away: the turn loop stops at its next step.
-                Ok(_) => Ok(Vec::new()),
-            };
-        }
-        logging::info(&format!(
-            "AGENT_SOFT_INTERRUPT_INJECT_COMMIT session={} groups={} total_content_bytes={}",
-            self.session_id(),
-            injected.len(),
-            injected
-                .iter()
-                .map(|interrupt| interrupt.content.len())
-                .sum::<usize>()
-        ));
-        Ok(injected)
+        injected
     }
 
     pub(in crate::agent) fn handle_streaming_no_tool_calls(
@@ -245,10 +254,34 @@ impl Agent {
         }
     }
 
-    /// Record a message a remote agent loop injected mid-turn, as if the
-    /// local loop had injected it, and return the client notification.
+    /// Take a steer Claude Code's CLI has started off the queue. It stays there
+    /// until now so that one the CLI never starts is delivered at point D.
+    fn take_started_steer(
+        &self,
+        content: &str,
+        client_ids: &[String],
+    ) -> Option<SoftInterruptMessage> {
+        let mut queue = self
+            .soft_interrupt_queue
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let index = queue.iter().position(|message| {
+            matches!(
+                message.source,
+                SoftInterruptSource::User | SoftInterruptSource::JarvisUser
+            ) && message.content == content
+                && message.client_id.as_ref() == client_ids.first()
+        })?;
+        Some(queue.remove(index))
+    }
+
+    /// Record a message another agent loop (a remote one, or Claude Code's CLI)
+    /// injected mid-turn, as if the local loop had injected it, and return the
+    /// client notification. `text` is the reply streamed since the last
+    /// recorded message.
     pub(in crate::agent) fn record_relayed_soft_interrupt(
         &mut self,
+        text: &mut String,
         content: String,
         display_role: Option<String>,
         client_ids: Vec<String>,
@@ -259,6 +292,29 @@ impl Agent {
             content.len(),
             client_ids.len()
         ));
+        // A gateway takes the message off the queue itself, before it sends it.
+        if !self.provider.relays_remote_agent_activity() {
+            // The reply so far came before the steer.
+            if !text.trim().is_empty() {
+                self.add_message(
+                    Role::Assistant,
+                    vec![ContentBlock::Text {
+                        text: std::mem::take(text),
+                        cache_control: None,
+                    }],
+                );
+            }
+            if let Some(message) = self.take_started_steer(&content, &client_ids) {
+                let message = [message];
+                let injected = self.add_queued_input(&message);
+                // The CLI has read it, so it stays even when the save fails.
+                self.commit_relayed(&queued_ids(&message));
+                let events = Self::build_soft_interrupt_events(injected, "C", None);
+                if let Some(event) = events.into_iter().next() {
+                    return event;
+                }
+            }
+        }
         let role = Self::relayed_display_role(&content, display_role.as_deref(), &client_ids);
         if matches!(role, None | Some(StoredDisplayRole::JarvisUser)) {
             self.auto_poke_guard = Default::default();

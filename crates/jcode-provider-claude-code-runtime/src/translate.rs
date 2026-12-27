@@ -76,7 +76,7 @@ pub struct Translator {
     /// Model the child runs, which decides whether a per-model limit applies.
     model: String,
     /// Our turn's user message uuid; results for other turns are ignored.
-    turn_uuid: Option<String>,
+    pub(crate) turn_uuid: Option<String>,
     now: fn() -> i64,
 }
 

@@ -356,7 +356,7 @@ async fn auth_never_again_a_late_reply_to_an_earlier_choice_does_not_undo_the_la
     assert_eq!(state.current_model_id().unwrap(), second);
     assert_eq!(state.model.as_deref(), Some(MODEL));
     // Settled, so a reattach has nothing to send again.
-    assert!(state.deferred_route.is_none());
+    assert!(state.pending_routes.is_empty());
     drop(state);
     drop(session);
     drop(peer.await.unwrap());
@@ -492,7 +492,7 @@ async fn auth_never_again_a_route_change_queued_at_a_daemon_restart_is_sent_once
         assert_eq!(*routed.lock().unwrap(), [json!(selection(choice.clone()))]);
         assert_eq!(current(&session).await, id_of(reported.clone()));
         assert_eq!(told(&mut output).await, id_of(reported.clone()));
-        assert!(session.ui_state.lock().await.deferred_route.is_none());
+        assert!(session.ui_state.lock().await.pending_routes.is_empty());
     }
 }
 

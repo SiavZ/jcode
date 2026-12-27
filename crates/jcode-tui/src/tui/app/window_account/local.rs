@@ -78,6 +78,7 @@ impl App {
                 pinned,
                 is_default,
                 reason,
+                ..
             } = event
             {
                 self.handle_session_account_changed(provider, label, pinned, is_default, reason);

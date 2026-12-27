@@ -184,6 +184,7 @@ fn remote_account_switch_applies_on_done() {
                 label: Some("claude-fox".to_string()),
                 pinned: true,
                 is_default: false,
+                home: None,
                 reason: Some("this window now uses claude-fox".to_string()),
             },
             &mut remote,
@@ -217,6 +218,7 @@ fn account_changed(label: &str, reason: Option<&str>) -> crate::protocol::Server
         label: Some(label.to_string()),
         pinned: true,
         is_default: false,
+        home: None,
         reason: reason.map(str::to_string),
     }
 }

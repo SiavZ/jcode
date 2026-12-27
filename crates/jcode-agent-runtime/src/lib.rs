@@ -61,7 +61,8 @@
 // ├── ./crates/jcode-app-core/src/tool/policy/{sandbox_tests.rs} ./crates/jcode-app-core/src/tool/remote_exec/{tests.rs}
 // ├── ./crates/jcode-base/src/background/{handoff.rs} ./crates/jcode-base/src/provider/{stream_start.rs}
 // ├── ./crates/jcode-base/src/{soft_interrupt_store.rs, soft_interrupt_store_tests.rs}
-// └── ./crates/jcode-provider-core/src/{provider.rs} ./crates/jcode-tool-core/src/{lib.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/{turn.rs} ./crates/jcode-provider-core/src/{provider.rs}
+// └── ./crates/jcode-tool-core/src/{lib.rs}
 #![deny(unsafe_code)]
 use std::sync::Arc;
 

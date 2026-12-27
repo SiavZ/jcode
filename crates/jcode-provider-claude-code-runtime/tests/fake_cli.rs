@@ -20,6 +20,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/steer.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
@@ -73,6 +74,8 @@ use harness::*;
 mod catalog;
 #[path = "cases/follow_up.rs"]
 mod follow_up;
+#[path = "cases/steer.rs"]
+mod steer;
 
 #[tokio::test]
 async fn model_catalog_prefetch_and_forced_refresh_preserve_live_turns_and_last_good_models() {

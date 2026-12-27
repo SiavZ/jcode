@@ -358,6 +358,7 @@ pub fn account_changed_event_with_pins(
         label: info.label,
         pinned: info.pinned,
         is_default: info.is_default,
+        home: info.home,
         reason,
     }
 }

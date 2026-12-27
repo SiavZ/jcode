@@ -101,6 +101,7 @@ impl AcpRuntime {
             }
             event @ (ServerEvent::ModelChanged { .. }
             | ServerEvent::ReasoningEffortChanged { .. }
+            | ServerEvent::SessionAccountChanged { .. }
             | ServerEvent::AvailableModelsUpdated { .. }) => {
                 // The daemon strips routes from catalogs too large to broadcast, so fetch them.
                 let slim = matches!(&event, ServerEvent::AvailableModelsUpdated {
@@ -281,7 +282,7 @@ impl AcpRuntime {
                     )
                     .await;
                     let queued = {
-                        let mut state = session.ui_state.lock().await;
+                        let state = session.ui_state.get_mut();
                         state.planning_mode = planning;
                         state.inherit_route(&*old.ui_state.lock().await)
                     };

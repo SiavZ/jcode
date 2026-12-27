@@ -126,7 +126,7 @@ async fn auth_never_again_a_notice_older_than_the_reply_does_not_undo_the_change
         json!({"type":"model_changed","id":8,"model":OTHER_MODEL,"error":"account unavailable"}),
     )
     .await;
-    while session.ui_state.lock().await.deferred_route.is_some() {
+    while !session.ui_state.lock().await.pending_routes.is_empty() {
         let event = session.read_event().await.unwrap();
         session.ui_state.lock().await.apply_model_event(&event);
     }

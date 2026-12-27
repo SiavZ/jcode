@@ -129,6 +129,17 @@ impl Fixture {
         serde_json::from_str(&line).unwrap()
     }
 
+    /// Until the prompt saw the daemon's busy refusal and waits.
+    async fn wait_queued(&self) {
+        tokio::time::timeout(WAIT, async {
+            while !self.session.prompt_queued.load(Ordering::SeqCst) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the prompt never queued");
+    }
+
     /// Start a prompt and a steer; returns the soft interrupt's request id.
     async fn prompt_and_steer(&mut self) -> u64 {
         self.prompt().await;

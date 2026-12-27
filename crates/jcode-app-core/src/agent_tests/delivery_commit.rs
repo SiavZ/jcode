@@ -111,7 +111,7 @@ async fn joined_messages_of_an_older_gateway_do_not_run_again() {
     let sent = std::mem::take(&mut *queue.lock().unwrap());
     let ids = sent.into_iter().filter_map(|m| m.client_id).collect();
     sessions(0o300);
-    agent.record_relayed_soft_interrupt("first\n\nsecond".into(), None, ids);
+    agent.record_relayed_soft_interrupt(&mut String::new(), "first\n\nsecond".into(), None, ids);
     sessions(0o700);
     assert_eq!(copies(&id), 2);
     drop(agent);
@@ -152,7 +152,7 @@ async fn a_completion_joined_behind_another_message_does_not_run_again() {
     let text = sent.iter().map(|m| m.content.as_str());
     let text = text.collect::<Vec<_>>().join("\n\n");
     let ids = sent.into_iter().filter_map(|m| m.client_id).collect();
-    agent.record_relayed_soft_interrupt(text, None, ids);
+    agent.record_relayed_soft_interrupt(&mut String::new(), text, None, ids);
     assert_eq!(copies(&id), 0);
     drop(agent);
     for task in ["ran", "ran_not"] {

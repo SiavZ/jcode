@@ -6,6 +6,7 @@
 # ├── external: os [test]
 # ├── external: select [test]
 # ├── external: sys [test]
+# ├── external: threading [test]
 # ├── external: time [test]
 # └── external: uuid [test]
 # Inbound consuming file tree:
@@ -16,8 +17,17 @@ import json
 import os
 import select
 import sys
+import threading
 import time
 import uuid
+
+send_lock = threading.Lock()
+
+
+def send(obj):
+    with send_lock:
+        sys.stdout.write(json.dumps(obj) + "\n")
+        sys.stdout.flush()
 
 
 def start(argv, log_path, state_dir):

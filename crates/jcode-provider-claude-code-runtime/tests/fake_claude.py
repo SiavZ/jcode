@@ -4,6 +4,7 @@
 # Outbound module/file tree:
 # crates/jcode-provider-claude-code-runtime/tests/fake_claude.py
 # ├── crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py
+# ├── crates/jcode-provider-claude-code-runtime/tests/fake_claude_steer.py
 # ├── external: json [test]
 # ├── external: os [test]
 # ├── external: sys [test]
@@ -33,6 +34,8 @@ first word of each user prompt:
   limitmid    -> our turn is rejected mid-round (a 2nd word: after a finished round), then the CLI's own
   selfdone    -> end the turn (a number: after that many tool rounds; selfstop: when interrupted;
                  no text, selfwork: at a limit, selfopen: a call open), then a self-started turn
+  steps N     -> N tool calls, taking steers at each boundary like the real CLI;
+                 steers left at the end run as the next command (see fake_claude_steer.py)
   acked       -> a plain answer, acknowledged with command_lifecycle (the real CLI)
   preack      -> a self-started turn's limit rejection lands before ours is acknowledged
   racefollow  -> a self-started turn's result (no uuids) lands inside our prompt's turn
@@ -54,19 +57,13 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from fake_claude_startup import agent_call, initialize, late_host, mcp_handshake, set_mode, start, usage
+from fake_claude_startup import (agent_call, initialize, late_host, mcp_handshake, send, set_mode, start,
+                                 usage)
+from fake_claude_steer import Steps
 
 log_path = os.environ.get("FAKE_CLAUDE_LOG")
 state_dir = os.environ.get("FAKE_CLAUDE_STATE", "/tmp")
 session_id, resume, model, expose_mcp = start(sys.argv[1:], log_path, state_dir)
-
-
-send_lock = threading.Lock()
-
-def send(obj):
-    with send_lock:
-        sys.stdout.write(json.dumps(obj) + "\n")
-        sys.stdout.flush()
 
 counter = [0]
 
@@ -396,6 +393,8 @@ def turn(msg):
                                                     "_meta": {"claudecode/toolUseId": "toolu_late"}}}})
         assistant_text("ended")
         result(user_uuid)
+    elif cmd == "steps":
+        steps.run(user_uuid, words[1:])
     elif cmd in ("acked", "preack"):
         if cmd == "preack":
             send({"type": "system", "subtype": "init", "session_id": session_id, "tools": []})
@@ -489,6 +488,8 @@ def turn(msg):
         assistant_text("unknown command " + cmd)
         result(user_uuid)
 
+
+steps = Steps(send, read_line, assistant_text, result, session_id)
 
 while True:
     msg = read_line()

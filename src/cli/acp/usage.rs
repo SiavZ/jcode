@@ -5,7 +5,7 @@ use super::{AcpProfile, ServerEvent, Value, json};
 use crate::protocol::UsagePricingStatus;
 use crate::provider::SimpleCompletionUsage;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct Call {
     counters: SimpleCompletionUsage,
     prompt: Option<u64>,
@@ -37,7 +37,7 @@ impl Totals {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(super) struct TurnUsage {
     closed: Option<Totals>,
     incomplete: bool,

@@ -92,26 +92,24 @@ pub(super) async fn set_session_model(
         }
     }
     let request = request?;
-    let selection = match &request {
-        Request::SetRoute { selection, .. } => Some(selection.clone()),
+    session.send(&request).await?;
+    let requested = match request {
+        Request::SetRoute { selection, .. } => Some(selection),
         _ => None,
     };
-    session.send(&request).await?;
-    let replied = wait_for_model_changed(session, id).await?;
+    // Shown as made at once. A late reply confirms it or takes it back.
+    let pending = PendingRoute {
+        value: value.to_owned(),
+        requested,
+    };
     let mut state = session.ui_state.lock().await;
-    if replied {
-        state.select_route(selection);
-    } else {
-        // Shown as made at once. The late reply confirms it or restores `previous`.
-        let previous = std::mem::replace(&mut state.selected_route, selection.clone());
-        state.deferred_route = Some(DeferredRoute {
-            id,
-            value: value.to_owned(),
-            requested: selection,
-            previous,
-        });
+    state.pending_routes.insert(id, pending);
+    drop(state);
+    let result = wait_for_model_changed(session, id).await;
+    if result.is_err() {
+        session.ui_state.lock().await.pending_routes.remove(&id);
     }
-    Ok(())
+    result.map(drop)
 }
 /// Every event the bridge holds was sent before the reply just read. Apply what it
 /// says about the current model now, in order, so its replay cannot undo the reply.
@@ -132,7 +130,7 @@ fn settle_older_model_reports(session: &DaemonSession, state: &mut SessionUiStat
             state.apply_model_event(event);
             reply
         }
-        ServerEvent::ReasoningEffortChanged { .. } => {
+        ServerEvent::ReasoningEffortChanged { .. } | ServerEvent::SessionAccountChanged { .. } => {
             state.apply_model_event(event);
             false
         }

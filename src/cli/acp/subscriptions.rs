@@ -204,7 +204,12 @@ impl AcpRuntime {
                 // Answered once the session has its reader.
                 question @ (ServerEvent::ToolApproval { .. }
                 | ServerEvent::FullAccessCheck { .. }) => questions.push(question),
-                ServerEvent::Done { id: 1 } => break,
+                ServerEvent::Done { id: 1 } => {
+                    // Older daemons send the subscription's ModelChanged after Done.
+                    // Its provider-only snapshot predates the account-aware catalog below.
+                    state.confirmed_model_request = 1;
+                    break;
+                }
                 ServerEvent::Error { id: 1, message, .. } => anyhow::bail!(message),
                 other => {
                     named_turn |= matches!(
@@ -291,6 +296,7 @@ pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
         ..
     } = event
     {
+        // A resumed Claude Code session reports the instance separately from its display name.
         state.adopt_accounts(&account_labels);
         apply_model_catalog(
             state,
@@ -335,7 +341,7 @@ fn subscription(
         allow_session_takeover: false,
         terminal_env: crate::terminal_launch::snapshot_client_terminal_env(),
         account_pins: Vec::new(),
-        supports_session_accounts: false,
+        supports_session_accounts: true,
         client_name: None,
         mcp_servers,
     }

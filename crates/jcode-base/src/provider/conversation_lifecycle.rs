@@ -17,10 +17,14 @@ use super::*;
 
 impl MultiProvider {
     pub(super) fn bind_existing_claude_session(&self, session_id: &str) {
-        // Claude Code keeps reporting background tasks after a model switch
-        // away from it, so bind it whenever it exists.
+        self.with_claude_code(|provider| provider.bind_session(session_id));
+    }
+
+    /// Claude Code keeps reporting background tasks after a model switch away
+    /// from it, so bind it whenever it exists.
+    pub(super) fn with_claude_code(&self, bind: impl FnOnce(&dyn Provider)) {
         if let Some(provider) = self.claude_code_provider() {
-            provider.bind_session(session_id);
+            bind(provider.as_ref());
         }
     }
 

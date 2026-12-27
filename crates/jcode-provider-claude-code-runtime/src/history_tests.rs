@@ -358,3 +358,58 @@ fn an_errored_turn_missing_a_saved_round_or_continued_after_the_error_is_a_chang
     assert_eq!(seen(&retried[..3]).missing_start(&jcode(&[])), Err(Some(1)));
     assert_eq!(seen(&retried).missing_start(&jcode(&[])), Err(Some(1)));
 }
+
+#[test]
+fn a_steer_taken_mid_turn_is_seen_but_an_unanswered_resend_is_new() {
+    let steered = || {
+        let mut native = native_text("before ");
+        native.observe(&StreamEvent::SoftInterruptRelayed {
+            content: "go left".into(),
+            display_role: Some("user".into()),
+            client_ids: vec![],
+        });
+        native.observe(&StreamEvent::TextDelta("after".into()));
+        SeenHistory::new(&[Message::user("first")], native)
+    };
+    let mut messages = vec![
+        Message::user("first"),
+        Message::assistant_text("before "),
+        Message::user("[2026-12-25T10:00:00.000Z] go left"),
+        Message::assistant_text("after"),
+        Message::user("go left"),
+    ];
+    // The same words typed again later are a new prompt.
+    assert_eq!(steered().missing_start(&messages), Ok(4));
+    // A stop hid the injection from jcode and the user sent it again.
+    messages.truncate(1);
+    messages.push(Message::assistant_text("before after"));
+    messages.push(Message::user("go left"));
+    assert_eq!(steered().missing_start(&messages), Ok(2));
+}
+
+/// jcode saves the reply so far when a steer starts, so that much is left of a
+/// turn an error ends after it.
+#[test]
+fn an_errored_turn_keeps_what_jcode_saved_at_its_steer() {
+    let mut native = native_text("before ");
+    native.observe(&StreamEvent::SoftInterruptRelayed {
+        content: "go left".into(),
+        display_role: Some("user".into()),
+        client_ids: vec![],
+    });
+    native.observe(&StreamEvent::TextDelta("dropped".into()));
+    native.observe(&StreamEvent::Error {
+        message: "limit".into(),
+        retry_after_secs: None,
+    });
+    let seen = SeenHistory::new(&[Message::user("first")], native);
+    let mut messages = vec![
+        Message::user("first"),
+        Message::assistant_text("before "),
+        Message::user("go left"),
+    ];
+    // Nothing answered the steer, so the retry sends it again, and only it.
+    assert_eq!(seen.missing_start(&messages), Ok(2));
+    messages[1] = Message::assistant_text("edited ");
+    assert_eq!(seen.missing_start(&messages), Err(Some(2)));
+}
