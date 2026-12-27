@@ -34,6 +34,15 @@ fn session(launch: &Value) -> (String, bool) {
     }
 }
 
+/// The session id a client has stored after `events`, without its account.
+fn stored(events: &[StreamEvent]) -> String {
+    let mut ids = events.iter().filter_map(|event| match event {
+        StreamEvent::SessionId(id) => Some(id.split_once('@').unwrap().0.to_string()),
+        _ => None,
+    });
+    ids.next_back().expect("a session id")
+}
+
 /// The CLI started the prompt, or may have, and died without a word. It may
 /// have acted, so the resumed session is told to check and go on. The prompt is
 /// only named, because the CLI may have died before it stored it.
@@ -64,6 +73,29 @@ async fn a_prompt_that_may_have_run_is_not_sent_again() {
         assert_eq!(sent(&fake)[3..], ["session"]);
         provider.shutdown().await;
     }
+}
+
+/// The real CLI stores a session some time after it starts its first prompt, so
+/// one that died before that cannot be resumed. The new session is given the
+/// prompt as context too, and not as input.
+#[tokio::test]
+async fn a_first_prompt_that_may_have_run_is_only_named_to_a_new_session() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    play(&fake, "This", "acked");
+    let command = "crash queued started forget";
+    let events = run_turn(&provider, &[Message::user(command)], None).await;
+    let prompts = sent(&fake);
+    assert_eq!(prompts.len(), 2, "{prompts:?}");
+    assert!(input(&prompts[1]).contains(GO_ON), "{prompts:?}");
+    assert!(!input(&prompts[1]).contains("crash"), "{prompts:?}");
+    let context = format!("User: {command}\n");
+    assert!(prompts[1].contains(&context), "{prompts:?}");
+    assert_eq!(text(&events), "answer", "{events:?}");
+    assert!(errors(&events).is_empty(), "{events:?}");
+    let (id, resumed) = session(fake.launches().last().unwrap());
+    assert_eq!((stored(&events), resumed), (id, false));
+    provider.shutdown().await;
 }
 
 /// The CLI says when it starts a prompt. One it had only queued, or not named
@@ -139,5 +171,62 @@ async fn a_limit_after_a_crash_does_not_bring_the_prompt_back() {
         assert!(input(prompt).contains(GO_ON), "{prompts:?}");
     }
     assert_eq!(text(&events), "answer", "{events:?}");
+    provider.shutdown().await;
+}
+
+/// The dead child's session cannot be resumed, so a new one goes on. That one is
+/// stored: a restarted daemon resumes it and not the session that was left.
+#[tokio::test]
+async fn the_session_that_went_on_is_the_one_stored() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let mut messages = answered(&provider, "text").await;
+    messages.push(Message::user("crash queued forget"));
+    let events = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&events), "recovered after crash", "{events:?}");
+    let launches = fake.launches();
+    let (id, resumed) = session(launches.last().unwrap());
+    assert_eq!((launches.len(), resumed), (3, false));
+    assert_ne!(id, session(&launches[0]).0);
+    let kept = stored(&events);
+    assert_eq!(kept, id, "the stored id names the session that was left");
+    provider.shutdown().await;
+
+    let provider = fake.provider();
+    messages.extend([
+        Message::assistant_text(&text(&events)),
+        Message::user("session"),
+    ]);
+    let events = rewind::collect_with_hint(&provider, &messages, Some(&kept)).await;
+    assert_eq!(text(&events), format!("session:resume:{id}"));
+    provider.shutdown().await;
+}
+
+/// The session asked to go on with its own follow-up died and cannot be resumed.
+/// The new one lacks the notification, so it is not told that it has it.
+#[tokio::test]
+async fn a_new_session_is_not_told_that_it_has_the_notification() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-replaced-asked", "selfdone").await;
+    provider.shutdown().await;
+    play(&fake, "A", "crash forget");
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    let prompts = sent(&fake);
+    assert_eq!(prompts.len(), 3, "{prompts:?}");
+    assert!(prompts[1].contains("its notification is above"));
+    assert!(
+        !prompts[2].contains("its notification is above"),
+        "{prompts:?}"
+    );
+    assert!(prompts[2].contains("was replaced by this new one"));
+    assert!(prompts[2].contains("User: selfdone\n"), "{prompts:?}");
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(provider.is_stale_wake(&wake), "continued once");
     provider.shutdown().await;
 }

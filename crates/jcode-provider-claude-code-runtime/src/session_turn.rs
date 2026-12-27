@@ -125,8 +125,6 @@ impl ClaudeCodeProvider {
         };
         let already_ran = newest_input_ran(&messages);
 
-        // The prompt that stands in for a lost follow-up; a retry resends it.
-        let mut continue_lost: Option<&str> = None;
         // That prompt is never input again: the child is asked to go on with it.
         let mut go_on = unanswered.is_some() && missing_start == messages.len();
         let request = ChildRequest {
@@ -141,6 +139,7 @@ impl ClaudeCodeProvider {
         // having done nothing else. Only its own session can go on from there.
         let mut shown = NativeHistory::default();
         let mut died_talking: Option<String> = None;
+        let mut published: Option<String> = None;
         // One automatic restart when the child died before producing output,
         // or in a follow-up that had only talked.
         for attempt in 0..2 {
@@ -171,23 +170,21 @@ impl ClaudeCodeProvider {
                     return;
                 }
             };
-            if attempt == 0 {
-                if out
+            if attempt == 0
+                && out
                     .send(Ok(StreamEvent::ConnectionType {
                         connection: "claude code cli (stream-json)".into(),
                     }))
                     .await
                     .is_err()
-                {
-                    return;
-                }
-                if out
-                    .send(Ok(StreamEvent::SessionId(
-                        crate::lifecycle::stored_session_id(&child, child.session_id()),
-                    )))
-                    .await
-                    .is_err()
-                {
+            {
+                return;
+            }
+            // Also when a new session took over: the next daemon resumes this id.
+            let stored = crate::lifecycle::stored_session_id(&child, child.session_id());
+            if published.as_ref() != Some(&stored) {
+                published = Some(stored.clone());
+                if out.send(Ok(StreamEvent::SessionId(stored))).await.is_err() {
                     return;
                 }
             }
@@ -258,8 +255,8 @@ impl ClaudeCodeProvider {
             // nothing by itself, so ask it to continue. A new session, even
             // one that ran a prompt since, has only jcode's history, so it
             // is told to check before it acts.
-            if continue_lost.is_none()
-                && adopt
+            let mut continue_lost: Option<&str> = None;
+            if adopt
                 && wakes.live.is_empty()
                 && !wakes.lost.is_empty()
                 && !cancelled

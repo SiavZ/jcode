@@ -365,6 +365,30 @@ fn a_follow_up_the_cli_read_is_not_sent_again() {
     assert!(!errors.is_empty(), "the user is told");
 }
 
+/// The CLI died with a session nothing can resume, and a new one went on. The
+/// session file names the new one, for the next daemon.
+#[test]
+fn the_session_that_went_on_is_saved() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let (cli, id) = (FakeCli::new(), idle_session());
+    let session = id.clone();
+    clocked_daemon(move |server| async move {
+        let mut client = terminal(&server, &id).await;
+        for prompt in ["text first request", "crash queued forget its session"] {
+            start_turn(&server, &id, prompt).await;
+            client.until(done).await;
+        }
+    });
+    let launches = cli.read("argv.log");
+    let opened = launches.rsplit("--session-id=").next().unwrap();
+    let opened = opened.split('"').next().unwrap();
+    // Without the probe that asks for the models.
+    let opens = |launch: &&str| launch.contains("--session-id=") || launch.contains("--resume=");
+    assert_eq!(launches.lines().filter(opens).count(), 3, "{launches}");
+    let saved = Session::load(&session).unwrap().provider_session_id;
+    assert_eq!(saved.unwrap().split('@').next(), Some(opened));
+}
+
 /// Stopped by the user while it launches, a follow-up is not run later.
 #[test]
 fn a_stopped_follow_up_is_not_sent() {
