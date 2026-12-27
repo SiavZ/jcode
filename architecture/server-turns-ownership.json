@@ -8981,7 +8981,7 @@
       "build_identity": "jcode-app-core",
       "reusable": false,
       "purpose": "Recheck prepared CLI targets against stored credentials, instance identity and current route selection.",
-      "invariants": "Reject mismatched or unavailable mappings and retain provider session state only for the same route.",
+      "invariants": "Reject mismatched or unavailable mappings and retain provider session state only for the same account.",
       "public_api": [],
       "tests": [
         "crates/jcode-app-core/src/server/turn_failover_instance_tests.rs"

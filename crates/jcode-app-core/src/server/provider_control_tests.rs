@@ -9,6 +9,7 @@
 // ├── crates/jcode-app-core/src/server/provider_control_tests/auth_selection.rs
 // ├── crates/jcode-app-core/src/server/provider_control_tests/broadcast.rs
 // ├── crates/jcode-app-core/src/server/provider_control_tests/model_catalog.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/model_in_place.rs
 // ├── crates/jcode-app-core/src/server/provider_control_tests/provider_hints.rs
 // ├── crates/jcode-app-core/src/server/provider_control_tests/refresh_order.rs
 // ├── crates/jcode-app-core/src/server/provider_control_tests/route_selection.rs
@@ -377,6 +378,8 @@ mod model_catalog;
 mod account_switch;
 #[path = "provider_control_tests/broadcast.rs"]
 mod broadcast;
+#[path = "provider_control_tests/model_in_place.rs"]
+mod model_in_place;
 #[path = "provider_control_tests/provider_hints.rs"]
 mod provider_hints;
 #[path = "provider_control_tests/refresh_order.rs"]

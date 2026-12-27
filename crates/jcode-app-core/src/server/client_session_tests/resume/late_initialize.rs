@@ -488,5 +488,7 @@ fn a_worker_report_after_the_failure_reaches_the_session() {
     );
 }
 
+#[path = "changed_model.rs"]
+mod changed_model;
 #[path = "restored_change.rs"]
 mod restored_change;

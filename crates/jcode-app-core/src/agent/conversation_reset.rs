@@ -223,6 +223,27 @@ impl Agent {
         self.persist_session_best_effort("provider session reset");
     }
 
+    /// Change the model with `change`, on every path that has one. The provider
+    /// starts over, unless the same Claude Code account serves the session
+    /// before and after: its runtime takes a new model in place, or resumes the
+    /// session with it, and its process can hold a follow-up not shown yet.
+    pub(crate) fn change_model(
+        &mut self,
+        change: impl FnOnce(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let account = |agent: &Self| {
+            let kind = crate::provider::AccountProviderKind::ClaudeCode;
+            let label = || agent.provider.resolved_account_label(kind);
+            agent.on_claude_code().then(label).flatten()
+        };
+        let before = account(self);
+        change(self)?;
+        if before.is_none() || before != account(self) {
+            self.reset_provider_session();
+        }
+        Ok(())
+    }
+
     /// Rewind the conversation to a 1-based visible transcript message index.
     ///
     /// The index is interpreted against the same rendered transcript the TUI

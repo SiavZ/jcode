@@ -210,10 +210,7 @@ pub(super) async fn apply_auth_runtime_model_to_agent(
         }
         let provider_name = agent_guard.provider_handle().name().to_string();
         let model_request = activation.model_switch_request(&provider_name, model);
-        let result = agent_guard.set_model_from_auth(&model_request);
-        if result.is_ok() {
-            agent_guard.reset_provider_session();
-        }
+        let result = agent_guard.change_model(|agent| agent.set_model_from_auth(&model_request));
         result.map(|_| agent_guard.provider_model())
     };
 
@@ -224,7 +221,6 @@ pub(super) async fn apply_auth_runtime_model_to_agent(
             &[
                 ("requested_model", model),
                 ("resolved_model", resolved_model.as_str()),
-                ("provider_session", "reset"),
             ],
         ),
         Err(error) => {
@@ -257,10 +253,8 @@ pub(super) async fn apply_auth_route_to_agent(
             );
             return;
         }
-        let result = agent_guard.set_route_selection_from_auth(&selection);
-        if result.is_ok() {
-            agent_guard.reset_provider_session();
-        }
+        let result =
+            agent_guard.change_model(|agent| agent.set_route_selection_from_auth(&selection));
         result.map(|_| agent_guard.provider_model())
     };
 
@@ -272,7 +266,6 @@ pub(super) async fn apply_auth_route_to_agent(
                 ("requested_model", requested_model.as_str()),
                 ("resolved_model", resolved_model.as_str()),
                 ("api_method", route.api_method.as_str()),
-                ("provider_session", "reset"),
             ],
         ),
         Err(error) => {

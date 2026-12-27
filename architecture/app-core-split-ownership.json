@@ -5445,7 +5445,7 @@
       "build_identity": "jcode-app-core",
       "reusable": false,
       "purpose": "Apply model and route changes under the session lock and defer busy requests until the agent is available.",
-      "invariants": "Recheck automatic consent and window policy before switching. Preserve the transcript only when reapplying the same Claude Code instance.",
+      "invariants": "Recheck automatic consent and window policy before switching. Every model change goes through Agent::change_model, which decides about the provider session.",
       "public_api": [
         "automatic_failover_source_is_pool_member",
         "handle_set_model",

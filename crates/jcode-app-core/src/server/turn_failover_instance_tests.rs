@@ -1,5 +1,5 @@
 // Purpose: Recheck prepared CLI targets against stored credentials, instance identity and current route selection.
-// Invariants: Reject mismatched or unavailable mappings and retain provider session state only for the same route.
+// Invariants: Reject mismatched or unavailable mappings and retain provider session state only for the same account.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/turn_failover_instance_tests.rs
 // ├── crates/jcode-app-core/src/agent.rs
@@ -186,7 +186,7 @@ async fn auth_never_again_reapplying_claude_route_preserves_only_the_same_sessio
     for (instance, model, expected) in [
         ("first", "claude-opus-5-5", Some("native-session")),
         ("second", "claude-opus-5-5", None),
-        ("first", "claude-sonnet-5-5", None),
+        ("first", "claude-sonnet-5-5", Some("native-session")),
     ] {
         let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
         let provider = ClaudeCodeInstances {

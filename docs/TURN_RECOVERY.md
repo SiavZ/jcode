@@ -41,6 +41,9 @@ finishes. Jcode calls this a follow-up.
   agent profile changed meanwhile. The server first checks that the saved
   history still ends with it. That holds for one turn. A wake alone proves
   nothing, and neither does one of a conversation the user cleared or stopped.
+- Another model on the same Claude Code account keeps the session and its process,
+  also while that process holds a follow-up nobody has shown yet. Another account
+  or provider starts a new session.
 - After a changed model, effort or other launch setting, an outdated process is
   kept only for a turn that shows its follow-up and prompts nothing. A prompt
   that comes meanwhile runs with the new setting in the resumed session. The

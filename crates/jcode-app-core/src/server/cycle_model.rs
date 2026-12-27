@@ -59,19 +59,14 @@ pub(super) fn apply_cycle_model(
             ("available_models", len.to_string()),
         ],
     );
-    let result = {
-        let result = agent.set_model(&next_model);
-        if result.is_ok() {
-            agent.reset_provider_session();
-        }
-        result.map(|_| {
-            (
-                agent.provider_model(),
-                agent.provider_name(),
-                agent.active_resolved_credential(),
-                agent.provider_reasoning_effort(),
-            )
-        })
-    };
+    let result = agent.change_model(|agent| agent.set_model(&next_model));
+    let result = result.map(|_| {
+        (
+            agent.provider_model(),
+            agent.provider_name(),
+            agent.active_resolved_credential(),
+            agent.provider_reasoning_effort(),
+        )
+    });
     send_model_changed_result(id, result, current, agent, client_event_tx);
 }

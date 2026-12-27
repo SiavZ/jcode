@@ -134,8 +134,7 @@ pub(super) fn apply(
         bail!("Choose a reasoning level offered for this model/provider route");
     }
     let offered = RouteSelection::from_model_route(&offered);
-    agent.set_route_selection(&offered)?;
-    agent.reset_provider_session();
+    agent.change_model(|agent| agent.set_route_selection(&offered))?;
     let effort_result = choice
         .reasoning_effort
         .as_deref()
