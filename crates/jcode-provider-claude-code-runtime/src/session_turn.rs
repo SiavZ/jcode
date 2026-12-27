@@ -41,7 +41,7 @@ use crate::prompt::{
     CONTINUE_SAVED_WORK, FOLLOW_UP_NOT_CONTINUED, LOST_FOLLOW_UP, NEW_SESSION_FOLLOW_UP,
 };
 use crate::settings::SessionStart;
-use crate::turn::{self, TurnEnd, TurnRequest, report_exit};
+use crate::turn::{self, TurnEnd, TurnRequest, report, report_exit};
 
 impl ClaudeCodeProvider {
     #[allow(clippy::too_many_arguments)]
@@ -156,19 +156,7 @@ impl ClaudeCodeProvider {
                     }
                     return;
                 }
-                Err(err) => {
-                    if out
-                        .send(Ok(StreamEvent::Error {
-                            message: format!("{err:#}"),
-                            retry_after_secs: None,
-                        }))
-                        .await
-                        .is_err()
-                    {
-                        jcode_base::logging::debug("Claude Code error receiver closed");
-                    }
-                    return;
-                }
+                Err(err) => return report(&out, format!("{err:#}")).await,
             };
             if attempt == 0
                 && out
@@ -457,14 +445,7 @@ impl ClaudeCodeProvider {
                 // The prompt may have run commands: it is never sent again.
                 TurnEnd::Exited(_) if child.cannot_ask.load(Ordering::SeqCst) => {
                     let message = "Claude Code was stopped: an app that approves its tool calls attached, and it could not be told to ask for approval. Send a message to continue.";
-                    let error = StreamEvent::Error {
-                        message: message.into(),
-                        retry_after_secs: None,
-                    };
-                    if out.send(Ok(error)).await.is_err() {
-                        jcode_base::logging::debug("Claude Code error receiver closed");
-                    }
-                    return;
+                    return report(&out, message.into()).await;
                 }
                 TurnEnd::Exited(tail) => {
                     let safe = !outcome.acted && prompt::can_be_named(&input);

@@ -447,8 +447,12 @@ pub(crate) async fn report_exit(out: &mpsc::Sender<Result<StreamEvent>>, tail: &
     } else {
         format!(": {}", tail.trim())
     };
+    report(out, format!("Claude Code exited unexpectedly{detail}")).await;
+}
+
+pub(crate) async fn report(out: &mpsc::Sender<Result<StreamEvent>>, message: String) {
     let error = StreamEvent::Error {
-        message: format!("Claude Code exited unexpectedly{detail}"),
+        message,
         retry_after_secs: None,
     };
     if out.send(Ok(error)).await.is_err() {
