@@ -434,15 +434,18 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     }
 }
 
-pub(crate) fn exited_unexpectedly(tail: &str) -> StreamEvent {
+pub(crate) async fn report_exit(out: &mpsc::Sender<Result<StreamEvent>>, tail: &str) {
     let detail = if tail.trim().is_empty() {
         String::new()
     } else {
         format!(": {}", tail.trim())
     };
-    StreamEvent::Error {
+    let error = StreamEvent::Error {
         message: format!("Claude Code exited unexpectedly{detail}"),
         retry_after_secs: None,
+    };
+    if out.send(Ok(error)).await.is_err() {
+        jcode_base::logging::debug("Claude Code error receiver closed");
     }
 }
 

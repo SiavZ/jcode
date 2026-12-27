@@ -256,18 +256,12 @@ impl ChildHandle {
     pub async fn control(&self, request: Value, timeout: Duration) -> Result<Value> {
         let request_id = format!("jcode-{}", uuid::Uuid::new_v4());
         let (tx, rx) = oneshot::channel();
-        self.pending
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .insert(request_id.clone(), tx);
+        lock(&self.pending).insert(request_id.clone(), tx);
         if let Err(err) = self
             .send(&control::control_request(&request_id, request))
             .await
         {
-            self.pending
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .remove(&request_id);
+            lock(&self.pending).remove(&request_id);
             return Err(err);
         }
         match tokio::time::timeout(timeout, rx).await {
@@ -278,10 +272,7 @@ impl ChildHandle {
                 self.stderr_suffix()
             )),
             Err(_) => {
-                self.pending
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .remove(&request_id);
+                lock(&self.pending).remove(&request_id);
                 Err(
                     Unanswered("Claude Code did not answer a control request in time".into())
                         .into(),
@@ -403,11 +394,7 @@ impl ChildHandle {
     }
 
     pub fn stderr_tail(&self) -> String {
-        self.stderr_tail
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .trim()
-            .to_string()
+        lock(&self.stderr_tail).trim().to_string()
     }
 
     fn stderr_suffix(&self) -> String {
@@ -460,12 +447,12 @@ impl ChildHandle {
             return;
         };
         #[cfg(unix)]
-        if let Some(pid) = child.id() {
-            // SAFETY: plain signal to the group our own child leads. The child
-            // is not reaped yet, so its pid is not reused.
-            unsafe {
-                libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
-            }
+        if let Some(pid) = child.id()
+            // Not reaped yet, so the pid its group is named after is not reused.
+            && let Err(error) =
+                jcode_base::platform::signal_detached_process_group(pid, libc::SIGKILL)
+        {
+            jcode_base::logging::debug(&format!("Claude Code group kill failed: {error}"));
         }
         kill_and_reap(child).await;
         guard.take();

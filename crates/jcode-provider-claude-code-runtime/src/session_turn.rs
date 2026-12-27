@@ -38,7 +38,7 @@ use crate::history::{NativeHistory, SeenHistory, after_earlier_prompts, newest_i
 use crate::lifecycle::ChildRequest;
 use crate::prompt;
 use crate::settings::SessionStart;
-use crate::turn::{self, TurnEnd, TurnRequest, exited_unexpectedly};
+use crate::turn::{self, TurnEnd, TurnRequest, report_exit};
 
 const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
 
@@ -299,7 +299,7 @@ impl ClaudeCodeProvider {
                 && continue_lost.is_none()
             {
                 child.wake_tokens().leave_unfinished(wakes.lost);
-                let _ = out.send(Ok(exited_unexpectedly(tail))).await;
+                report_exit(&out, tail).await;
                 return;
             }
             if let Some(text) = continue_lost {
@@ -485,7 +485,7 @@ impl ClaudeCodeProvider {
                         said = Some((history, tail));
                         continue;
                     }
-                    let _ = out.send(Ok(exited_unexpectedly(&tail))).await;
+                    report_exit(&out, &tail).await;
                     return;
                 }
             }
