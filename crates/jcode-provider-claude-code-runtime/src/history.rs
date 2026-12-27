@@ -259,6 +259,10 @@ impl NativeHistory {
         }
     }
 
+    pub(crate) fn has_text(&self) -> bool {
+        self.text.bytes > 0
+    }
+
     /// Whether an error ended the turn.
     pub(crate) fn errored(&self) -> bool {
         self.errored
@@ -367,6 +371,9 @@ pub(crate) struct SeenHistory {
     pub(crate) cancelled: bool,
     /// Where that turn's own input began; a plain resend starts there.
     pub(crate) input_start: usize,
+    /// Its prompt may have run in a child that died in silence: where its
+    /// context begins. It is named to the next child and never input again.
+    pub(crate) unanswered: Option<usize>,
 }
 
 impl SeenHistory {
@@ -380,6 +387,7 @@ impl SeenHistory {
             native,
             cancelled: false,
             input_start: 0,
+            unanswered: None,
         }
     }
 

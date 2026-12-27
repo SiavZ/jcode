@@ -117,6 +117,25 @@ def before_exit(words, state_dir, next_prompt, read):
         time.sleep(0.3)
 
 
+def crash(words, state_dir, lifecycle, control_request):
+    # Dies before it answers, once. `queued`, `started`: what it reported of the
+    # prompt. `asks`: it had asked to run a tool. `forget`: it had not stored its
+    # session, so nothing resumes it.
+    marker = os.path.join(state_dir, "crashed")
+    if os.path.exists(marker):
+        return
+    open(marker, "w").close()
+    for state in ("queued", "started"):
+        if state in words: lifecycle(state)
+    if "asks" in words:
+        control_request({"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "true"},
+                         "tool_use_id": "toolu_crash"})
+    if "forget" in words: os.remove(os.path.join(state_dir, "sessions.json"))
+    sys.stderr.write("fake claude crashed\n")
+    sys.stderr.flush()
+    os._exit(3)
+
+
 def hanging(state_dir):
     path = os.path.join(state_dir, "hang-initialize")
     return open(path).read().split() if os.path.exists(path) else ["0"]

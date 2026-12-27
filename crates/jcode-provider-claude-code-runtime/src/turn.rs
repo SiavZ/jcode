@@ -85,6 +85,8 @@ pub struct TurnOutcome {
     /// It adopted a follow-up that did nothing but talk, and nothing was
     /// written to the CLI beside it.
     pub only_talked: bool,
+    /// It may have done more than talk, or a steer was written to the CLI.
+    pub acted: bool,
     /// Session id the CLI reported, when it differs from the child's.
     pub session_id: Option<String>,
     pub(crate) native_history: NativeHistory,
@@ -109,7 +111,7 @@ pub struct TurnRequest<'a> {
     pub steer_queue: Option<jcode_agent_runtime::SoftInterruptQueue>,
     pub on_rate_limits: &'a (dyn Fn(ClaudeCodeRateLimits) + Send + Sync),
     /// What this reply already shows from a child that died.
-    pub(crate) shown: Option<NativeHistory>,
+    pub(crate) shown: NativeHistory,
 }
 
 /// Drive one turn: write the user line, translate output, answer control
@@ -148,7 +150,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut foreign_translator = Translator::new(login_hint, None).for_account(account);
     // Text of such a turn, or of an earlier child, was shown last, so ours
     // starts a new paragraph.
-    let mut after_foreign_text = shown.is_some();
+    let mut after_foreign_text = shown.has_text();
     // The held follow-up reached its own end, unfailed.
     let mut follow_up_done = false;
     let mut queued = false;
@@ -158,7 +160,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut acknowledged = adopt_only || !child.acknowledges_prompts();
     let mut pending_tools: PendingTools = HashMap::new();
     let mut reported_session: Option<String> = None;
-    let mut native_history = shown.unwrap_or_default();
+    let mut native_history = shown;
+    let mut acted = false;
 
     // Nothing left to adopt (a prompt already showed it): end quietly, so the
     // wake counts as seen. A prompt cancelled while it waited is never sent.
@@ -182,6 +185,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             prompt_done: false,
             input_sent: false,
             only_talked: false,
+            acted: false,
             child_usable: true,
             session_id: None,
             native_history,
@@ -204,6 +208,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
             prompt_done: false,
             input_sent: true,
             only_talked: false,
+            acted: false,
             child_usable: false,
             session_id: None,
             native_history,
@@ -232,6 +237,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     None => break TurnEnd::Exited(child.stderr_tail()),
                 };
                 last_activity = Instant::now();
+                acted |= !crate::self_turn::only_talks(&line);
                 // After a background task finishes, Claude Code runs its own
                 // follow-up turn; our message stays "queued" until that ends.
                 if line["type"] == "command_lifecycle" && line["command_uuid"] == turn_uuid.as_str() {
@@ -428,6 +434,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         prompt_done,
         input_sent: !adopt_only || steers.sent,
         only_talked,
+        acted: acted || steers.sent,
         child_usable,
         session_id: reported_session,
         native_history,

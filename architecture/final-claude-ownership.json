@@ -2152,6 +2152,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs", "kind": "declaration", "usage": "test", "evidence": "mod profile_sources", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs", "kind": "declaration", "usage": "test", "evidence": "mod replay", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs", "kind": "declaration", "usage": "test", "evidence": "mod rewind", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/crash.rs", "kind": "declaration", "usage": "test", "evidence": "mod crash", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/own_settings.rs", "kind": "declaration", "usage": "test", "evidence": "mod own_settings", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/text_exit.rs", "kind": "declaration", "usage": "test", "evidence": "mod text_exit", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs", "kind": "declaration", "usage": "test", "evidence": "mod unfinished", "relation": "module-declaration"},

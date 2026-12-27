@@ -40,7 +40,7 @@ first word of each user prompt:
   preack      -> a self-started turn's limit rejection lands before ours is acknowledged
   racefollow  -> a self-started turn's result (no uuids) lands inside our prompt's turn
   authfail    -> authentication_failed assistant error + 401 result
-  crash       -> exit(3) before answering (only once per FAKE_CLAUDE_STATE dir)
+  crash       -> exit(3) before answering (only once per FAKE_CLAUDE_STATE dir, see `crash`)
   slow        -> park until interrupted
   session     -> reply with the argv session flags it was started with
   system      -> reply with the appendSystemPrompt from `initialize`
@@ -57,7 +57,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from fake_claude_startup import (agent_call, before_exit, initialize, late_host, mcp_handshake, send, set_mode, start,
+from fake_claude_startup import (agent_call, before_exit, crash, initialize, late_host, mcp_handshake, send, set_mode, start,
                                  usage)
 from fake_claude_steer import Steps
 
@@ -292,12 +292,7 @@ def turn(msg):
               "message": {"id": "msg_auth", "role": "assistant", "content": [{"type": "text", "text": "Invalid API key"}]}})
         result(user_uuid, subtype="success", is_error=True, extra={"api_error_status": 401, "result": "Invalid API key"})
     elif cmd == "crash":
-        marker = os.path.join(state_dir, "crashed")
-        if not os.path.exists(marker):
-            open(marker, "w").close()
-            sys.stderr.write("fake claude crashed\n")
-            sys.stderr.flush()
-            os._exit(3)
+        crash(words, state_dir, lifecycle, control_request)
         assistant_text("recovered after crash")
         result(user_uuid)
     elif cmd == "slow":

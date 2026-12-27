@@ -36,37 +36,12 @@ use tokio::sync::mpsc;
 use super::{ClaudeCodeProvider, ClaudeCodeRateLimits};
 use crate::history::{NativeHistory, SeenHistory, after_earlier_prompts, newest_input_ran};
 use crate::lifecycle::ChildRequest;
-use crate::prompt;
+use crate::prompt::{
+    self, CONTINUE_AFTER_EXIT, CONTINUE_IN_NEW_SESSION, CONTINUE_LOST_FOLLOW_UP,
+    CONTINUE_SAVED_WORK, FOLLOW_UP_NOT_CONTINUED, LOST_FOLLOW_UP, NEW_SESSION_FOLLOW_UP,
+};
 use crate::settings::SessionStart;
 use crate::turn::{self, TurnEnd, TurnRequest, report_exit};
-
-const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
-
-/// Sent to a resumed session whose own follow-up was lost with its old child.
-const CONTINUE_LOST_FOLLOW_UP: &str = "A background task you started has finished; its notification is above. Continue from where you left off.";
-
-/// Shown when a new session's turn leaves the lost follow-up alone.
-const FOLLOW_UP_NOT_CONTINUED: &str = "Claude Code started a new session before its own follow-up could be shown here. The follow-up was not continued.";
-
-/// Shown when a new session is asked to go on in place of the lost follow-up.
-const NEW_SESSION_FOLLOW_UP: &str = "Claude Code restarted in a new session before its own follow-up could be shown here. It was asked to check the current state and continue.";
-
-/// Sent to a new session that replaced the one holding a follow-up. jcode
-/// knows neither the event nor how far the old session got, so it claims neither.
-const CONTINUE_IN_NEW_SESSION: &str = "This is an automatic message from jcode, not a new request from the user. \
-The earlier Claude Code session of this conversation was replaced by this new one while it was about to continue on its own after a background event. \
-jcode does not know what that event was or whether any task succeeded. \
-Background tasks of the earlier session may have stopped with it or may still be running, and its last steps may be missing from the conversation above or only partly applied. \
-First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
-Then continue the unfinished work, or say briefly that nothing is left to do.";
-
-/// Sent when the last request ran in part elsewhere and is run again: jcode
-/// saved its tool rounds, but a transcript carries only text.
-const CONTINUE_SAVED_WORK: &str = "This is an automatic message from jcode, not a new request from the user. \
-The last request above was already being worked on before this session took over. \
-Tool calls made for it are not shown above. \
-First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
-Then continue the unfinished work, or say briefly that nothing is left to do.";
 
 impl ClaudeCodeProvider {
     #[allow(clippy::too_many_arguments)]
@@ -99,21 +74,24 @@ impl ClaudeCodeProvider {
         // What a child was sent is never new input again, also when its reply
         // differs from jcode's (text dropped on a stop or an error). With no
         // new input at all, only the last request's own input may be resent.
-        let (missing_start, resend_start) = {
+        // `unanswered`: where the context of a prompt begins that a child may have
+        // run before it died. The CLI may not have stored it, so it is named.
+        let (missing_start, mut resend_start, mut unanswered) = {
             let mut state = self.state.lock().await;
             let seen = state.history.as_ref().map(|history| {
                 (
                     history.missing_start(&messages),
                     history.cancelled,
                     history.input_start.min(messages.len()),
+                    history.unanswered,
                 )
             });
             match seen {
-                Some((Ok(start), after_cancel, resend)) => {
+                Some((Ok(start), after_cancel, resend, unanswered)) => {
                     (continuous, cancelled) = (true, after_cancel);
-                    (start, resend)
+                    (start, resend, unanswered)
                 }
-                Some((Err(reached), _, resend)) => {
+                Some((Err(reached), _, resend, unanswered)) => {
                     // Resuming this CLI transcript would retain an edited or
                     // compacted-away branch. A fresh session gets current history.
                     jcode_base::logging::info(
@@ -127,28 +105,30 @@ impl ClaudeCodeProvider {
                     state.hint_spent = true;
                     match reached {
                         // Kept: this turn may end with nothing sent.
-                        Some(start) => (start, resend),
+                        Some(start) => (start, resend, unanswered),
                         None => {
                             // The user left that branch, and its follow-ups.
                             let tokens = self.wake_tokens.lock();
                             tokens.unwrap_or_else(|p| p.into_inner()).take_unfinished();
                             state.history = None;
-                            (0, 0)
+                            (0, 0, None)
                         }
                     }
                 }
                 // The first turn since a daemon restart (jcode names the
                 // session it left): what ran before is not known here.
                 None if resume_hint.is_some() && !state.hint_spent => {
-                    (after_earlier_prompts(&messages), 0)
+                    (after_earlier_prompts(&messages), 0, None)
                 }
-                None => (0, 0),
+                None => (0, 0, None),
             }
         };
         let already_ran = newest_input_ran(&messages);
 
         // The prompt that stands in for a lost follow-up; a retry resends it.
         let mut continue_lost: Option<&str> = None;
+        // That prompt is never input again: the child is asked to go on with it.
+        let mut go_on = unanswered.is_some() && missing_start == messages.len();
         let request = ChildRequest {
             tools: &tools,
             cwd,
@@ -159,7 +139,8 @@ impl ClaudeCodeProvider {
         let mut input_sent = false;
         // What a follow-up said, and its child's last words, when it died
         // having done nothing else. Only its own session can go on from there.
-        let mut said: Option<(NativeHistory, String)> = None;
+        let mut shown = NativeHistory::default();
+        let mut died_talking: Option<String> = None;
         // One automatic restart when the child died before producing output,
         // or in a follow-up that had only talked.
         for attempt in 0..2 {
@@ -217,7 +198,7 @@ impl ClaudeCodeProvider {
             // joined to the new input, a prompt before it would run a second
             // time. A retry with no new input resends the last request, unless
             // jcode saved work on it: then nothing is input.
-            let start = if already_ran {
+            let start = if already_ran || go_on {
                 messages.len()
             } else if state.seeded || missing_start < messages.len() {
                 missing_start
@@ -225,17 +206,22 @@ impl ClaudeCodeProvider {
                 resend_start
             };
             let mut input = prompt::turn_input(&messages[start..]);
-            let transcript = if state.seeded && state.history.is_none() {
+            let hinted = state.seeded && state.history.is_none();
+            let from = if !state.seeded {
+                0
+            } else if hinted {
                 // A persisted resume hint has no local checkpoint yet. Preserve
                 // the native resume contract for that first request, but name
                 // an unanswered prompt that is not sent again.
-                let asked = prompt::turn_input(&messages).history_len;
-                prompt::transcript(&messages[asked.min(start)..start])
+                prompt::turn_input(&messages).history_len.min(start)
             } else {
-                let seed_from = if state.seeded { missing_start } else { 0 };
-                prompt::transcript(&messages[seed_from..start + input.history_len])
+                unanswered.unwrap_or(missing_start).min(start)
             };
-            if already_ran && (!state.seeded || transcript.is_some()) {
+            let to = start + if hinted { 0 } else { input.history_len };
+            let transcript = prompt::transcript(&messages[from..to]);
+            if go_on {
+                input.texts = vec![CONTINUE_AFTER_EXIT.into()];
+            } else if already_ran && (!state.seeded || transcript.is_some()) {
                 input.texts = vec![CONTINUE_SAVED_WORK.into()];
             }
             let turn_uuid = uuid::Uuid::new_v4().to_string();
@@ -277,7 +263,7 @@ impl ClaudeCodeProvider {
                 && wakes.live.is_empty()
                 && !wakes.lost.is_empty()
                 && !cancelled
-                && (resumed || continuous && said.is_none())
+                && (resumed || continuous && died_talking.is_none())
             {
                 // One continuation answers every follow-up lost so far.
                 wakes.lost.extend(child.wake_tokens().take_lost());
@@ -295,7 +281,7 @@ impl ClaudeCodeProvider {
                         .await;
                 }
             }
-            if let Some((_, tail)) = &said
+            if let Some(tail) = &died_talking
                 && continue_lost.is_none()
             {
                 child.wake_tokens().leave_unfinished(wakes.lost);
@@ -357,6 +343,8 @@ impl ClaudeCodeProvider {
                     .await;
                 return;
             }
+            // Not one of jcode's own messages: those only ask to go on.
+            let own_prompt = !adopt && continue_lost.is_none() && start < messages.len();
             let user_line =
                 (!adopt).then(|| prompt::user_line(&input, transcript.as_deref(), &turn_uuid));
 
@@ -393,7 +381,7 @@ impl ClaudeCodeProvider {
                 results: &mut results,
                 steer_queue: steer_queue.clone(),
                 on_rate_limits: &on_rate_limits,
-                shown: said.as_ref().map(|(history, _)| history.clone()),
+                shown: shown.clone(),
             })
             .await;
             input_sent |= outcome.input_sent;
@@ -428,17 +416,29 @@ impl ClaudeCodeProvider {
                 outcome.only_talked && continuous && !cancelled && outcome.session_id.is_none();
             let spoken = can_go_on.then(|| outcome.native_history.clone());
 
+            // The CLI names a prompt it starts. Any other that was written may
+            // have run, so it is not sent again when its child died in silence.
+            let silent = matches!(outcome.end, TurnEnd::Exited(_))
+                && !outcome.produced_output
+                && !outcome.prompt_done;
+            let may_have_run = silent && (own_prompt || go_on) && !outcome.prompt_unseen;
+            if may_have_run {
+                unanswered = Some(from);
+            } else if ended || !go_on && !outcome.prompt_unseen {
+                unanswered = None;
+            }
+
             // A prompt still queued when the child died never reached its
             // transcript; the next request carries it again.
             if !(outcome.prompt_unseen && matches!(outcome.end, TurnEnd::Exited(_))) {
                 state.seeded = true;
                 let mut history = SeenHistory::new(&messages, outcome.native_history);
                 history.cancelled = outcome.end == TurnEnd::Cancelled;
-                history.input_start = if start < messages.len() {
-                    start
-                } else {
-                    resend_start
-                };
+                history.unanswered = unanswered;
+                if start < messages.len() {
+                    resend_start = start;
+                }
+                history.input_start = resend_start;
                 state.history = Some(history);
             }
             if let Some(session_id) = outcome.session_id {
@@ -470,7 +470,9 @@ impl ClaudeCodeProvider {
                     return;
                 }
                 TurnEnd::Exited(tail) => {
-                    if attempt == 0 && !outcome.produced_output && !outcome.prompt_done {
+                    let safe = !outcome.acted && prompt::can_be_named(&input);
+                    if attempt == 0 && silent && (!may_have_run || safe) {
+                        go_on |= may_have_run;
                         jcode_base::logging::warn(&format!(
                             "Claude Code exited mid-turn, restarting with --resume: {tail}"
                         ));
@@ -482,7 +484,8 @@ impl ClaudeCodeProvider {
                         jcode_base::logging::warn(&format!(
                             "Claude Code exited while its own follow-up talked, going on with it: {tail}"
                         ));
-                        said = Some((history, tail));
+                        shown = history;
+                        died_talking = Some(tail);
                         continue;
                     }
                     report_exit(&out, &tail).await;

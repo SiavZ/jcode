@@ -482,7 +482,7 @@ async fn crash_restarts_with_resume_once() {
         &[
             Message::user("session"),
             Message::assistant_text(&session),
-            Message::user("crash"),
+            Message::user("crash queued"),
         ],
         None,
     )

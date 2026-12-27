@@ -77,10 +77,10 @@ fn is(line: &Value, kind: &str) -> bool {
     line["type"].as_str() == Some(kind)
 }
 
-/// Whether a line of a self-started turn only says something. Any other may
+/// Whether a line of a turn only says something. Any other may
 /// have acted: a tool (also one still being written), a subagent, a request to
 /// jcode, or a kind of line not known here.
-fn only_talks(line: &Value) -> bool {
+pub(crate) fn only_talks(line: &Value) -> bool {
     let says = |block: &Value| {
         let kind = block["type"].as_str();
         matches!(kind, Some("text" | "thinking" | "redacted_thinking"))

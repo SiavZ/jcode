@@ -41,6 +41,11 @@ finishes. Jcode calls this a follow-up.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input.
+- If the CLI dies before it shows anything, a prompt it never reported as
+  started is sent again, once. Any other prompt may have run. The next child is
+  given it as context and told to check the current state and go on. If the CLI
+  had asked for a tool, or the prompt cannot be passed on as context (an image, a
+  slash command, a very long text), the exit is reported and nothing is sent.
 - The CLI has 60 seconds to read and answer `initialize`. If it does not, the
   same session is launched up to two more times, but only while the turn has
   sent no input.

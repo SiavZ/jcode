@@ -47,6 +47,41 @@ pub fn append_system_prompt(system: &str) -> String {
     }
 }
 
+/// Sent instead of a prompt that a child may have run before it died.
+pub(crate) const CONTINUE_AFTER_EXIT: &str = "This is an automatic message from jcode, not a new request from the user. \
+Claude Code exited while it worked on the last request above, before it showed any of that work. \
+jcode does not know how far it got. \
+First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
+Then continue the unfinished work, or say briefly that nothing is left to do.";
+
+pub(crate) const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
+
+/// Sent to a resumed session whose own follow-up was lost with its old child.
+pub(crate) const CONTINUE_LOST_FOLLOW_UP: &str = "A background task you started has finished; its notification is above. Continue from where you left off.";
+
+/// Shown when a new session's turn leaves the lost follow-up alone.
+pub(crate) const FOLLOW_UP_NOT_CONTINUED: &str = "Claude Code started a new session before its own follow-up could be shown here. The follow-up was not continued.";
+
+/// Shown when a new session is asked to go on in place of the lost follow-up.
+pub(crate) const NEW_SESSION_FOLLOW_UP: &str = "Claude Code restarted in a new session before its own follow-up could be shown here. It was asked to check the current state and continue.";
+
+/// Sent to a new session that replaced the one holding a follow-up. jcode
+/// knows neither the event nor how far the old session got, so it claims neither.
+pub(crate) const CONTINUE_IN_NEW_SESSION: &str = "This is an automatic message from jcode, not a new request from the user. \
+The earlier Claude Code session of this conversation was replaced by this new one while it was about to continue on its own after a background event. \
+jcode does not know what that event was or whether any task succeeded. \
+Background tasks of the earlier session may have stopped with it or may still be running, and its last steps may be missing from the conversation above or only partly applied. \
+First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
+Then continue the unfinished work, or say briefly that nothing is left to do.";
+
+/// Sent when the last request ran in part elsewhere and is run again: jcode
+/// saved its tool rounds, but a transcript carries only text.
+pub(crate) const CONTINUE_SAVED_WORK: &str = "This is an automatic message from jcode, not a new request from the user. \
+The last request above was already being worked on before this session took over. \
+Tool calls made for it are not shown above. \
+First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
+Then continue the unfinished work, or say briefly that nothing is left to do.";
+
 fn is_tool_result_message(message: &Message) -> bool {
     message
         .content
@@ -143,6 +178,20 @@ pub fn turn_input(messages: &[Message]) -> TurnInput {
         images,
         history_len: start,
     }
+}
+
+/// Whether another child can go on with `input` from a transcript that names it.
+/// An image is not in one, a long text is cut there, and a command of the CLI
+/// only runs as a prompt.
+pub(crate) fn can_be_named(input: &TurnInput) -> bool {
+    let entry = |text: &String| text.chars().count() + "Assistant: ".len();
+    let whole = input.texts.iter().map(entry).sum::<usize>() <= TRANSCRIPT_CHAR_BUDGET;
+    let first = input
+        .texts
+        .first()
+        .and_then(|text| text.split_whitespace().next());
+    let command = first.and_then(|word| word.strip_prefix('/'));
+    whole && input.images.is_empty() && command.is_none_or(|name| name.contains('/'))
 }
 
 /// Compact text transcript of `history` (user/assistant text only), keeping
@@ -304,6 +353,23 @@ mod tests {
             turn_input(&[user("please /compact later")]).texts,
             vec!["please /compact later"]
         );
+    }
+
+    #[test]
+    fn only_a_whole_plain_text_can_be_named_to_another_child() {
+        let long = "x".repeat(TRANSCRIPT_CHAR_BUDGET);
+        for (text, expected) in [
+            ("fix /tmp/a.rs", true),
+            ("/Users/me/a.rs is wrong", true),
+            ("/compact", false),
+            ("/review now", false),
+            (&long, false),
+        ] {
+            let mut input = turn_input(&[user(text)]);
+            assert_eq!(can_be_named(&input), expected, "{:.20}", text);
+            input.images.push(("image/png".into(), "AAAA".into()));
+            assert!(!can_be_named(&input));
+        }
     }
 
     #[test]
