@@ -187,6 +187,39 @@ fn store_lock_rejects_unsafe_paths() {
     std::fs::set_permissions(home.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn store_lock_failed_open_wakes_the_next_waiter() {
+    use std::time::{Duration, Instant};
+    const WAITERS: usize = 8;
+    const LIMIT: Duration = Duration::from_secs(5);
+    let home = tempfile::tempdir().unwrap();
+    let holder = lock_store(home.path(), "auth.json").unwrap();
+    let lock = holder.lock.clone();
+    let references = Arc::strong_count(&lock);
+    let (done, results) = std::sync::mpsc::channel();
+    for _ in 0..WAITERS {
+        let (home, done) = (home.path().to_path_buf(), done.clone());
+        std::thread::spawn(move || {
+            done.send(lock_store(&home, "auth.json").is_err()).unwrap();
+        });
+    }
+    // A caller takes its reference after the folder checks, right before it waits.
+    let deadline = Instant::now() + LIMIT;
+    while Arc::strong_count(&lock) < references + WAITERS {
+        assert!(Instant::now() < deadline, "the waiters did not start");
+        std::thread::yield_now();
+    }
+    std::fs::remove_dir_all(home.path()).unwrap();
+    drop(holder);
+    for returned in 0..WAITERS {
+        match results.recv_timeout(LIMIT) {
+            Ok(failed) => assert!(failed, "the lock folder is gone"),
+            Err(_) => panic!("only {returned} of {WAITERS} waiters were woken"),
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Account {
     label: String,

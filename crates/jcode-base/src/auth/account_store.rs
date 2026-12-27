@@ -150,17 +150,22 @@ pub(crate) fn lock_store(home: &Path, store_name: &str) -> Result<StoreLockGuard
             .wait(owner)
             .unwrap_or_else(|e| e.into_inner());
     }
-    if owner.thread.is_none() {
-        owner.file = Some(open_store_lock(&home, &path)?);
-        owner.thread = Some(thread);
-    }
+    let first = owner.thread.is_none();
+    owner.thread = Some(thread);
     owner.depth += 1;
     drop(owner);
-    Ok(StoreLockGuard {
+    // Build the guard before the open, so a failed open also wakes the next waiter.
+    let guard = StoreLockGuard {
         lock,
         _home_pin: None,
         _not_send: std::marker::PhantomData,
-    })
+    };
+    if first {
+        let file = open_store_lock(&home, &path)?;
+        let mut owner = guard.lock.owner.lock().unwrap_or_else(|e| e.into_inner());
+        owner.file = Some(file);
+    }
+    Ok(guard)
 }
 
 #[cfg(unix)]
