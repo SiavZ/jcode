@@ -182,7 +182,7 @@ impl ChildHandle {
         !self.is_alive()
             && !self.retired.load(Ordering::Relaxed)
             && turns.holds()
-            && !(goes_on && turns.running() == Some(false))
+            && !(goes_on && turns.running() == Some(false) && !turns.has_completed())
     }
 }
 

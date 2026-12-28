@@ -60,6 +60,9 @@ finishes. Jcode calls this a follow-up.
   used a tool or asked jcode for something, or may have, ends with one error, and
   no wake that is still queued starts it again. Nothing it still asked for is put
   to the user or run. The next prompt goes on in the same session.
+- If the CLI dies with several follow-ups waiting, Jcode shows each completed
+  result once, in order, before handling the interrupted one. It ignores control
+  requests from the dead process.
 - A follow-up goes on by itself once in a row. If its process dies again, that is
   reported and nothing goes on. A prompt of the user, or a follow-up that reaches
   its own end, starts the count again.

@@ -290,3 +290,16 @@ def late_host(state_dir, read_line, handle_host_control, control_request, wait_r
                 f.write(command + "\n")
         said.append(command + " " + behavior)
     finish(", ".join(said))
+
+
+def exit_with_receipt(lifecycle, control_request, read, assistant_text, result):
+    lifecycle("started")
+    control_request({"subtype": "mcp_message", "server_name": "jcode", "message": {
+        "method": "tools/call", "jsonrpc": "2.0", "id": 9, "params": {"name": "echo", "arguments": {"text": "x"}}}})
+    read("toolu_receipt")
+    assistant_text("RECEIPT-ONE")
+    result(None)
+    lifecycle("completed")
+    lifecycle("started")
+    assistant_text("interrupted")
+    os._exit(3)

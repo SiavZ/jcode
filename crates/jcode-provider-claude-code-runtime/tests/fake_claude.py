@@ -58,7 +58,7 @@ import uuid
 
 sys.dont_write_bytecode = True
 from fake_claude_startup import (agent_call, before_exit, crash, deaf, initialize, late_host, mcp_handshake, send, set_mode, stall, start,
-                                 usage)
+                                 exit_with_receipt, usage)
 from fake_claude_steer import Steps
 
 log_path = os.environ.get("FAKE_CLAUDE_LOG")
@@ -158,8 +158,7 @@ def turn(msg):
     content = msg["message"]["content"]
     text = content if isinstance(content, str) else " ".join(
         b.get("text", "") for b in content if b.get("type") == "text")
-    # The prompt may carry a <previous_conversation> preamble; the command is
-    # the first word after it.
+    # Read the command after any previous_conversation preamble.
     if "</previous_conversation>" in text:
         text = text.split("</previous_conversation>", 1)[1]
     # A test scripts the answer to a prompt it cannot word in `play-<first word>`.
@@ -418,7 +417,6 @@ def turn(msg):
         assistant_text("stale")
         lifecycle("cancelled")
     elif cmd == "queuedexit":
-        # The CLI shows its own follow-up while ours is queued, then dies.
         lifecycle("queued")
         assistant_text("follow-up")
         time.sleep(0.2)
@@ -450,6 +448,7 @@ def turn(msg):
         send(limit) if cmd == "selfwork" else read("toolu_open", None) if cmd == "selfopen" else assistant_text("started")
         park_until_interrupt(user_uuid) if cmd in ("selfstop", "selfopen") else result(user_uuid)
         time.sleep(0.3)
+        if "receipt" in words: exit_with_receipt(lifecycle, control_request, read, assistant_text, result)
         lifecycle("started") if "quiet" in words else assistant_text("continued")
         if cmd != "selfexit" and "dies" not in words: return result(None)
         # `twice`: dies when the next prompt is in. `late`: the second follow-up starts only then, too.

@@ -201,6 +201,11 @@ impl SelfTurns {
         self.active.then_some(self.acted)
     }
 
+    /// A later interrupted turn must not hide an earlier result.
+    pub(crate) fn has_completed(&self) -> bool {
+        self.lines.iter().any(|line| is(line, "result"))
+    }
+
     /// Whether a self-started turn is held or still running.
     pub fn holds(&self) -> bool {
         self.active || !self.lines.is_empty()

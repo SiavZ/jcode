@@ -200,3 +200,40 @@ async fn follow_ups_that_keep_dying_go_on_once_in_a_row() {
         provider.shutdown().await;
     }
 }
+
+#[tokio::test]
+async fn completed_receipt_survives_a_later_detached_exit() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let session = "session-fake-completed-receipt";
+    let mut messages = vec![Message::user("selfexit receipt")];
+    let (wake, _) = wake_and_turn(&provider, session, &messages).await;
+    tokio::time::sleep(Duration::from_millis(850)).await;
+    let mut bus = jcode_base::bus::Bus::global().subscribe();
+    messages.extend([Message::assistant_text("started"), Message::user(&wake)]);
+    let first = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&first), "RECEIPT-ONE", "{first:?}");
+    assert_eq!(
+        first
+            .iter()
+            .filter(|e| matches!(e, StreamEvent::ToolResult { .. }))
+            .count(),
+        1
+    );
+    assert!(
+        !first
+            .iter()
+            .any(|e| matches!(e, StreamEvent::NativeToolCall { .. }))
+    );
+    messages.extend(history_continuity::saved_round(&first, "RECEIPT-ONE"));
+    let next = next_wake(&mut bus, session).await;
+    messages.push(Message::user(&next));
+    play(&fake, "A", "text");
+    let last = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&last), "Hello from fake claude", "{last:?}");
+    assert!(errors(&last).is_empty());
+    assert_eq!(sent(&fake).len(), 2);
+    assert!(sent(&fake)[1].starts_with("A background task"));
+    assert!(provider.is_stale_wake(&wake) && provider.is_stale_wake(&next));
+    provider.shutdown().await;
+}
