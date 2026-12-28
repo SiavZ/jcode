@@ -20,6 +20,8 @@ A rejected login or a spent limit of one `[providers.<name>]` profile holds back
 only that profile, for up to five minutes. Other profiles keep working, also
 when they use the same gateway address. This holds for every profile type. An
 `anthropic-compatible` profile does not hold back your own Claude API key either.
+When Jcode is told of a new or renewed login, the next message to a held back
+profile is sent again without that wait.
 
 ## Automatic defaults
 

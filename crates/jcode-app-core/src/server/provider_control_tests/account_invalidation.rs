@@ -208,3 +208,76 @@ async fn notify_auth_changed_clears_renewed_claude_login_failure() {
     assert!(crate::provider::provider_unavailability_detail_for_account("claude").is_none());
     crate::auth::claude::set_active_account_override(previous);
 }
+
+/// A notice rarely names the `[providers.<name>]` profile whose login was
+/// renewed, so it lifts the block of each. Another login stays blocked.
+#[tokio::test]
+async fn a_login_notice_lifts_the_block_of_every_gateway_profile() {
+    use crate::provider::models::{anthropic_api_cooldown_key, openrouter_slot_cooldown_key};
+    let _guard = EnvGuard::save(&[
+        "JCODE_OPENROUTER_API_BASE",
+        "JCODE_OPENROUTER_API_KEY_NAME",
+        "JCODE_OPENROUTER_ENV_FILE",
+        "JCODE_OPENROUTER_CACHE_NAMESPACE",
+        "JCODE_OPENROUTER_PROVIDER_FEATURES",
+        "JCODE_OPENROUTER_TRANSPORT_STATE",
+        "JCODE_OPENROUTER_MODEL",
+        "JCODE_RUNTIME_PROVIDER",
+        "JCODE_ACTIVE_PROVIDER",
+        "JCODE_INITIAL_PROVIDER_EXPLICIT",
+    ]);
+    let blocked =
+        |key: &str| crate::provider::provider_unavailability_detail_for_account(key).is_some();
+    let profiles = [
+        openrouter_slot_cooldown_key("Renewed-Gateway"),
+        anthropic_api_cooldown_key(Some("Renewed-Claude-Gateway")),
+    ];
+    let provider: Arc<dyn Provider> = Arc::new(AuthChangeMockProvider::new());
+    let agent = Arc::new(Mutex::new(Agent::new(provider.clone(), Registry::empty())));
+    let session_id = agent.lock().await.session_id().to_string();
+    let sessions = Arc::new(crate::server::session_manager::SessionManager::from_agents(
+        HashMap::new(),
+    ));
+    let mut left = Vec::new();
+    for hint in [Some("Renewed-Gateway"), Some("openrouter"), None] {
+        for one_shot in [false, true] {
+            for key in profiles.iter().map(String::as_str).chain(["anthropic-api"]) {
+                crate::provider::record_provider_unavailable_for_account(key, "401 Unauthorized");
+            }
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let hint_text = hint.map(str::to_string);
+            if one_shot {
+                handle_notify_auth_changed_process_wide(
+                    73, hint_text, None, &provider, &sessions, &tx,
+                )
+                .await;
+            } else {
+                handle_notify_auth_changed(
+                    73,
+                    hint_text,
+                    None,
+                    false,
+                    &provider,
+                    &provider,
+                    &sessions,
+                    &session_id,
+                    &agent,
+                    &tx,
+                )
+                .await;
+                recv_final_catalog_notification(&mut rx).await;
+            }
+            left.extend(
+                profiles
+                    .iter()
+                    .filter(|key| blocked(key))
+                    .map(|key| format!("{key} after {hint:?}, one shot {one_shot}")),
+            );
+            assert!(blocked("anthropic-api"), "{hint:?}, one shot {one_shot}");
+        }
+    }
+    for key in profiles.iter().map(String::as_str).chain(["anthropic-api"]) {
+        crate::provider::clear_provider_unavailable_for_account(key);
+    }
+    assert_eq!(left, Vec::<String>::new());
+}

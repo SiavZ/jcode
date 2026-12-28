@@ -30,6 +30,7 @@ pub(in crate::server) async fn handle_notify_auth_changed_process_wide(
     let activation = crate::auth::lifecycle::activate_auth_change(&activation_request);
     crate::usage::invalidate_active_anthropic_usage();
     crate::provider::clear_all_provider_unavailability_for_account();
+    crate::provider::models::clear_gateway_profile_unavailability();
     super::super::account_usage::request_after_auth_change(id, client_event_tx.clone());
     crate::auth::AuthStatus::check_fast().log_snapshot("auth_changed_one_shot");
 
@@ -130,6 +131,7 @@ pub(in crate::server) async fn handle_notify_auth_changed(
         // let the old login's usage snapshot or usage-limit marker gate it.
         crate::usage::invalidate_active_anthropic_usage();
         crate::provider::clear_all_provider_unavailability_for_account();
+        crate::provider::models::clear_gateway_profile_unavailability();
         super::super::account_usage::request_after_auth_change(id, client_event_tx_clone.clone());
         if let Some(provider_id) = activation.provider_id.as_deref() {
             // A renewed login must get a real request instead of inheriting the

@@ -382,6 +382,27 @@ pub fn clear_claude_provider_unavailability_for_account_label(account_label: Opt
     }
 }
 
+/// Clear the unavailability of every `[providers.<name>]` profile.
+///
+/// Called when a login changed. The notice of that rarely names the profile, and
+/// one more request to a profile that is still rejected does no harm.
+pub fn clear_gateway_profile_unavailability() {
+    // A profile name follows one colon. The slot's own login has two there.
+    let is_profile = |key: &String| {
+        ["openrouter:", "anthropic-api:"]
+            .iter()
+            .filter_map(|slot| key.strip_prefix(slot))
+            .any(|rest| !rest.starts_with(':'))
+    };
+    if let Ok(mut unavailable) = ACCOUNT_RUNTIME_UNAVAILABLE_PROVIDERS.write() {
+        let before = unavailable.len();
+        unavailable.retain(|key, _| !is_profile(key));
+        if unavailable.len() != before {
+            crate::provider::bump_catalog_generation();
+        }
+    }
+}
+
 /// Clear all runtime model unavailability markers.
 pub fn clear_all_model_unavailability_for_account() {
     let scope = current_openai_account_scope();
