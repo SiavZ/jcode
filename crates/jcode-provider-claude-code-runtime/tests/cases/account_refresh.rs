@@ -301,6 +301,7 @@ async fn only_the_same_login_under_a_label_resumes_its_session() {
         ("refreshed, no email", None, None, "fixture-refresh", true),
         ("email found later", None, FIRST, "fixture-refresh", true),
         ("new login, no email", None, None, "fixture-new", false),
+        ("unverified login", FIRST, None, "fixture-new", false),
     ] {
         for next in ["prompt", "model change", "daemon restart"] {
             let fake = Fake::new();

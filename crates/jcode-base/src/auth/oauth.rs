@@ -69,6 +69,7 @@
 // ├── src/cli/login/scriptable/complete_oauth.rs
 // ├── src/cli/login/scriptable/pending.rs
 // ├── src/cli/login/scriptable/start.rs
+// ├── src/cli/login/tests/claude_identity.rs
 // └── src/cli/login/vendor_flows.rs
 use crate::auth::claude as claude_auth;
 use anyhow::Result;
@@ -102,50 +103,54 @@ const CLAUDE_TOKEN_TIMEOUT_SECS: u64 = 15;
 
 /// Test-only token endpoint overrides so refresh paths can hit a local mock.
 #[cfg(any(test, feature = "test-support"))]
-static TOKEN_URL_OVERRIDES: std::sync::RwLock<(Option<String>, Option<String>)> =
-    std::sync::RwLock::new((None, None));
+static TOKEN_URL_OVERRIDES: std::sync::RwLock<[Option<String>; 3]> =
+    std::sync::RwLock::new([None, None, None]);
 
-/// Which provider's token endpoint a test override applies to.
+/// Which login endpoint a test override applies to.
 #[cfg(any(test, feature = "test-support"))]
 #[derive(Debug, Clone, Copy)]
 pub enum TokenUrlProvider {
     Claude,
     OpenAi,
+    /// Tells whose login a Claude token is.
+    ClaudeProfile,
 }
 
-/// Point Claude or OpenAI token refreshes at `url`.
+/// Point Claude or OpenAI logins and token refreshes at `url`.
 #[cfg(any(test, feature = "test-support"))]
 pub fn set_token_url_override_for_tests(provider: TokenUrlProvider, url: Option<String>) {
-    let mut guard = TOKEN_URL_OVERRIDES
+    TOKEN_URL_OVERRIDES
         .write()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    match provider {
-        TokenUrlProvider::Claude => guard.0 = url,
-        TokenUrlProvider::OpenAi => guard.1 = url,
-    }
+        .unwrap_or_else(|poisoned| poisoned.into_inner())[provider as usize] = url;
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn url_override(provider: TokenUrlProvider) -> Option<String> {
+    TOKEN_URL_OVERRIDES
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())[provider as usize]
+        .clone()
 }
 
 fn claude_token_url() -> String {
     #[cfg(any(test, feature = "test-support"))]
-    if let Some(url) = TOKEN_URL_OVERRIDES
-        .read()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .0
-        .clone()
-    {
+    if let Some(url) = url_override(TokenUrlProvider::Claude) {
         return url;
     }
     claude::TOKEN_URL.to_string()
 }
 
+fn claude_profile_url() -> String {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(url) = url_override(TokenUrlProvider::ClaudeProfile) {
+        return url;
+    }
+    claude::PROFILE_URL.to_string()
+}
+
 fn openai_token_url() -> String {
     #[cfg(any(test, feature = "test-support"))]
-    if let Some(url) = TOKEN_URL_OVERRIDES
-        .read()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .1
-        .clone()
-    {
+    if let Some(url) = url_override(TokenUrlProvider::OpenAi) {
         return url;
     }
     openai::TOKEN_URL.to_string()
@@ -192,7 +197,7 @@ pub use claude_login::{
 use claude_tokens::request_claude_token_refresh;
 pub use claude_tokens::{
     claude_scopes_have_inference, load_claude_tokens, load_claude_tokens_for_account,
-    save_claude_tokens, save_claude_tokens_for_account,
+    save_claude_login,
 };
 pub use openai_tokens::{
     OPENAI_REFRESH_TIMEOUT, refresh_openai_tokens, refresh_openai_tokens_for_account,
@@ -264,9 +269,9 @@ pub(crate) use claude_profile::prefetch_missing_claude_subscription_metadata;
 #[cfg(test)]
 use claude_profile::{
     CLAUDE_PROFILE_PREFETCH_INTERVAL, ClaudeProfilePrefetchAttempts, ClaudeProfileResponse,
-    fetch_claude_profile_at_url, reserve_claude_profile_prefetch,
+    fetch_claude_profile_at_url, reserve_claude_profile_prefetch, update_claude_account_profile,
 };
-pub use claude_profile::{fetch_claude_profile_email, update_claude_account_profile};
+pub use claude_profile::{ClaudeLoginProfile, fetch_claude_login_profile};
 /// Refresh the currently selected Claude login without changing its credential source.
 #[path = "claude_refresh_entrypoints.rs"]
 mod claude_refresh_entrypoints;

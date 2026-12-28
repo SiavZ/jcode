@@ -58,36 +58,24 @@ pub(super) fn ensure_claude_inference_scope(scopes: &[String], action: &str) -> 
     )
 }
 
-/// Save Claude tokens to jcode's credentials file (active account or first numbered account).
-pub fn save_claude_tokens(tokens: &OAuthTokens) -> Result<()> {
-    let label = claude_auth::login_target_label(None)?;
-    save_claude_tokens_for_account(tokens, &label)
-}
-
-/// Save Claude tokens for a specific stored account label.
-pub fn save_claude_tokens_for_account(tokens: &OAuthTokens, label: &str) -> Result<()> {
-    let existing = claude_auth::list_accounts()?
-        .into_iter()
-        .find(|account| account.label == label);
-    let scopes = if tokens.scopes.is_empty() {
-        existing
-            .as_ref()
-            .map(|account| account.scopes.clone())
-            .unwrap_or_default()
-    } else {
-        tokens.scopes.clone()
-    };
-    let account = claude_auth::AnthropicAccount {
+/// Save a finished login under `label` together with what its profile tells. An
+/// account saved there before may be another person's, so nothing is kept of it.
+/// A token refresh does not come through here.
+pub fn save_claude_login(
+    tokens: &OAuthTokens,
+    label: &str,
+    profile: super::ClaudeLoginProfile,
+) -> Result<()> {
+    claude_auth::upsert_account(claude_auth::AnthropicAccount {
         record_id: None,
         label: label.to_string(),
         access: tokens.access_token.clone(),
         refresh: tokens.refresh_token.clone(),
         expires: tokens.expires_at,
-        email: existing.as_ref().and_then(|account| account.email.clone()),
-        subscription_type: existing.and_then(|account| account.subscription_type),
-        scopes,
-    };
-    claude_auth::upsert_account(account)?;
+        email: profile.email,
+        subscription_type: profile.subscription_type,
+        scopes: tokens.scopes.clone(),
+    })?;
     crate::usage::invalidate_anthropic_usage_auth_failure(label);
     Ok(())
 }

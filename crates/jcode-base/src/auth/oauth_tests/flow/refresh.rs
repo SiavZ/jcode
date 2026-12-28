@@ -2,14 +2,18 @@
 // Invariants: Keep optional ID tokens optional, calculate future expiry and preserve provider-specific content types and special characters.
 // Outbound module/file tree:
 // crates/jcode-base/src/auth/oauth_tests/flow/refresh.rs
+// ├── crates/jcode-base/src/auth/claude.rs
 // ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_profile.rs
 // ├── crates/jcode-base/src/auth/oauth_tests/flow.rs
 // ├── crates/jcode-base/src/auth/oauth_tests/mod.rs
 // ├── crates/jcode-base/src/auth/oauth_tests/request_helpers.rs
+// ├── crates/jcode-base/src/storage.rs
 // ├── external: anyhow [test]
 // ├── external: chrono [test]
 // ├── external: serde_json [test]
 // ├── external: std [test]
+// ├── external: tempfile [test]
 // └── external: tokio [test]
 use super::*;
 
@@ -278,4 +282,66 @@ fn token_requests_use_expected_content_types() {
     for (name, ct, expected) in checks {
         assert_eq!(ct, expected, "{name} must use {expected}, got {ct}");
     }
+}
+
+/// The token can be refreshed, or another login can take the label, while a
+/// profile is on its way. Only the login it was asked for gets its email and plan.
+#[tokio::test]
+async fn a_late_claude_profile_is_saved_only_for_the_login_it_was_asked_for() -> Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let _lock = crate::storage::lock_test_env();
+    for refreshed in [true, false] {
+        let temp = tempfile::TempDir::new()?;
+        let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
+        let login = |name: &str| claude_auth::AnthropicAccount {
+            record_id: None,
+            label: "claude-otter".into(),
+            access: format!("{name}-access"),
+            refresh: format!("{name}-refresh"),
+            expires: 1,
+            email: None,
+            subscription_type: None,
+            scopes: Vec::new(),
+        };
+        let label = claude_auth::upsert_account(login("first"))?;
+        let asked = claude_auth::list_accounts()?.remove(0);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let url = format!("http://{}/profile", listener.local_addr()?);
+        set_token_url_override_for_tests(TokenUrlProvider::ClaudeProfile, Some(url));
+        let server = async {
+            let (mut socket, _) = listener.accept().await?;
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                request.push(socket.read_u8().await?);
+            }
+            if refreshed {
+                claude_auth::update_account_tokens(&label, "second-access", "second-refresh", 2)?;
+            } else {
+                claude_auth::upsert_account(login("second"))?;
+            }
+            let body = r#"{"account":{"email":"first@example.invalid"},"organization":{"subscription_type":"pro"}}"#;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            socket.write_all((head + body).as_bytes()).await?;
+            Ok::<_, anyhow::Error>(())
+        };
+        let (answered, updated) = tokio::join!(server, update_claude_account_profile(&asked));
+        set_token_url_override_for_tests(TokenUrlProvider::ClaudeProfile, None);
+        answered?;
+        updated?;
+        let accounts = claude_auth::list_accounts()?;
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0].access, "second-access");
+        let saved = (
+            accounts[0].email.as_deref(),
+            accounts[0].subscription_type.as_deref(),
+        );
+        let expected = refreshed
+            .then_some(("first@example.invalid", "pro"))
+            .unzip();
+        assert_eq!(saved, expected, "refreshed: {refreshed}");
+    }
+    Ok(())
 }

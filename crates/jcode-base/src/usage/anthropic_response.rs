@@ -267,7 +267,7 @@ mod tests {
                     id_token: None,
                     scopes: vec![],
                 };
-                auth::oauth::save_claude_tokens_for_account(&tokens, &label).unwrap();
+                auth::oauth::save_claude_login(&tokens, &label, Default::default()).unwrap();
                 auth::refresh_state::record_permanent_rejection(
                     "claude",
                     &tokens.refresh_token,
@@ -296,7 +296,7 @@ mod tests {
                     expires_at: chrono::Utc::now().timestamp_millis() + 7_200_000,
                     ..tokens
                 };
-                auth::oauth::save_claude_tokens_for_account(&new_tokens, &label).unwrap();
+                auth::oauth::save_claude_login(&new_tokens, &label, Default::default()).unwrap();
                 assert!(cached_anthropic_usage(&key).is_none());
                 assert!(disk_cache::fresh(&key).is_none());
                 // A separate login process cannot clear the daemon's RAM. The

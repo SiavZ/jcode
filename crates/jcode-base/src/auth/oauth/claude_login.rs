@@ -336,5 +336,5 @@ pub async fn exchange_claude_code(
     input: &str,
     redirect_uri: &str,
 ) -> Result<OAuthTokens> {
-    exchange_claude_code_at_url(claude::TOKEN_URL, verifier, input, redirect_uri).await
+    exchange_claude_code_at_url(&claude_token_url(), verifier, input, redirect_uri).await
 }

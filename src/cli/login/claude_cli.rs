@@ -11,18 +11,18 @@ pub(super) async fn login_claude_flow(
     let label = auth::claude::login_target_label(requested_label)?;
     eprintln!("Logging in to Claude (account: {})...", label);
     let tokens = auth::oauth::login_claude(no_browser).await?;
-    auth::oauth::save_claude_tokens_for_account(&tokens, &label)?;
-    let profile_email =
-        match auth::oauth::update_claude_account_profile(&label, &tokens.access_token).await {
-            Ok(email) => email,
-            Err(e) => {
-                eprintln!(
-                    "Warning: logged in but failed to fetch profile metadata: {}",
-                    e
-                );
-                None
-            }
-        };
+    // Asked first: the login is never saved beside the email of the one before.
+    let profile = auth::oauth::fetch_claude_login_profile(&tokens.access_token)
+        .await
+        .unwrap_or_else(|e| {
+            eprintln!(
+                "Warning: logged in but failed to fetch profile metadata: {}",
+                e
+            );
+            Default::default()
+        });
+    let profile_email = profile.email.clone();
+    auth::oauth::save_claude_login(&tokens, &label, profile)?;
     eprintln!("Successfully logged in to Claude!");
     eprintln!(
         "Account '{}' stored at {}",

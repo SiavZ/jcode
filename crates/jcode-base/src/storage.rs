@@ -182,8 +182,9 @@
 // ├── ./crates/jcode-base/src/auth/external/{formats.rs, profile_tests.rs, sources.rs}
 // ├── ./crates/jcode-base/src/auth/google/{login.rs, tests.rs} ./crates/jcode-base/src/auth/lifecycle_tests/{mod.rs}
 // ├── ./crates/jcode-base/src/auth/muse/{store.rs} ./crates/jcode-base/src/auth/oauth/{claude_profile.rs}
-// ├── ./crates/jcode-base/src/auth/oauth_tests/{basic.rs} ./crates/jcode-base/src/auth/refresh_state/{tests.rs}
-// ├── ./crates/jcode-base/src/auth/tests/{commands_and_cache.rs, login_sources.rs, provider_status.rs}
+// ├── ./crates/jcode-base/src/auth/oauth_tests/{basic.rs} ./crates/jcode-base/src/auth/oauth_tests/flow/{refresh.rs}
+// ├── ./crates/jcode-base/src/auth/refresh_state/{tests.rs} ./crates/jcode-base/src/auth/tests/{commands_and_cache.rs}
+// ├── ./crates/jcode-base/src/auth/tests/{login_sources.rs, provider_status.rs}
 // ├── ./crates/jcode-base/src/auth/transfer/{cloud.rs, local.rs} ./crates/jcode-base/src/auth/transfer/cloud/{import.rs}
 // ├── ./crates/jcode-base/src/background/{reload.rs} ./crates/jcode-base/src/background/reload/{tests.rs}
 // ├── ./crates/jcode-base/src/browser_tests/{installation.rs, launch.rs, probes.rs}
@@ -340,8 +341,8 @@
 // ├── ./src/cli/commands/todo_followup/{todo_state.rs} ./src/cli/dispatch/tests/{server_lifecycle.rs}
 // ├── ./src/cli/hot_exec/{restart.rs, source_update.rs} ./src/cli/login/{azure.rs, gemini.rs, openai_compatible.rs, tests.rs}
 // ├── ./src/cli/login/{vendor_flows.rs} ./src/cli/login/google/{transactional_tests.rs}
-// ├── ./src/cli/login/scriptable/{complete_oauth.rs, pending.rs} ./src/cli/login/tests/{claude_code_reuse.rs, muse_login.rs}
-// ├── ./src/cli/login/tests/{pending_login.rs} ./src/cli/provider_init/{api_key_consent.rs}
+// ├── ./src/cli/login/scriptable/{complete_oauth.rs, pending.rs} ./src/cli/login/tests/{claude_code_reuse.rs}
+// ├── ./src/cli/login/tests/{claude_identity.rs, muse_login.rs, pending_login.rs} ./src/cli/provider_init/{api_key_consent.rs}
 // ├── ./src/cli/ssh_transport/tests/{ssh_command.rs} ./src/cli/startup/{update_check.rs}
 // └── ./src/cli/tui_launch/{cloud_resume.rs}
 #![cfg_attr(test, allow(clippy::items_after_test_module))]

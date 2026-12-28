@@ -52,9 +52,9 @@
 // ├── ./crates/jcode-base/src/auth/claude_cli_completion/{validation.rs}
 // ├── ./crates/jcode-base/src/auth/claude_tests/{external.rs} ./crates/jcode-base/src/auth/oauth/{claude_profile.rs}
 // ├── ./crates/jcode-base/src/auth/oauth/{claude_records.rs, claude_tokens.rs}
-// ├── ./crates/jcode-base/src/auth/oauth_tests/{basic.rs} ./crates/jcode-base/src/auth/transfer/{cloud.rs, local.rs}
-// ├── ./crates/jcode-base/src/auth/transfer/cloud/{import.rs} ./crates/jcode-base/src/{external_auth.rs}
-// ├── ./crates/jcode-base/src/{sidecar_part_01_tests.rs} ./crates/jcode-base/src/external_auth/{import.rs}
+// ├── ./crates/jcode-base/src/auth/oauth_tests/{basic.rs} ./crates/jcode-base/src/auth/oauth_tests/flow/{refresh.rs}
+// ├── ./crates/jcode-base/src/auth/transfer/{cloud.rs, local.rs} ./crates/jcode-base/src/auth/transfer/cloud/{import.rs}
+// ├── ./crates/jcode-base/src/{external_auth.rs, sidecar_part_01_tests.rs} ./crates/jcode-base/src/external_auth/{import.rs}
 // ├── ./crates/jcode-base/src/external_auth/{rerun_safety_tests.rs} ./crates/jcode-base/src/provider/{accessors.rs}
 // ├── ./crates/jcode-base/src/provider/{account_failover.rs, account_selection.rs, auth_change.rs}
 // ├── ./crates/jcode-base/src/provider/{catalog_routes_claude_code.rs, completion.rs, multi_provider.rs, routing.rs}
@@ -91,7 +91,8 @@
 // ├── ./crates/jcode-tui/src/tui/ui_header/account_router_inventory/{loading.rs} ./src/cli/args/tests/{account_pins.rs}
 // ├── ./src/cli/dispatch/{login_command.rs, server_lifecycle.rs} ./src/cli/{login.rs}
 // ├── ./src/cli/login/scriptable/{complete_oauth.rs, start.rs} ./src/cli/login/tests/{claude_code_reuse.rs}
-// └── ./src/cli/provider_init/{oauth_consent.rs} ./src/cli/provider_init/tests/{external_auth_consent.rs}
+// ├── ./src/cli/login/tests/{claude_identity.rs} ./src/cli/provider_init/{oauth_consent.rs}
+// └── ./src/cli/provider_init/tests/{external_auth_consent.rs}
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

@@ -152,7 +152,7 @@ fn save_openai_tokens_uses_jcode_home_sandbox() -> Result<()> {
 }
 
 #[test]
-fn save_claude_tokens_preserves_existing_account_metadata() -> Result<()> {
+fn claude_token_refresh_preserves_existing_account_metadata() -> Result<()> {
     let _lock = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().map_err(|e| anyhow!(e))?;
     let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
@@ -168,14 +168,7 @@ fn save_claude_tokens_preserves_existing_account_metadata() -> Result<()> {
         scopes: vec!["user:inference".to_string()],
     })?;
 
-    let refreshed = OAuthTokens {
-        access_token: "new_access".to_string(),
-        refresh_token: "new_refresh".to_string(),
-        expires_at: 2,
-        id_token: None,
-        scopes: Vec::new(),
-    };
-    save_claude_tokens_for_account(&refreshed, "claude-otter")?;
+    claude_auth::update_account_tokens("claude-otter", "new_access", "new_refresh", 2)?;
 
     let account = crate::auth::claude::list_accounts()?
         .into_iter()
@@ -190,7 +183,7 @@ fn save_claude_tokens_preserves_existing_account_metadata() -> Result<()> {
 }
 
 #[test]
-fn save_claude_tokens_updates_fox_without_touching_otter() -> Result<()> {
+fn save_claude_login_updates_fox_without_touching_otter() -> Result<()> {
     let _lock = crate::storage::lock_test_env();
     let temp = tempfile::TempDir::new().map_err(|e| anyhow!(e))?;
     let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
@@ -218,14 +211,18 @@ fn save_claude_tokens_updates_fox_without_touching_otter() -> Result<()> {
     crate::auth::claude::save_auth_file(&initial)?;
     assert_eq!(initial.anthropic_accounts[0].label, otter_label);
     let otter_before = serde_json::to_value(&initial.anthropic_accounts[0])?;
-    let refreshed = OAuthTokens {
+    let login = OAuthTokens {
         access_token: "synthetic-new-fox-access".to_string(),
         refresh_token: "synthetic-new-fox-refresh".to_string(),
         expires_at: 2,
         id_token: None,
-        scopes: Vec::new(),
+        scopes: vec!["user:inference".to_string()],
     };
-    save_claude_tokens_for_account(&refreshed, fox_label)?;
+    let profile = ClaudeLoginProfile {
+        email: Some("fox@example.invalid".to_string()),
+        subscription_type: Some("pro".to_string()),
+    };
+    save_claude_login(&login, fox_label, profile)?;
     let saved = crate::auth::claude::load_auth_file()?;
     assert_eq!(saved.anthropic_accounts.len(), 2);
     assert_eq!(saved.active_anthropic_account.as_deref(), Some(fox_label));
@@ -235,9 +232,9 @@ fn save_claude_tokens_updates_fox_without_touching_otter() -> Result<()> {
     );
     let fox = &saved.anthropic_accounts[1];
     assert_eq!(fox.label, fox_label);
-    assert_eq!(fox.access, refreshed.access_token);
-    assert_eq!(fox.refresh, refreshed.refresh_token);
-    assert_eq!(fox.expires, refreshed.expires_at);
+    assert_eq!(fox.access, login.access_token);
+    assert_eq!(fox.refresh, login.refresh_token);
+    assert_eq!(fox.expires, login.expires_at);
     assert_eq!(fox.email.as_deref(), Some("fox@example.invalid"));
     assert_eq!(fox.subscription_type.as_deref(), Some("pro"));
     assert_eq!(fox.scopes, vec!["user:inference".to_string()]);

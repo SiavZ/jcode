@@ -13,11 +13,13 @@
 // ├── src/cli/login.rs
 // ├── src/cli/login/reuse_cases_1_tests.rs
 // ├── src/cli/login/tests/claude_code_reuse.rs
+// ├── src/cli/login/tests/claude_identity.rs
 // ├── src/cli/login/tests/muse_login.rs
 // └── src/cli/login/tests/pending_login.rs
 use super::*;
 
 mod claude_code_reuse;
+mod claude_identity;
 mod muse_login;
 mod pending_login;
 

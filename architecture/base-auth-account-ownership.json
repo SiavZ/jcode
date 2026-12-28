@@ -1039,7 +1039,7 @@
       "reusable": true,
       "purpose": "Expose login, refresh and Claude profile entry points and generate PKCE and state values.",
       "invariants": "Scope test endpoint overrides to supported builds and let refresh transactions finish after cancellation.",
-      "public_api": ["claude", "TokenUrlProvider", "set_token_url_override_for_tests", "openai", "openai::redirect_uri", "openai::default_redirect_uri", "use types::OAuthTokens", "use claude_login::{ claude_auth_url, claude_redirect_uri_for_input, exchange_claude_code, login_claude, parse_callback_input_with_state, }", "use claude_tokens::{ claude_scopes_have_inference, load_claude_tokens, load_claude_tokens_for_account, save_claude_tokens, save_claude_tokens_for_account, }", "use openai_tokens::{ OPENAI_REFRESH_TIMEOUT, refresh_openai_tokens, refresh_openai_tokens_for_account, save_openai_tokens, save_openai_tokens_for_account, }", "generate_pkce_public", "generate_state_public", "use callback_io::{ bind_callback_listener, wait_for_callback, wait_for_callback_async, wait_for_callback_async_on_listener, }", "use openai_login_helpers::{ OpenAiDeviceCode, callback_listener_available, exchange_openai_callback_input, exchange_openai_code, finish_openai_device_login, finish_openai_device_login_at, login_openai, openai_auth_url, openai_auth_url_with_prompt, poll_openai_device_login_at, start_openai_device_login, start_openai_device_login_at, }", "fetch_claude_profile_email", "update_claude_account_profile", "prefetch_missing_claude_subscription_metadata", "use claude_refresh_entrypoints::refresh_claude_source_owned_with", "use claude_refresh_entrypoints::{ refresh_claude_tokens, refresh_claude_tokens_for_account, refresh_claude_tokens_from_source, refresh_claude_tokens_scoped, }", "run_refresh_transaction", "use source_refresh::{ refresh_claude_tokens_for_source, refresh_openai_tokens_for_source, refresh_openai_tokens_scoped, }", "use claude_refresh_cas::refresh_selected_with as refresh_claude_tokens_with_request"],
+      "public_api": ["claude", "TokenUrlProvider", "set_token_url_override_for_tests", "openai", "openai::redirect_uri", "openai::default_redirect_uri", "use types::OAuthTokens", "use claude_login::{ claude_auth_url, claude_redirect_uri_for_input, exchange_claude_code, login_claude, parse_callback_input_with_state, }", "use claude_tokens::{ claude_scopes_have_inference, load_claude_tokens, load_claude_tokens_for_account, save_claude_login, }", "use openai_tokens::{ OPENAI_REFRESH_TIMEOUT, refresh_openai_tokens, refresh_openai_tokens_for_account, save_openai_tokens, save_openai_tokens_for_account, }", "generate_pkce_public", "generate_state_public", "use callback_io::{ bind_callback_listener, wait_for_callback, wait_for_callback_async, wait_for_callback_async_on_listener, }", "use openai_login_helpers::{ OpenAiDeviceCode, callback_listener_available, exchange_openai_callback_input, exchange_openai_code, finish_openai_device_login, finish_openai_device_login_at, login_openai, openai_auth_url, openai_auth_url_with_prompt, poll_openai_device_login_at, start_openai_device_login, start_openai_device_login_at, }", "ClaudeLoginProfile", "fetch_claude_login_profile", "prefetch_missing_claude_subscription_metadata", "use claude_refresh_entrypoints::refresh_claude_source_owned_with", "use claude_refresh_entrypoints::{ refresh_claude_tokens, refresh_claude_tokens_for_account, refresh_claude_tokens_from_source, refresh_claude_tokens_scoped, }", "run_refresh_transaction", "use source_refresh::{ refresh_claude_tokens_for_source, refresh_openai_tokens_for_source, refresh_openai_tokens_scoped, }", "use claude_refresh_cas::refresh_selected_with as refresh_claude_tokens_with_request"],
       "tests": ["crates/jcode-base/src/auth/oauth_tests/basic.rs", "crates/jcode-base/src/auth/oauth_tests/flow.rs", "crates/jcode-base/src/auth/oauth_tests/openai_refresh_deadline.rs", "crates/jcode-base/src/auth/oauth_refresh_cas_tests.rs"],
       "registrations": ["mod.rs pub mod oauth"],
       "outbound": [
@@ -1109,7 +1109,7 @@
       "reusable": true,
       "purpose": "Read the Claude OAuth profile and backfill saved account email and plan metadata.",
       "invariants": "Tolerate missing optional profile metadata, throttle background requests per home and label and never log profile error bodies.",
-      "public_api": ["fetch_claude_profile_email", "update_claude_account_profile", "prefetch_missing_claude_subscription_metadata", "ClaudeProfileResponse", "fetch_claude_profile_at_url", "CLAUDE_PROFILE_PREFETCH_INTERVAL", "ClaudeProfilePrefetchAttempts", "reserve_claude_profile_prefetch"],
+      "public_api": ["ClaudeLoginProfile", "fetch_claude_login_profile", "update_claude_account_profile", "prefetch_missing_claude_subscription_metadata", "ClaudeProfileResponse", "fetch_claude_profile_at_url", "CLAUDE_PROFILE_PREFETCH_INTERVAL", "ClaudeProfilePrefetchAttempts", "reserve_claude_profile_prefetch"],
       "tests": ["crates/jcode-base/src/auth/oauth_tests/basic.rs"],
       "registrations": ["oauth.rs mod claude_profile"],
       "outbound": [
@@ -1160,7 +1160,7 @@
       "reusable": true,
       "purpose": "Load and save Claude tokens and request refresh grants with supported scopes.",
       "invariants": "Preserve saved account metadata, retry scope rejection without an explicit scope and retain the prior refresh token if absent in the response.",
-      "public_api": ["parse_oauth_scopes", "claude_scopes_have_inference", "ensure_claude_inference_scope", "save_claude_tokens", "save_claude_tokens_for_account", "load_claude_tokens", "load_claude_tokens_for_account", "claude_refresh_error_is_invalid_scope", "request_claude_token_refresh"],
+      "public_api": ["parse_oauth_scopes", "claude_scopes_have_inference", "ensure_claude_inference_scope", "save_claude_login", "load_claude_tokens", "load_claude_tokens_for_account", "claude_refresh_error_is_invalid_scope", "request_claude_token_refresh"],
       "tests": ["crates/jcode-base/src/auth/oauth_tests/basic.rs", "crates/jcode-base/src/auth/oauth_tests/flow.rs", "crates/jcode-base/src/auth/oauth_tests/flow/refresh.rs"],
       "registrations": ["oauth.rs mod claude_tokens"],
       "outbound": [
@@ -1343,7 +1343,7 @@
         {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "test", "evidence": "crate::auth::codex::load_credentials"},
         {"target": "crates/jcode-base/src/auth/oauth.rs", "kind": "static", "usage": "test", "evidence": "generate_pkce"},
         {"target": "crates/jcode-base/src/auth/oauth/claude_profile.rs", "kind": "static", "usage": "test", "evidence": "ClaudeProfileResponse, fetch_claude_profile_at_url and reserve_claude_profile_prefetch"},
-        {"target": "crates/jcode-base/src/auth/oauth/claude_tokens.rs", "kind": "static", "usage": "test", "evidence": "save_claude_tokens_for_account"},
+        {"target": "crates/jcode-base/src/auth/oauth/claude_tokens.rs", "kind": "static", "usage": "test", "evidence": "save_claude_login"},
         {"target": "crates/jcode-base/src/auth/oauth/openai_tokens.rs", "kind": "static", "usage": "test", "evidence": "save_openai_tokens"},
         {"target": "crates/jcode-base/src/auth/oauth/types.rs", "kind": "static", "usage": "test", "evidence": "OAuthTokens"},
         {"target": "crates/jcode-base/src/auth/oauth_tests/basic/callbacks.rs", "kind": "declaration", "usage": "test", "evidence": "mod callbacks", "relation": "module-declaration"},
@@ -1439,6 +1439,10 @@
       "tests": ["crates/jcode-base/src/auth/oauth_tests/flow/refresh.rs"],
       "registrations": ["oauth_tests/flow.rs mod refresh"],
       "outbound": [
+        {"target": "crates/jcode-base/src/auth/claude.rs", "kind": "static", "usage": "test", "evidence": "AnthropicAccount, upsert_account, list_accounts, update_account_tokens"},
+        {"target": "crates/jcode-base/src/auth/oauth/claude_profile.rs", "kind": "static", "usage": "test", "evidence": "update_claude_account_profile"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "TempDir::new"},
         {"target": "crates/jcode-base/src/auth/oauth.rs", "kind": "static", "usage": "test", "evidence": "openai::redirect_uri and claude::CLIENT_ID"},
         {"target": "crates/jcode-base/src/auth/oauth_tests/flow.rs", "kind": "static", "usage": "test", "evidence": "require_json_str and json_body"},
         {"target": "crates/jcode-base/src/auth/oauth_tests/mod.rs", "kind": "static", "usage": "test", "evidence": "mock_token_server"},

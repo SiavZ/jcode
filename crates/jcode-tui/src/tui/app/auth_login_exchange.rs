@@ -258,13 +258,13 @@ impl App {
                     "The saved login no longer exists. No credentials were replaced.".to_string(),
                 );
             }
-            let email = crate::auth::oauth::fetch_claude_profile_email(&oauth_tokens.access_token)
-                .await
-                .map_err(|e| {
-                    format!(
-                        "Could not verify replacement identity: {e}. No credentials were replaced."
-                    )
-                })?;
+            let profile = crate::auth::oauth::fetch_claude_login_profile(
+                &oauth_tokens.access_token,
+            )
+            .await
+            .map_err(|e| {
+                format!("Could not verify replacement identity: {e}. No credentials were replaced.")
+            })?;
             Self::verify_login_target_snapshot("claude", label, &target_snapshot)?;
             let replacement = crate::auth::claude::AnthropicAccount {
                 record_id: None,
@@ -272,8 +272,8 @@ impl App {
                 access: oauth_tokens.access_token.clone(),
                 refresh: oauth_tokens.refresh_token.clone(),
                 expires: oauth_tokens.expires_at,
-                email,
-                subscription_type: None,
+                email: profile.email,
+                subscription_type: profile.subscription_type,
                 scopes: oauth_tokens.scopes.clone(),
             };
             completion.new_identity = crate::auth::claude::account_identity(&replacement);
@@ -286,9 +286,25 @@ impl App {
             .map_err(|e| format!("Failed to replace the saved login: {e}"))?;
             return Ok(format!("Replaced Claude login (account: {label})."));
         }
+        // Identity of a saved login is verified before persistence. A new one is
+        // saved together with what its profile tells.
+        let mut profile = crate::auth::oauth::ClaudeLoginProfile::default();
+        if !target_snapshot.0 {
+            match crate::auth::oauth::fetch_claude_login_profile(&oauth_tokens.access_token).await {
+                Ok(found) => profile = found,
+                Err(e) => crate::logging::warn(&format!(
+                    "Claude login [{}] profile fetch failed: {}",
+                    label, e
+                )),
+            }
+        }
         Self::verify_saved_claude_login(label, &oauth_tokens.access_token, &target_snapshot)
             .await?;
         Self::claim_saved_login_commit(completion)?;
+        let profile_suffix = match &profile.email {
+            Some(email) => format!(" (email: {})", mask_email(email)),
+            None => String::new(),
+        };
         if target_snapshot.0 {
             crate::auth::claude::update_account_tokens(
                 label,
@@ -298,32 +314,9 @@ impl App {
             )
             .map_err(|e| format!("Failed to update the saved login: {e}"))?;
         } else {
-            crate::auth::oauth::save_claude_tokens_for_account(&oauth_tokens, label)
+            crate::auth::oauth::save_claude_login(&oauth_tokens, label, profile)
                 .map_err(|e| format!("Failed to save tokens: {}", e))?;
         }
-
-        let profile_suffix = if target_snapshot.0 {
-            // Identity was verified before persistence. Do not perform another
-            // profile fetch that could erase its email if metadata is omitted.
-            String::new()
-        } else {
-            match crate::auth::oauth::update_claude_account_profile(
-                label,
-                &oauth_tokens.access_token,
-            )
-            .await
-            {
-                Ok(Some(email)) => format!(" (email: {})", mask_email(&email)),
-                Ok(None) => String::new(),
-                Err(e) => {
-                    crate::logging::warn(&format!(
-                        "Claude login [{}] profile fetch failed: {}",
-                        label, e
-                    ));
-                    String::new()
-                }
-            }
-        };
 
         Ok(format!(
             "Successfully logged in to Claude! (account: {}){}",

@@ -182,8 +182,9 @@ impl App {
             .into_iter()
             .find(|account| account.label == label);
         if let Some(existing) = existing {
-            let email = crate::auth::oauth::fetch_claude_profile_email(access_token).await
-                .map_err(|e| format!("Could not verify the saved login identity: {e}. No credentials were replaced."))?;
+            let email = crate::auth::oauth::fetch_claude_login_profile(access_token).await
+                .map_err(|e| format!("Could not verify the saved login identity: {e}. No credentials were replaced."))?
+                .email;
             require_matching_identity(existing.email.as_deref(), email.as_deref())?;
         }
         // The profile request awaited network I/O: check again in case another

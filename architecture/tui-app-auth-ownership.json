@@ -953,7 +953,7 @@
       "outbound": [
         {"target": "crates/jcode-base/src/auth/claude.rs", "kind": "static", "usage": "runtime", "evidence": "auth::claude::account_identity, auth::claude::list_accounts"},
         {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "runtime", "evidence": "auth::codex::account_identity, auth::codex::extract_account_id, auth::codex::extract_email, auth::codex::list_accounts"},
-        {"target": "crates/jcode-base/src/auth/oauth.rs", "kind": "static", "usage": "runtime", "evidence": "auth::oauth::fetch_claude_profile_email"},
+        {"target": "crates/jcode-base/src/auth/oauth.rs", "kind": "static", "usage": "runtime", "evidence": "auth::oauth::fetch_claude_login_profile"},
         {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "runtime", "evidence": "Bus, BusEvent, bus::Bus::global, bus::BusEvent::SavedAccountLoginCompleted"},
         {"target": "crates/jcode-base/src/bus/payloads.rs", "kind": "static", "usage": "runtime", "evidence": "LoginCompleted, SavedAccountLoginCompleted, bus::LoginCompleted, bus::SavedAccountLoginCompleted"},
         {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "runtime", "evidence": "App"},
@@ -1495,7 +1495,7 @@
         {"target": "crates/jcode-base/src/auth/antigravity.rs", "kind": "static", "usage": "runtime", "evidence": "auth::antigravity::exchange_callback_code, auth::antigravity::exchange_callback_input"},
         {"target": "crates/jcode-base/src/auth/claude.rs", "kind": "static", "usage": "runtime", "evidence": "auth::claude::AnthropicAccount, auth::claude::account_identity, auth::claude::replace_account_if_unchanged, auth::claude::update_account_tokens"},
         {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "runtime", "evidence": "auth::codex::OpenAiAccount, auth::codex::account_identity, auth::codex::extract_account_id, auth::codex::extract_email, auth::codex::primary_account_label, auth::codex::replace_account_if_unchanged"},
-        {"target": "crates/jcode-base/src/auth/oauth.rs", "kind": "static", "usage": "runtime", "evidence": "auth::oauth::claude::REDIRECT_URI, auth::oauth::claude_redirect_uri_for_input, auth::oauth::exchange_claude_code, auth::oauth::exchange_openai_callback_input, auth::oauth::exchange_openai_code, auth::oauth::fetch_claude_profile_email"},
+        {"target": "crates/jcode-base/src/auth/oauth.rs", "kind": "static", "usage": "runtime", "evidence": "auth::oauth::claude::REDIRECT_URI, auth::oauth::claude_redirect_uri_for_input, auth::oauth::exchange_claude_code, auth::oauth::exchange_openai_callback_input, auth::oauth::exchange_openai_code, auth::oauth::fetch_claude_login_profile"},
         {"target": "crates/jcode-base/src/bus/payloads.rs", "kind": "static", "usage": "runtime", "evidence": "SavedAccountLoginCompleted, bus::SavedAccountLoginCompleted"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "logging::info, logging::warn"},
         {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "runtime", "evidence": "App"},

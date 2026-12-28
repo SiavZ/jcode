@@ -17,8 +17,9 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/oauth/claude_profile.rs
 // ├── crates/jcode-base/src/auth/oauth.rs
-// └── crates/jcode-base/src/auth/oauth_tests/basic.rs
-use super::{claude, claude_auth};
+// ├── crates/jcode-base/src/auth/oauth_tests/basic.rs
+// └── crates/jcode-base/src/auth/oauth_tests/flow/refresh.rs
+use super::claude_auth;
 use anyhow::Result;
 use serde::Deserialize;
 use std::time::Duration;
@@ -89,6 +90,7 @@ pub(super) async fn fetch_claude_profile_at_url(
             crate::provider::anthropic::CLAUDE_CLI_USER_AGENT,
         )
         .header("anthropic-beta", "oauth-2025-04-20")
+        .timeout(Duration::from_secs(super::CLAUDE_TOKEN_TIMEOUT_SECS))
         .bearer_auth(access_token)
         .send()
         .await?;
@@ -102,26 +104,43 @@ pub(super) async fn fetch_claude_profile_at_url(
     Ok(resp.json().await?)
 }
 
-/// Fetch the browser login identity without changing any saved credentials.
-pub async fn fetch_claude_profile_email(access_token: &str) -> Result<Option<String>> {
-    Ok(
-        fetch_claude_profile_at_url(access_token, claude::PROFILE_URL)
-            .await?
-            .account
-            .email,
-    )
+/// Whose login a Claude token is, as far as its profile tells.
+#[derive(Debug, Default)]
+pub struct ClaudeLoginProfile {
+    pub email: Option<String>,
+    pub subscription_type: Option<String>,
 }
 
-/// Fetch profile metadata for a Claude account and persist any discovered fields.
-pub async fn update_claude_account_profile(
-    label: &str,
-    access_token: &str,
-) -> Result<Option<String>> {
-    let profile = fetch_claude_profile_at_url(access_token, claude::PROFILE_URL).await?;
-    let subscription_type = profile.subscription_type();
-    let email = profile.account.email;
-    claude_auth::update_account_profile_metadata(label, email.clone(), subscription_type)?;
-    Ok(email)
+/// Ask whose login a token is, without changing any saved credentials.
+pub async fn fetch_claude_login_profile(access_token: &str) -> Result<ClaudeLoginProfile> {
+    let profile = fetch_claude_profile_at_url(access_token, &super::claude_profile_url()).await?;
+    Ok(ClaudeLoginProfile {
+        subscription_type: profile.subscription_type(),
+        email: profile
+            .account
+            .email
+            .filter(|email| !email.trim().is_empty()),
+    })
+}
+
+/// Save what the profile tells of a saved login. A refresh keeps its record, but
+/// another login that took the label meanwhile gets nothing of it.
+pub(super) async fn update_claude_account_profile(
+    account: &claude_auth::AnthropicAccount,
+) -> Result<()> {
+    let profile = fetch_claude_login_profile(&account.access).await?;
+    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
+    let saved = claude_auth::list_accounts()?
+        .into_iter()
+        .find(|saved| saved.record_id == account.record_id);
+    let Some(saved) = saved else {
+        return Ok(());
+    };
+    claude_auth::update_account_profile_metadata(
+        &saved.label,
+        profile.email,
+        profile.subscription_type,
+    )
 }
 
 pub(super) const CLAUDE_PROFILE_PREFETCH_INTERVAL: Duration = Duration::from_secs(15 * 60);
@@ -147,7 +166,7 @@ pub(super) fn reserve_claude_profile_prefetch(
 
 /// Opportunistically backfill unknown plans outside the render path. Failed or
 /// incomplete profiles are also throttled, so new-session bursts cannot retry
-/// every account repeatedly. Reuses the normal login profile update path.
+/// every account repeatedly.
 #[cfg(test)]
 pub(crate) fn prefetch_missing_claude_subscription_metadata() {}
 
@@ -199,7 +218,7 @@ pub(crate) fn prefetch_missing_claude_subscription_metadata() {
                 // contain sensitive account information or reflected tokens.
                 let _ = tokio::time::timeout(
                     Duration::from_secs(super::CLAUDE_TOKEN_TIMEOUT_SECS),
-                    update_claude_account_profile(&account.label, &account.access),
+                    update_claude_account_profile(&account),
                 )
                 .await;
             })

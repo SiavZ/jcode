@@ -1017,7 +1017,7 @@
       "outbound": [
         {"target": "crates/jcode-base/src/auth/claude.rs", "kind": "static", "usage": "test", "evidence": "primary_account_label"},
         {"target": "crates/jcode-base/src/auth/claude_refresh_entrypoints.rs", "kind": "static", "usage": "test", "evidence": "refresh_claude_tokens_for_account"},
-        {"target": "crates/jcode-base/src/auth/oauth/claude_tokens.rs", "kind": "static", "usage": "test", "evidence": "save_claude_tokens_for_account"},
+        {"target": "crates/jcode-base/src/auth/oauth/claude_tokens.rs", "kind": "static", "usage": "test", "evidence": "save_claude_login"},
         {"target": "crates/jcode-base/src/auth/oauth/types.rs", "kind": "static", "usage": "test", "evidence": "OAuthTokens"},
         {"target": "crates/jcode-base/src/auth/refresh_state.rs", "kind": "static", "usage": "runtime", "evidence": "error_is_permanent_rejection"},
         {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "set_var, remove_var"},
