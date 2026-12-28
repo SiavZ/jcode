@@ -304,6 +304,15 @@ impl Provider for FinishingLaneProvider {
         "test"
     }
 
+    fn model(&self) -> String {
+        "finishing-worker".into()
+    }
+
+    fn set_model(&self, model: &str) -> Result<()> {
+        anyhow::ensure!(model == self.model(), "unexpected worker model {model}");
+        Ok(())
+    }
+
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(Self::new(self.task))
     }

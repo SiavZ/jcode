@@ -114,6 +114,15 @@ impl Provider for DelayedTestProvider {
         "test"
     }
 
+    fn model(&self) -> String {
+        "delayed-worker".into()
+    }
+
+    fn set_model(&self, model: &str) -> Result<()> {
+        anyhow::ensure!(model == self.model(), "unexpected worker model {model}");
+        Ok(())
+    }
+
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(Self { delay: self.delay })
     }
