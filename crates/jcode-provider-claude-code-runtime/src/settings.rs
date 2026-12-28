@@ -138,7 +138,12 @@ pub(crate) fn refuse_account_in_model_id(
     model: &str,
 ) -> anyhow::Result<()> {
     if let Some((account, bare)) = model.split_once(':')
-        && (bare.starts_with("claude-") || settings.instance(account).is_some())
+        && (settings.instance(account).is_some() || {
+            let suffix = bare.trim().to_ascii_lowercase();
+            let alias = suffix.strip_suffix("[1m]").unwrap_or(&suffix);
+            suffix.starts_with("claude-")
+                || matches!(alias, "opus" | "sonnet" | "haiku" | "fable" | "opusplan")
+        })
     {
         anyhow::bail!(
             "Claude Code has no model '{model}'. Use 'claude-code:{bare}' and choose account '{account}' separately"

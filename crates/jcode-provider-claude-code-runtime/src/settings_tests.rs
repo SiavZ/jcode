@@ -424,6 +424,11 @@ fn a_model_with_an_account_in_front_is_refused() {
         "b:claude-opus-5",
         "claude-code:b:opus",
         "claude-code:removed:claude-opus-5",
+        "claude-code:other:opus",
+        "claude-code:unknown:sonnet",
+        "claude-code:unknown:Claude-Opus-5-6",
+        "claude-code:other:HAIKU",
+        "claude-code:other:Opus[1m]",
     ] {
         let refused = provider.set_model(model);
         assert_eq!(provider.model(), "claude-sonnet-5", "{model}");
@@ -436,6 +441,7 @@ fn a_model_with_an_account_in_front_is_refused() {
         "us.anthropic.claude-opus-4-20250514-v1:0",
         "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-opus-4-20250514-v1:0",
         "qwen3-coder:30b",
+        "model:opus-custom",
     ] {
         provider.set_model(&format!("claude-code:{model}")).unwrap();
         assert_eq!(provider.model(), model);
