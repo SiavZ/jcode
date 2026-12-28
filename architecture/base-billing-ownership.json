@@ -259,18 +259,20 @@
       "role": "Profile credentials",
       "build_identity": "jcode-base",
       "reusable": true,
-      "purpose": "Resolve configured compatible keys and native Muse subscription credentials.",
-      "invariants": "Require opt-in and the official profile identity before reading the native Muse credential.",
-      "public_api": ["load_openai_compatible_profile_api_key", "load_runtime_api_key", "openai_compatible_profile_is_configured"],
-      "tests": ["crates/jcode-base/src/provider_catalog_muse_tests.rs", "crates/jcode-base/src/provider_catalog_tests.rs", "crates/jcode-base/src/provider_catalog_tests/credentials.rs"],
+      "purpose": "Resolve configured compatible keys, the current key of a named profile and native Muse subscription credentials.",
+      "invariants": "Require opt-in and the official profile identity before reading the native Muse credential, and give a runtime only a key saved for its own address.",
+      "public_api": ["ProfileLogin", "load_openai_compatible_profile_api_key", "load_runtime_api_key", "openai_compatible_profile_is_configured"],
+      "tests": ["crates/jcode-app-core/src/server/provider_control_tests/gateway_renewal.rs", "crates/jcode-base/src/provider_catalog_muse_tests.rs", "crates/jcode-base/src/provider_catalog_tests.rs", "crates/jcode-base/src/provider_catalog_tests/credentials.rs"],
       "registrations": ["provider_catalog.rs mod profile_credentials"],
       "outbound": [
         {"target": "crates/jcode-base/src/auth/muse.rs", "kind": "static", "usage": "runtime", "evidence": "ensure_enabled, load_credentials"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "config, NamedProviderAuth, NamedProviderConfig, NamedProviderType"},
         {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "resolve_openai_compatible_profile_endpoint, api_base_uses_localhost, OPENAI_COMPAT_LOCAL_ENABLED_ENV"},
-        {"target": "crates/jcode-base/src/provider_catalog/key_sources.rs", "kind": "static", "usage": "runtime", "evidence": "active_named_provider_profile_is_configured, parse_bool_like"},
+        {"target": "crates/jcode-base/src/provider_catalog/key_sources.rs", "kind": "static", "usage": "runtime", "evidence": "active_named_provider_profile_is_configured, nonempty_env, parse_bool_like"},
         {"target": "crates/jcode-provider-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "load_api_key_from_env_or_config, load_env_value_from_env_or_config"},
         {"target": "crates/jcode-provider-metadata/src/catalog.rs", "kind": "static", "usage": "runtime", "evidence": "OPENAI_COMPAT_PROFILE"},
-        {"target": "crates/jcode-provider-metadata/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ResolvedOpenAiCompatibleProfile, OpenAiCompatibleProfile"}
+        {"target": "crates/jcode-provider-metadata/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ResolvedOpenAiCompatibleProfile, OpenAiCompatibleProfile, normalize_api_base"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc, Mutex"}
       ]
     },
     "crates/jcode-base/src/provider_catalog/profile_env.rs": {

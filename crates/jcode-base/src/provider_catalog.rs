@@ -104,7 +104,7 @@ pub const MINIMAX_CHINA_SETUP_URL: &str = "https://platform.minimaxi.com/docs/ll
 
 mod profile_credentials;
 pub use profile_credentials::{
-    load_openai_compatible_profile_api_key, load_runtime_api_key,
+    ProfileLogin, load_openai_compatible_profile_api_key, load_runtime_api_key,
     openai_compatible_profile_is_configured,
 };
 
@@ -360,7 +360,9 @@ pub use key_sources::{
     active_named_provider_profile_credential_source, configured_api_key_source,
     openrouter_like_api_key_sources,
 };
-use key_sources::{active_named_provider_profile_is_configured, env_override, parse_bool_like};
+use key_sources::{
+    active_named_provider_profile_is_configured, env_override, nonempty_env, parse_bool_like,
+};
 
 #[cfg(test)]
 #[path = "provider_catalog_tests.rs"]

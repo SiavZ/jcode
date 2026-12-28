@@ -21,7 +21,13 @@ only that profile, for up to five minutes. Other profiles keep working, also
 when they use the same gateway address. This holds for every profile type. An
 `anthropic-compatible` profile does not hold back your own Claude API key either.
 When Jcode is told of a new or renewed login, the next message to a held back
-profile is sent again without that wait.
+profile is sent again without that wait. Profile names are case-sensitive, so
+`team` and `Team` are held back separately.
+
+Sessions that are already open use the renewed key of their profile with the next
+message, both for an inline `api_key` and for one from `env_file`. An open session
+keeps the address it was opened with. If `base_url` changed too, it keeps its old
+key for the old address, and selecting the model again moves it to the new one.
 
 ## Automatic defaults
 

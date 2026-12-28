@@ -70,7 +70,15 @@ pub(crate) fn normalize_model_id(model: &str) -> String {
 }
 
 pub(super) fn normalize_provider_id(provider: &str) -> String {
-    provider.trim().to_ascii_lowercase()
+    let provider = provider.trim();
+    // The cooldown key of a `[providers.<name>]` profile. Such names are case-sensitive.
+    if ["openrouter:", "anthropic-api:"]
+        .iter()
+        .any(|slot| provider.starts_with(slot))
+    {
+        return provider.to_string();
+    }
+    provider.to_ascii_lowercase()
 }
 
 pub(crate) fn provider_runtime_scope_key(provider: &str, account_label: Option<&str>) -> String {

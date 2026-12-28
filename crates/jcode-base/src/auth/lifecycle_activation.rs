@@ -28,6 +28,8 @@ use super::*;
 
 pub fn activate_auth_change(request: &AuthActivationRequest) -> AuthActivationResult {
     let provider_id = request.provider_id();
+    // The key of a `[providers.<name>]` profile can be in the config itself.
+    crate::config::recheck_config_cache();
     sync_process_env_from_saved_credentials(request, provider_id.as_deref());
     // The notification handler may have probed auth while the newly saved
     // credential was not yet reflected in the process environment. Discard

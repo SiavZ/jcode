@@ -9,7 +9,6 @@
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-provider-core/src/lib_http_client.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
-// ├── crates/jcode-provider-openrouter-runtime/src/profile_config.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/reasoning.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/request_headers.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/request_options.rs
@@ -133,22 +132,6 @@ impl OpenRouterProvider {
     }
 }
 
-fn load_named_profile_api_key(
-    env_key: &str,
-    profile: &jcode_base::config::NamedProviderConfig,
-) -> Option<String> {
-    if let Some(env_file) = profile
-        .env_file
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        return load_api_key_from_env_or_config(env_key, env_file);
-    }
-
-    trimmed_env(env_key)
-}
-
 impl OpenRouterProvider {
     pub fn new_named_openai_compatible(
         profile_name: &str,
@@ -164,6 +147,8 @@ impl OpenRouterProvider {
             anyhow::anyhow!("Provider profile '{}' has invalid base_url", profile_name)
         })?;
         let auth_profile = profile.clone();
+        let login =
+            jcode_base::provider_catalog::ProfileLogin::new(profile_name, profile, &api_base);
         let auth: AuthResolver = Arc::new(move || {
             let key_env = auth_profile
                 .api_key_env
@@ -171,9 +156,7 @@ impl OpenRouterProvider {
                 .map(str::trim)
                 .filter(|v| !v.is_empty());
             let key_label = key_env.unwrap_or("inline api_key").to_string();
-            let key = key_env
-                .and_then(|name| load_named_profile_api_key(name, &auth_profile))
-                .or_else(|| auth_profile.api_key.clone());
+            let key = login.as_ref().and_then(|login| login.key());
             Ok(match auth_profile.auth {
                 jcode_base::config::NamedProviderAuth::None => ProviderAuth::None {
                     label: "local endpoint (no auth)".to_string(),

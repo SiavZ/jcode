@@ -58,6 +58,11 @@ impl AnthropicProvider {
             anyhow::ensure!(!spec.oauth, "tenant credential is OAuth, not API key");
             return Ok(spec.access_token.clone());
         }
+        if let (Some(login), Some(name)) = (&self.profile_login, &self.profile_name) {
+            return login
+                .key()
+                .with_context(|| format!("Anthropic-compatible profile '{name}' has no API key"));
+        }
         match &self.profile_api_key {
             Some(Ok(key)) => Ok(key.clone()),
             Some(Err(err)) => anyhow::bail!(err.clone()),

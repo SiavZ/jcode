@@ -69,6 +69,7 @@ impl AnthropicProvider {
                 ..self.direct_transport.clone()
             },
             profile_api_key: self.profile_api_key.clone(),
+            profile_login: self.profile_login.clone(),
             profile_models: self.profile_models.clone(),
             profile_name: self.profile_name.clone(),
         }

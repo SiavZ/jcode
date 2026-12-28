@@ -1154,7 +1154,7 @@
         {"target": "crates/jcode-base/src/provider/models.rs", "kind": "static", "usage": "runtime", "evidence": "ensure_model_allowed_for_subscription"},
         {"target": "crates/jcode-base/src/provider/registry.rs", "kind": "static", "usage": "runtime", "evidence": "ProviderRegistry, set_active_compatible_profile, compatible_profile, install_compatible_profile"},
         {"target": "crates/jcode-base/src/provider/startup.rs", "kind": "static", "usage": "runtime", "evidence": "active_provider"},
-        {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "OpenAiCompatibleProfile, openai_compatible_profile_by_id, apply_named_provider_profile_env, clear_anthropic_profile_env, resolve_openai_compatible_profile"},
+        {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "OpenAiCompatibleProfile, openai_compatible_profile_by_id, apply_named_provider_profile_env, clear_anthropic_profile_env, normalize_api_base, resolve_openai_compatible_profile"},
         {"target": "crates/jcode-base/src/subscription_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "apply_runtime_env"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "oauth_account_label, ActiveProvider, ModelRouteApiMethod, Provider"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, anyhow!, bail!"},

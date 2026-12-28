@@ -122,7 +122,7 @@
 // ├── ./crates/jcode-base/src/provider/tests/{model_resolution_additional_tests.rs, named_defaults.rs, runtime_delegation.rs}
 // ├── ./crates/jcode-base/src/provider/tests/{session_binding.rs, startup_pool.rs}
 // ├── ./crates/jcode-base/src/provider/tests/startup_pool/{defaults.rs}
-// ├── ./crates/jcode-base/src/provider_catalog/{profile_env.rs, static_models.rs}
+// ├── ./crates/jcode-base/src/provider_catalog/{profile_credentials.rs, profile_env.rs, static_models.rs}
 // ├── ./crates/jcode-base/src/provider_catalog_tests/{credentials.rs}
 // ├── ./crates/jcode-base/src/session/render/{final_text_tests.rs, history.rs}
 // ├── ./crates/jcode-base/src/session_tests/{reasoning_render_tests.rs} ./crates/jcode-base/src/sidecar/{client.rs}
@@ -281,7 +281,10 @@ mod schema;
 mod tools;
 mod voice;
 
-pub use cache::{config, config_reload_generation, invalidate_config_cache, on_config_reloaded};
+pub use cache::{
+    config, config_reload_generation, invalidate_config_cache, on_config_reloaded,
+    recheck_config_cache,
+};
 pub use schema::{CloudConfig, Config, SelfDevConfig, ServerConfig, WakeMode};
 pub use tools::{AcpConfig, McpToolsMode, ToolConfig, ToolSelection};
 pub use voice::{

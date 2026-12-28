@@ -17,7 +17,6 @@
 // ├── crates/jcode-provider-openrouter-runtime/src/catalog_fetch.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/endpoints.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
-// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/attempt.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/effort_requests.rs

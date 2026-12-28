@@ -828,7 +828,7 @@
         {"target": "crates/jcode-base/src/auth/lifecycle/identity.rs", "kind": "static", "usage": "runtime", "evidence": "normalized_login_provider_id"},
         {"target": "crates/jcode-base/src/auth/lifecycle/types.rs", "kind": "static", "usage": "runtime", "evidence": "AuthActivationResult"},
         {"target": "crates/jcode-base/src/auth/status_cache/invalidation.rs", "kind": "static", "usage": "runtime", "evidence": "AuthStatus::invalidate_cache"},
-        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config::config"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config::config, crate::config::recheck_config_cache"},
         {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "runtime", "evidence": "crate::env::set_var"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::warn"},
         {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "crate::protocol::AuthCredentialSource::ApiKeyFile"},

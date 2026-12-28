@@ -126,7 +126,7 @@ pub fn configured_api_key_source(
     Some((env_key, file_name))
 }
 
-fn nonempty_env(name: &str) -> Option<String> {
+pub(super) fn nonempty_env(name: &str) -> Option<String> {
     let Ok(value) = jcode_env::var(name) else {
         return None;
     };

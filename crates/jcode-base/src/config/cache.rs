@@ -128,7 +128,7 @@ impl ConfigCacheFingerprint {
 struct ConfigCache {
     config: &'static Config,
     fingerprint: ConfigCacheFingerprint,
-    last_checked: Instant,
+    last_checked: Option<Instant>,
     force_reload: bool,
 }
 
@@ -147,7 +147,7 @@ static CONFIG_CACHE: LazyLock<RwLock<ConfigCache>> = LazyLock::new(|| {
     RwLock::new(ConfigCache {
         config,
         fingerprint,
-        last_checked: Instant::now(),
+        last_checked: Some(Instant::now()),
         force_reload: false,
     })
 });
@@ -184,9 +184,14 @@ pub fn config() -> &'static Config {
         path.as_ref()
             .is_none_or(|path| cache.fingerprint.path == *path)
     };
+    let just_checked = |cache: &ConfigCache, now: Instant| {
+        cache
+            .last_checked
+            .is_some_and(|at| now.duration_since(at) < CONFIG_CACHE_CHECK_INTERVAL)
+    };
     if let Ok(cache) = CONFIG_CACHE.read()
         && !cache.force_reload
-        && now.duration_since(cache.last_checked) < CONFIG_CACHE_CHECK_INTERVAL
+        && just_checked(&cache, now)
         && same_home(&cache)
     {
         return cache.config;
@@ -200,15 +205,12 @@ pub fn config() -> &'static Config {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
         let now = Instant::now();
-        if !cache.force_reload
-            && now.duration_since(cache.last_checked) < CONFIG_CACHE_CHECK_INTERVAL
-            && same_home(&cache)
-        {
+        if !cache.force_reload && just_checked(&cache, now) && same_home(&cache) {
             return cache.config;
         }
 
         let fingerprint = ConfigCacheFingerprint::current();
-        cache.last_checked = now;
+        cache.last_checked = Some(now);
         if cache.force_reload || cache.fingerprint != fingerprint {
             reload_reason = Some(describe_config_reload(
                 cache.force_reload,
@@ -361,6 +363,15 @@ pub fn invalidate_config_cache() {
     cache.force_reload = true;
     drop(cache);
     notify_config_reloaded();
+}
+
+/// Let the next [`config`] call look at the file, also within the throttle. Unlike
+/// [`invalidate_config_cache`] this reloads nothing if the file did not change.
+pub fn recheck_config_cache() {
+    CONFIG_CACHE
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .last_checked = None;
 }
 
 fn notify_config_reloaded() {

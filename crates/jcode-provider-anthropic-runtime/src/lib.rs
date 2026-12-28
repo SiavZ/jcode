@@ -345,6 +345,8 @@ pub struct AnthropicProvider {
     /// Named profiles pin their credential at runtime construction so another
     /// session/profile cannot redirect this runtime to a different process env.
     profile_api_key: Option<std::result::Result<String, String>>,
+    /// Follows a renewed key of that profile, at the same address only.
+    profile_login: Option<jcode_base::provider_catalog::ProfileLogin>,
     profile_models: Option<Vec<String>>,
     profile_name: Option<String>,
 }

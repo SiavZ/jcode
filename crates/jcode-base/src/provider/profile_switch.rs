@@ -137,15 +137,17 @@ impl MultiProvider {
         }
 
         let expected_api_method = format!("openai-compatible:{}", profile_name);
+        let api_base = crate::provider_catalog::normalize_api_base(&config.base_url);
         let registry = ProviderRegistry::new(self);
         let provider = {
             let existing = registry
                 .compatible_profile(profile_name)
                 .filter(|provider| {
-                    provider
-                        .direct_openai_compatible_route_parts()
-                        .map(|(_provider, api_method, _detail)| api_method == expected_api_method)
-                        .unwrap_or(false)
+                    provider.direct_openai_compatible_route_parts().is_some_and(
+                        |(_provider, api_method, address)| {
+                            api_method == expected_api_method && Some(address) == api_base
+                        },
+                    )
                 });
             if let Some(provider) = existing {
                 provider

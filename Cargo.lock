@@ -3810,6 +3810,7 @@ dependencies = [
  "jcode-provider-claude-code-runtime",
  "jcode-provider-core",
  "jcode-provider-openai-runtime",
+ "jcode-provider-openrouter-runtime",
  "jcode-schema-dialect",
  "jcode-selfdev-types",
  "jcode-serverless",

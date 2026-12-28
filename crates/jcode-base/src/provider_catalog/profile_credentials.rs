@@ -1,13 +1,15 @@
-// Purpose: Resolve configured compatible keys and native Muse subscription credentials.
-// Invariants: Require opt-in and the official profile identity before reading the native Muse credential.
+// Purpose: Resolve configured compatible keys, the current key of a named profile and native Muse subscription credentials.
+// Invariants: Require opt-in and the official profile identity before reading the native Muse credential, and give a runtime only a key saved for its own address.
 // Outbound module/file tree:
 // crates/jcode-base/src/provider_catalog/profile_credentials.rs
 // ├── crates/jcode-base/src/auth/muse.rs
+// ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/provider_catalog.rs
 // ├── crates/jcode-base/src/provider_catalog/key_sources.rs
 // ├── crates/jcode-provider-env/src/lib.rs
 // ├── crates/jcode-provider-metadata/src/catalog.rs
-// └── crates/jcode-provider-metadata/src/lib.rs
+// ├── crates/jcode-provider-metadata/src/lib.rs
+// └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider_catalog/profile_credentials.rs
 // ├── crates/jcode-base/src/provider_catalog.rs
@@ -15,6 +17,76 @@
 // ├── crates/jcode-base/src/provider_catalog_tests.rs
 // └── crates/jcode-base/src/provider_catalog_tests/credentials.rs
 use super::*;
+use crate::config::{NamedProviderAuth, NamedProviderConfig, NamedProviderType};
+use std::sync::{Arc, Mutex};
+
+/// The login of one `[providers.<name>]` profile, for a runtime that stays open.
+///
+/// It follows a renewed key. A runtime keeps the address it was opened with, so
+/// once the profile has another address, its key is not for this runtime. The
+/// last key from before is then used.
+#[derive(Clone)]
+pub struct ProfileLogin {
+    name: String,
+    api_base: String,
+    opened: Box<NamedProviderConfig>,
+    last: Arc<Mutex<Option<String>>>,
+}
+
+impl ProfileLogin {
+    /// `None` if the profile has no key of its own or is not at `api_base`.
+    pub fn new(name: &str, profile: &NamedProviderConfig, api_base: &str) -> Option<Self> {
+        let names_key = [&profile.api_key_env, &profile.api_key]
+            .into_iter()
+            .any(|value| nonempty(value).is_some());
+        let usable = names_key
+            && profile.auth != NamedProviderAuth::None
+            && normalize_api_base(&profile.base_url).as_deref() == Some(api_base);
+        usable.then(|| Self {
+            name: name.to_string(),
+            api_base: api_base.to_string(),
+            opened: Box::new(profile.clone()),
+            last: Arc::new(Mutex::new(named_profile_key(profile))),
+        })
+    }
+
+    /// The key to send now. `None` if the profile no longer has one.
+    pub fn key(&self) -> Option<String> {
+        let configured = crate::config::config().providers.get(&self.name);
+        let moved = configured.is_some_and(|profile| {
+            normalize_api_base(&profile.base_url).as_deref() != Some(self.api_base.as_str())
+        });
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !moved {
+            *last = named_profile_key(configured.unwrap_or(&self.opened));
+        }
+        last.clone()
+    }
+}
+
+fn nonempty(value: &Option<String>) -> Option<&str> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+fn named_profile_key(profile: &NamedProviderConfig) -> Option<String> {
+    let from_env = nonempty(&profile.api_key_env).and_then(|name| {
+        match nonempty(&profile.env_file) {
+            None => nonempty_env(name),
+            // A Claude gateway does not get a key from the login of another tool.
+            Some(file) if profile.provider_type == NamedProviderType::AnthropicCompatible => {
+                load_env_value_from_env_or_config(name, file)
+            }
+            Some(file) => load_api_key_from_env_or_config(name, file),
+        }
+    });
+    from_env.or_else(|| nonempty(&profile.api_key).map(str::to_string))
+}
 
 /// Resolve built-in profile credentials without mixing Muse subscription login
 /// with user-created, pay-as-you-go Meta keys. Named profiles continue to use

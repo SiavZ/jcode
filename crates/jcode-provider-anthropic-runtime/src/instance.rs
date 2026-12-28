@@ -137,6 +137,7 @@ impl AnthropicProvider {
                 auth_header: "x-api-key".to_owned(),
             },
             profile_api_key: None,
+            profile_login: None,
             profile_models: None,
             profile_name: None,
             tenant: Some(spec),
@@ -193,6 +194,15 @@ impl AnthropicProvider {
             Ok(name) if profile_api_key.is_some() && profile_models.is_some() => Some(name),
             _ => None,
         };
+        let profile_login = match (&profile_name, jcode_env::var("JCODE_ANTHROPIC_API_BASE")) {
+            (Some(name), Ok(api_base)) => jcode_base::config::config()
+                .providers
+                .get(name)
+                .and_then(|profile| {
+                    jcode_base::provider_catalog::ProfileLogin::new(name, profile, &api_base)
+                }),
+            _ => None,
+        };
 
         Self {
             tenant: None,
@@ -211,6 +221,7 @@ impl AnthropicProvider {
             oauth_preflight_done: Arc::new(AtomicBool::new(false)),
             direct_transport,
             profile_api_key,
+            profile_login,
             profile_models,
             profile_name,
         }
