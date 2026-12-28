@@ -189,9 +189,10 @@ impl AnthropicProvider {
         let profile_models = active_anthropic_profile_models();
         // The name stays in the environment after the endpoint of the profile was
         // cleared from it. A runtime built then is not one of that profile.
-        let profile_name = jcode_env::var("JCODE_NAMED_PROVIDER_PROFILE")
-            .ok()
-            .filter(|_| profile_api_key.is_some() && profile_models.is_some());
+        let profile_name = match jcode_env::var("JCODE_NAMED_PROVIDER_PROFILE") {
+            Ok(name) if profile_api_key.is_some() && profile_models.is_some() => Some(name),
+            _ => None,
+        };
 
         Self {
             tenant: None,

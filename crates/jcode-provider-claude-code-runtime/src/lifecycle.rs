@@ -62,7 +62,7 @@ fn login_name(pin: &AccountPin) -> String {
     let email = pin.identity.as_deref().filter(|id| !id.starts_with("rt:"));
     let email = email.map(|email| jcode_base::artifacts::digest(email.as_bytes()));
     let email = email.as_deref().map_or("", |digest| &digest[..16]);
-    format!("{}.{email}", pin.record_id.as_deref().unwrap_or_default())
+    format!("{}.{email}", pin.record_id.as_deref().unwrap_or(""))
 }
 
 /// The login `child` was started on. `None`: Claude Code keeps its own, and

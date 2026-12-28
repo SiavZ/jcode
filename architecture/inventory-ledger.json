@@ -3302,7 +3302,7 @@
     ["crates/jcode-provider-anthropic-runtime/src/credentials.rs", "code", "rust", "jcode-provider-anthropic-runtime", "phase08-client-providers", "08", "phase08-client-providers", 252, "reviewed", "verified"],
     ["crates/jcode-provider-anthropic-runtime/src/effort.rs", "code", "rust", "jcode-provider-anthropic-runtime", "phase08-client-providers", "08", "phase08-client-providers", 215, "reviewed", "verified"],
     ["crates/jcode-provider-anthropic-runtime/src/error_classification.rs", "code", "rust", "jcode-provider-anthropic-runtime", "phase08-client-providers", "08", "phase08-client-providers", 480, "reviewed", "verified"],
-    ["crates/jcode-provider-anthropic-runtime/src/instance.rs", "code", "rust", "jcode-provider-anthropic-runtime", "phase08-client-providers", "08", "phase08-client-providers", 223, "reviewed", "verified"],
+    ["crates/jcode-provider-anthropic-runtime/src/instance.rs", "code", "rust", "jcode-provider-anthropic-runtime", "phase08-client-providers", "08", "phase08-client-providers", 224, "reviewed", "verified"],
     ["crates/jcode-provider-anthropic-runtime/src/late_tool_result_tests.rs", "test", "rust", "jcode-provider-anthropic-runtime", "phase08-client-providers", "08", "phase08-client-providers", 228, "reviewed", "verified"],
     ["crates/jcode-provider-anthropic-runtime/src/lib.rs", "code", "rust", "jcode-provider-anthropic-runtime", "phase08-client-providers", "08", "phase08-client-providers", 497, "reviewed", "verified"],
     ["crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs", "code", "rust", "jcode-provider-anthropic-runtime", "phase08-client-providers", "08", "phase08-client-providers", 483, "reviewed", "verified"],
