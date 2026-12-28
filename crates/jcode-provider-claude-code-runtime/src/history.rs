@@ -32,6 +32,10 @@ const MAX_NATIVE_TOOLS: usize = 4096;
 /// digest. A file written in one call is all in it. A longer input cannot be
 /// checked and forces a new session too.
 const MAX_TOOL_INPUT_BYTES: usize = 4 * 1024 * 1024;
+/// How much of a tool result is compared. jcode cuts a long one before it saves
+/// it (`MAX_TOOL_OUTPUT_CHARS_FOR_HISTORY`, 512 KiB) and adds a note, so this
+/// must stay below that limit.
+const COMPARED_RESULT_BYTES: usize = 256 * 1024;
 
 #[cfg(test)]
 #[path = "history_tests.rs"]
@@ -86,6 +90,12 @@ fn fingerprint(value: &impl Serialize) -> Fingerprint {
     // All callers use JSON-serializable message fields or tuples of them.
     serde_json::to_writer(&mut out, value).expect("serializable history fields");
     out
+}
+
+/// Digest of a tool result by its first part, which jcode saves unchanged.
+fn result_digest(id: &str, content: &str, is_error: bool) -> u64 {
+    let content = jcode_base::util::truncate_str(content, COMPARED_RESULT_BYTES);
+    fingerprint(&(id, content, is_error)).digest()
 }
 
 /// These standalone harness messages are re-created by `complete_split` and
@@ -250,7 +260,7 @@ impl NativeHistory {
                 // Calls are capped, so their results are too.
                 if self.open_calls.remove(tool_use_id) {
                     self.results
-                        .insert(fingerprint(&(tool_use_id, content, is_error)).digest());
+                        .insert(result_digest(tool_use_id, content, *is_error));
                     self.saved_text = self.text.clone();
                 }
             }
@@ -340,8 +350,7 @@ impl NativeHistory {
                             .into_iter()
                             .flatten()
                             .map(|content| {
-                                fingerprint(&(tool_use_id, content, is_error.unwrap_or(false)))
-                                    .digest()
+                                result_digest(tool_use_id, content, is_error.unwrap_or(false))
                             })
                             .find(|digest| self.results.contains(digest));
                         match seen {

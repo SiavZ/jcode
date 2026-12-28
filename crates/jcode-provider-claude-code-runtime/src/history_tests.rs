@@ -30,6 +30,10 @@ fn message(role: Role, content: Vec<ContentBlock>) -> Message {
 
 /// A finished tool round: the call, then its result.
 fn native_round(native: &mut NativeHistory, id: &str) {
+    native_result(native, id, "output");
+}
+
+fn native_result(native: &mut NativeHistory, id: &str, output: &str) {
     for event in [
         StreamEvent::ToolUseStart {
             id: id.into(),
@@ -39,7 +43,7 @@ fn native_round(native: &mut NativeHistory, id: &str) {
         StreamEvent::ToolUseEnd,
         StreamEvent::ToolResult {
             tool_use_id: id.into(),
-            content: "output".into(),
+            content: output.into(),
             is_error: false,
         },
     ] {
@@ -215,6 +219,37 @@ fn native_tool_results_are_recognized_and_changed_results_diverge() {
         *content = "different provider output".into();
     }
     assert_eq!(seen.missing_start(&messages), Err(Some(3)));
+}
+
+/// jcode saves the first 512 KiB of a longer result and a note. The CLI read all
+/// of it, which must not cost the session its checkpoint.
+#[test]
+fn a_result_jcode_cut_is_recognized_by_its_first_part() {
+    // Three bytes a character, so a limit in bytes can fall inside one.
+    let whole = "€".repeat(600_000);
+    let mut native = NativeHistory::default();
+    native_result(&mut native, "tool-1", &whole);
+    let seen = SeenHistory::new(&[Message::user("first")], native);
+    let start = |saved: &str| {
+        let call = ContentBlock::ToolUse {
+            id: "tool-1".into(),
+            name: "Read".into(),
+            input: json!({}),
+            thought_signature: None,
+        };
+        seen.missing_start(&[
+            Message::user("first"),
+            message(Role::Assistant, vec![call]),
+            Message::tool_result("tool-1", saved, false),
+            Message::user("next"),
+        ])
+    };
+    let kept = jcode_base::util::truncate_str(&whole, 512 * 1024);
+    let cut = format!("{kept}\n\n[Tool output truncated by jcode]");
+    assert_eq!(start(&whole), Ok(3));
+    assert_eq!(start(&cut), Ok(3));
+    assert_eq!(start(&format!("[tool timing: start=a] {cut}")), Ok(3));
+    assert_eq!(start(&cut.replacen('€', "x", 1)), Err(Some(3)));
 }
 
 /// A file written in one call is part of the call's input. It must not cost the

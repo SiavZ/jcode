@@ -63,6 +63,8 @@ finishes. Jcode calls this a follow-up.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input.
+- A tool result that Jcode saved cut, because it is over 512 KiB, keeps the
+  session and its follow-up. Results are compared by their first 256 KiB.
 - If the CLI dies before it shows anything, a prompt it never reported as
   started is sent again, once. Any other prompt may have run. The next child is
   given it as context and told to check the current state and go on. If the CLI
