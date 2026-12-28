@@ -82,6 +82,14 @@ impl Provider for SystemPromptCaptureProvider {
     fn name(&self) -> &str {
         "prompt-capture"
     }
+    fn model(&self) -> String {
+        "capture-only".into()
+    }
+    fn set_model(&self, model: &str) -> Result<()> {
+        // A persisted fork must be able to confirm the same serving model.
+        anyhow::ensure!(model == self.model(), "unexpected capture model {model}");
+        Ok(())
+    }
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(self.clone())
     }
