@@ -144,6 +144,15 @@ pub fn openrouter_slot_cooldown_key(runtime_name: &str) -> String {
     format!("openrouter:{runtime_name}")
 }
 
+/// Cooldown key of a Claude API login. An `anthropic-compatible` profile runs in
+/// the same slot with a login of its own, so it has a key of its own.
+pub fn anthropic_api_cooldown_key(profile: Option<&str>) -> String {
+    match profile {
+        Some(name) => format!("anthropic-api:{name}"),
+        None => "anthropic-api".to_string(),
+    }
+}
+
 /// Clear the unavailability of `provider` for one account label.
 pub fn clear_provider_unavailable_for_label(provider: &str, account_label: &str) {
     let key = provider_runtime_scope_key(provider, Some(account_label));

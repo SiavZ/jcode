@@ -346,6 +346,7 @@ pub struct AnthropicProvider {
     /// session/profile cannot redirect this runtime to a different process env.
     profile_api_key: Option<std::result::Result<String, String>>,
     profile_models: Option<Vec<String>>,
+    profile_name: Option<String>,
 }
 
 fn log_anthropic_canonical_input(

@@ -18,7 +18,8 @@ unavailable accounts are skipped while a ready account exists.
 
 A rejected login or a spent limit of one `[providers.<name>]` profile holds back
 only that profile, for up to five minutes. Other profiles keep working, also
-when they use the same gateway address.
+when they use the same gateway address. This holds for every profile type. An
+`anthropic-compatible` profile does not hold back your own Claude API key either.
 
 ## Automatic defaults
 

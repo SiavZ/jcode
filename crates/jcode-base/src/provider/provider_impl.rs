@@ -406,11 +406,12 @@ impl Provider for MultiProvider {
     }
 
     fn premium_mode(&self) -> PremiumMode {
-        if let Some(copilot) = self.copilot_provider() {
-            copilot.premium_mode()
-        } else {
-            PremiumMode::Normal
-        }
+        self.copilot_provider()
+            .map_or(PremiumMode::Normal, |copilot| copilot.premium_mode())
+    }
+
+    fn config_profile(&self) -> Option<String> {
+        self.active_runtime_provider()?.config_profile()
     }
 
     fn drain_startup_notices(&self) -> Vec<String> {

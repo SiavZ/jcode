@@ -70,6 +70,7 @@ impl AnthropicProvider {
             },
             profile_api_key: self.profile_api_key.clone(),
             profile_models: self.profile_models.clone(),
+            profile_name: self.profile_name.clone(),
         }
     }
 }
@@ -375,6 +376,10 @@ impl Provider for AnthropicProvider {
 
     fn name(&self) -> &'static str {
         "anthropic"
+    }
+
+    fn config_profile(&self) -> Option<String> {
+        self.profile_name.clone()
     }
 
     fn context_window(&self) -> usize {

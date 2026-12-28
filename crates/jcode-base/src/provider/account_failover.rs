@@ -94,7 +94,8 @@ impl super::MultiProvider {
             }
             ActiveProvider::OpenAI if !self.provider_uses_oauth_accounts(provider) => "openai-api",
             ActiveProvider::Claude if !self.provider_uses_oauth_accounts(provider) => {
-                "anthropic-api"
+                let profile = self.anthropic_provider().and_then(|p| p.config_profile());
+                return super::models::anthropic_api_cooldown_key(profile.as_deref());
             }
             _ => Self::provider_key(provider),
         };

@@ -138,6 +138,7 @@ impl AnthropicProvider {
             },
             profile_api_key: None,
             profile_models: None,
+            profile_name: None,
             tenant: Some(spec),
         })
     }
@@ -186,6 +187,11 @@ impl AnthropicProvider {
         let profile_api_key = jcode_env::var_os("JCODE_ANTHROPIC_API_BASE")
             .map(|_| load_anthropic_api_key().map_err(|err| format!("{err:#}")));
         let profile_models = active_anthropic_profile_models();
+        // The name stays in the environment after the endpoint of the profile was
+        // cleared from it. A runtime built then is not one of that profile.
+        let profile_name = jcode_env::var("JCODE_NAMED_PROVIDER_PROFILE")
+            .ok()
+            .filter(|_| profile_api_key.is_some() && profile_models.is_some());
 
         Self {
             tenant: None,
@@ -205,6 +211,7 @@ impl AnthropicProvider {
             direct_transport,
             profile_api_key,
             profile_models,
+            profile_name,
         }
     }
 }

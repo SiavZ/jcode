@@ -130,6 +130,8 @@ impl Agent {
         let label = self.provider.oauth_account_label();
         let slot = self.provider.display_name();
         let slot = crate::provider::models::openrouter_slot_cooldown_key(&slot);
+        let profile = self.provider.config_profile();
+        let claude_api = crate::provider::models::anthropic_api_cooldown_key(profile.as_deref());
         let (key, label) = match (
             provider,
             self.provider.active_resolved_credential(),
@@ -144,7 +146,7 @@ impl Agent {
                 ("openai-api", None)
             }
             ("claude", Some(jcode_provider_core::ResolvedCredential::ApiKey), _) => {
-                ("anthropic-api", None)
+                (claude_api.as_str(), None)
             }
             ("openai" | "claude", _, _) => return,
             ("openrouter", _, _) => (slot.as_str(), None),

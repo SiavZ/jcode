@@ -87,6 +87,12 @@ macro_rules! runtime_methods {
             self.display_name()
         }
 
+        /// The `[providers.<name>]` profile this runtime serves in the slot of
+        /// another provider. Its login is not the login of that provider.
+        fn config_profile(&self) -> Option<String> {
+            None
+        }
+
         /// Whether this runtime speaks the real OpenRouter aggregator API with
         /// provider-routing features (provider pins, per-provider endpoints), as
         /// opposed to a plain OpenAI-compatible endpoint.
