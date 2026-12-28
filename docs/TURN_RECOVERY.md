@@ -57,9 +57,11 @@ finishes. Jcode calls this a follow-up.
   for the end of the turn.
 - A second follow-up that dies with its process is reported as not continued,
   also when an earlier one ended well.
-- A follow-up that used a tool, or may have, and then dies with its process ends
-  with that error, once. No further turn is started for it, also not by a wake
-  that was already queued. The next prompt goes on in the same session.
+- A follow-up that used a tool, or may have, and then dies with its process while
+  a turn shows it ends with that error, once. No further turn is started for it,
+  also not by a wake that was already queued. The next prompt goes on in the same
+  session. If the process died before any turn showed the follow-up, no error was
+  reported, and its wake still asks the resumed session to go on.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input.
