@@ -303,3 +303,14 @@ def exit_with_receipt(lifecycle, control_request, read, assistant_text, result):
     lifecycle("started")
     assistant_text("interrupted")
     os._exit(3)
+
+
+def queued_once(state_dir, lifecycle, read, assistant_text):
+    lifecycle("queued")
+    path = os.path.join(state_dir, "once")
+    if not os.path.exists(path):
+        open(path, "w").close()
+        read("toolu_other")
+    assistant_text("other")
+    time.sleep(0.2)
+    os._exit(3)

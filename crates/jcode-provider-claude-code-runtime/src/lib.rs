@@ -126,6 +126,8 @@ struct SessionState {
     seeded: bool,
     /// Fingerprints of the last request and the native output it produced.
     history: Option<SeenHistory>,
+    /// Unbound callers have no persistent session directory.
+    unread: Option<history::Unread>,
     /// The agent's persisted resume id may only be used for the first child.
     /// Once a child ran (or the instance changed), it names a session this
     /// provider already moved past, possibly under another account.
@@ -198,6 +200,51 @@ fn approval_permission_mode(
 }
 
 impl ClaudeCodeProvider {
+    fn usage_label(instance: &ClaudeCodeInstance) -> String {
+        if instance.id == jcode_base::config::CLAUDE_CODE_DEFAULT_INSTANCE_ID {
+            "Claude Code".to_string()
+        } else {
+            format!("Claude Code ({})", instance.display_label())
+        }
+    }
+
+    fn unread_path(&self) -> Result<Option<PathBuf>> {
+        let session = self.jcode_session.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(id) = session.as_ref() else {
+            return Ok(None);
+        };
+        let name = jcode_base::artifacts::digest(id.as_bytes());
+        Ok(Some(
+            jcode_base::storage::jcode_dir()?
+                .join("claude-unread")
+                .join(name),
+        ))
+    }
+
+    /// The turn lock serializes access. Claim the marker before delivery, so
+    /// another daemon cannot deliver it again even if this one crashes.
+    fn take_unread(&self, state: &mut SessionState) -> Result<Option<history::Unread>> {
+        let Some(path) = self.unread_path()? else {
+            return Ok(state.unread.take());
+        };
+        let data = match std::fs::read(&path) {
+            Ok(data) => data,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        std::fs::remove_file(path)?;
+        Ok(Some(serde_json::from_slice(&data)?))
+    }
+
+    fn save_unread(&self, state: &mut SessionState, proof: history::Unread) -> Result<()> {
+        if let Some(path) = self.unread_path()? {
+            jcode_base::storage::write_json_secret(&path, &proof)?;
+        } else {
+            state.unread = Some(proof);
+        }
+        Ok(())
+    }
+
     fn tool_approval_binding(&self) -> jcode_provider_core::ToolApprovalBinding {
         self.tool_approval
             .lock()

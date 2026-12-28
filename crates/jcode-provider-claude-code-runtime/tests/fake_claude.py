@@ -58,7 +58,7 @@ import uuid
 
 sys.dont_write_bytecode = True
 from fake_claude_startup import (agent_call, before_exit, crash, deaf, initialize, late_host, mcp_handshake, send, set_mode, stall, start,
-                                 exit_with_receipt, usage)
+                                 exit_with_receipt, queued_once, usage)
 from fake_claude_steer import Steps
 
 log_path = os.environ.get("FAKE_CLAUDE_LOG")
@@ -416,6 +416,7 @@ def turn(msg):
         time.sleep(0.3)
         assistant_text("stale")
         lifecycle("cancelled")
+    elif cmd == "queuedonce": queued_once(state_dir, lifecycle, read, assistant_text)
     elif cmd == "queuedexit":
         lifecycle("queued")
         assistant_text("follow-up")

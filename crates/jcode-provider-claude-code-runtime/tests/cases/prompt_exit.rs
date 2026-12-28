@@ -202,6 +202,85 @@ async fn follow_ups_that_keep_dying_go_on_once_in_a_row() {
 }
 
 #[tokio::test]
+async fn unread_input_is_fresh_once_after_other_work_and_restart() {
+    let mut wrong = vec![];
+    for (tool, restart) in [(true, false), (true, true), (false, true)] {
+        let fake = Fake::new();
+        let _home = jcode_base::storage::pin_jcode_dir_to(fake.root.join("home"));
+        let session = format!("unread-{}", uuid::Uuid::new_v4());
+        let mut provider = fake.provider();
+        provider.bind_session(&session);
+        let mut messages = vec![Message::user("text")];
+        let first = run_turn(&provider, &messages, None).await;
+        messages.push(Message::assistant_text(&text(&first)));
+        let command = if tool { "queuedonce" } else { "queuedexit" };
+        let request = format!("{command} BEGIN {} END", "x".repeat(29_000));
+        messages.push(Message::user(&request));
+        let events = run_turn(&provider, &messages, None).await;
+        replay::assert_unread(&events);
+        if tool {
+            messages.extend(history_continuity::saved_round(&events, ""));
+        }
+        let stored = failed_restart::stored_id(&events);
+        if restart {
+            provider.shutdown().await;
+            provider = fake.provider();
+            provider.bind_session(&session);
+        }
+        play(&fake, command, "text");
+        messages.push(Message::user("echo-prompt"));
+        let events = rewind::collect_with_hint(&provider, &messages, Some(&stored)).await;
+        let prompts = sent(&fake);
+        let last = prompts.last().unwrap();
+        let fresh = last.rsplit("</previous_conversation>\n\n").next().unwrap();
+        if fresh != format!("{request}\n\necho-prompt") || last.matches("BEGIN").count() != 1 {
+            wrong.push(format!(
+                "tool {tool}, restart {restart}, fresh {} bytes, expected {}",
+                fresh.len(),
+                request.len() + 13
+            ));
+        }
+        messages.extend([
+            Message::assistant_text(&text(&events)),
+            Message::user("session"),
+        ]);
+        run_turn(&provider, &messages, None).await;
+        assert_eq!(sent(&fake).last().unwrap(), "session");
+        assert_eq!(sent(&fake).len(), 5);
+        provider.shutdown().await;
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[tokio::test]
+async fn unread_input_does_not_cross_reset_or_edit() {
+    for reset in [false, true] {
+        let fake = Fake::new();
+        let _home = jcode_base::storage::pin_jcode_dir_to(fake.root.join("home"));
+        let provider = fake.provider();
+        provider.bind_session(&format!("discard-{}", uuid::Uuid::new_v4()));
+        let mut messages = vec![Message::user("queuedexit before")];
+        let events = run_turn(&provider, &messages, None).await;
+        replay::assert_unread(&events);
+        if reset {
+            provider.reset_conversation_state().await.unwrap();
+        } else {
+            messages[0] = Message::user("queuedexit edited");
+        }
+        messages.push(Message::user("echo-prompt"));
+        play(&fake, "queuedexit", "text");
+        run_turn(&provider, &messages, None).await;
+        let prompts = sent(&fake);
+        let last = prompts.last().unwrap();
+        assert_eq!(
+            last.rsplit("</previous_conversation>\n\n").next().unwrap(),
+            "echo-prompt"
+        );
+        provider.shutdown().await;
+    }
+}
+
+#[tokio::test]
 async fn completed_receipt_survives_a_later_detached_exit() {
     let fake = Fake::new();
     let provider = fake.provider();

@@ -309,7 +309,6 @@ pub(super) async fn cancel_queued_prompt(provider: &ClaudeCodeProvider) -> Vec<S
     ];
     run_turn(provider, &messages, None).await
 }
-
 pub(super) async fn queued_exit(provider: &ClaudeCodeProvider, fake: &Fake) -> Vec<StreamEvent> {
     let mut messages = vec![
         Message::user("text"),
@@ -320,6 +319,7 @@ pub(super) async fn queued_exit(provider: &ClaudeCodeProvider, fake: &Fake) -> V
     assert!(text(&events).contains("follow-up"), "{events:?}");
     replay::assert_unread(&events);
     assert_eq!(replay::sent(fake), ["text", "queuedexit", "queuedexit"]);
+    replay::play(fake, "queuedexit", "echo-prompt");
     messages.push(Message::assistant_text("follow-up"));
     messages.push(Message::user("echo-prompt"));
     run_turn(provider, &messages, None).await

@@ -391,6 +391,9 @@ async fn exit_after_shown_follow_up_sends_the_unread_prompt_once_more() {
     run_turn(&provider, &[Message::user("text")], None).await;
     let events = follow_up::queued_exit(&provider, &fake).await;
     assert!(text(&events).contains("queuedexit"), "{events:?}");
+    let sent = replay::sent(&fake);
+    assert!(sent[3].ends_with("queuedexit\n\necho-prompt"));
+    assert_eq!(sent[3].matches("queuedexit").count(), 1);
     provider.shutdown().await;
 }
 

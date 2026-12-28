@@ -202,6 +202,36 @@ pub(crate) fn can_be_named(input: &TurnInput) -> bool {
     whole && input.images.is_empty() && command.is_none_or(|name| name.contains('/'))
 }
 
+/// Move only proven unread inputs out of the bounded transcript. Preserve
+/// the original message positions for history reconciliation and retries.
+pub(crate) fn include_unread(
+    input: &mut TurnInput,
+    messages: &[Message],
+    prior: &[usize],
+    start: usize,
+    history: std::ops::Range<usize>,
+) -> Option<String> {
+    if prior.is_empty() {
+        return transcript(&messages[history]);
+    }
+    let fresh = start + input.history_len;
+    let mut batch: Vec<_> = prior
+        .iter()
+        .copied()
+        .filter(|&i| i < fresh)
+        .map(|i| messages[i].clone())
+        .collect();
+    batch.extend_from_slice(&messages[fresh..]);
+    let history_len = input.history_len;
+    *input = turn_input(&batch);
+    input.history_len = history_len;
+    let context: Vec<_> = history
+        .filter(|i| !prior.contains(i))
+        .map(|i| messages[i].clone())
+        .collect();
+    transcript(&context)
+}
+
 /// Compact text transcript of `history` (user/assistant text only), keeping
 /// the most recent turns within [`TRANSCRIPT_CHAR_BUDGET`].
 pub fn transcript(history: &[Message]) -> Option<String> {

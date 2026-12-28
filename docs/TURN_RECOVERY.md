@@ -71,8 +71,13 @@ finishes. Jcode calls this a follow-up.
   it starts and did not name this one. A follow-up that only talked goes on after
   it with its own queued wake. If it may have acted, or no wake is left, jcode
   says that it was not continued. If the next process dies too, the error says
-  that the message was not read, and it goes along with the next one. A prompt
-  that may have run beside a follow-up is not sent again: the exit is reported.
+  that the message was unread. Jcode saves the input positions and a fingerprint
+  of the branch under `claude-unread` in the session home. It claims the record
+  before delivery and sends the full input with the next request, even across a
+  restart or intervening tool output. Transcript limits apply to context only.
+  A reset, cancellation or changed branch invalidates the record. If Jcode
+  cannot save or verify it, it asks the user to resend. A prompt that may have
+  run beside a follow-up is never sent again.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input.

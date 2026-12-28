@@ -133,16 +133,17 @@ pub(crate) fn newest_input_ran(messages: &[Message]) -> bool {
         .is_some_and(|at| messages[at + 1..].iter().any(|m| !is_reminder(m)))
 }
 
+fn is_wake(message: &Message) -> bool {
+    message.content.iter().all(|block| {
+        matches!(block, ContentBlock::Text { text, .. }
+                if jcode_message_types::is_provider_wake(text))
+    })
+}
+
 /// Where the newest input begins, after any text prompt before it: with no
 /// checkpoint, a prompt left unanswered is taken as stopped or failed. Images
 /// right before it stay input: the transcript that names the others is text.
 pub(crate) fn after_earlier_prompts(messages: &[Message]) -> usize {
-    let is_wake = |message: &Message| {
-        message.content.iter().all(|block| {
-            matches!(block, ContentBlock::Text { text, .. }
-                if jcode_message_types::is_provider_wake(text))
-        })
-    };
     let has_image = |message: &Message| {
         let mut blocks = message.content.iter();
         blocks.any(|block| matches!(block, ContentBlock::Image { .. }))
@@ -176,6 +177,59 @@ fn prefix(messages: &[Message]) -> Fingerprint {
         }
     }
     out
+}
+
+/// Bind unread inputs to their branch and timestamps, ignoring reminders.
+#[derive(Serialize, serde::Deserialize)]
+pub(crate) struct Unread {
+    positions: Vec<usize>,
+    digest: u64,
+}
+
+impl Unread {
+    pub fn record(messages: &[Message], prior: &[usize], start: usize) -> Option<Self> {
+        let positions: Vec<_> = messages
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| !is_reminder(m))
+            .enumerate()
+            .filter_map(|(pos, (i, m))| {
+                let fresh = i >= start || prior.contains(&i);
+                (fresh && is_input(m) && !is_wake(m)).then_some(pos)
+            })
+            .collect();
+        let mut proof = Self {
+            positions,
+            digest: 0,
+        };
+        proof.digest = proof.resolve(messages)?.1;
+        Some(proof)
+    }
+
+    fn resolve(&self, messages: &[Message]) -> Option<(Vec<usize>, u64)> {
+        let indices: Vec<_> = messages
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| !is_reminder(m))
+            .enumerate()
+            .filter_map(|(pos, (i, _))| self.positions.binary_search(&pos).is_ok().then_some(i))
+            .collect();
+        let end = *indices.last()?;
+        if indices.len() != self.positions.len() {
+            return None;
+        }
+        let mut hash = prefix(&messages[..=end]);
+        for &i in &indices {
+            serde_json::to_writer(&mut hash, &messages[i].timestamp)
+                .expect("serializable timestamp");
+        }
+        Some((indices, hash.digest()))
+    }
+
+    pub fn matching(&self, messages: &[Message]) -> Option<Vec<usize>> {
+        let (indices, digest) = self.resolve(messages)?;
+        (digest == self.digest).then_some(indices)
+    }
 }
 
 /// Native output can be represented in jcode history as one assistant message

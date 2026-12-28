@@ -62,12 +62,7 @@ impl ClaudeCodeProvider {
         let mut results = self.result_rx.lock().await;
         let instance = self.active_instance();
         let login_hint = self.login_hint(&instance);
-        let usage_label = if instance.id == jcode_base::config::CLAUDE_CODE_DEFAULT_INSTANCE_ID {
-            "Claude Code".to_string()
-        } else {
-            format!("Claude Code ({})", instance.display_label())
-        };
-        let account = usage_label.clone();
+        let account = Self::usage_label(&instance);
 
         // A checkpoint vouches that jcode's history extends what the CLI
         // session saw. Without that, a lost follow-up may be of a branch the
@@ -114,13 +109,13 @@ impl ClaudeCodeProvider {
                             let tokens = self.wake_tokens.lock();
                             tokens.unwrap_or_else(|p| p.into_inner()).take_unfinished();
                             state.history = None;
-                            (0, 0, None)
+                            (after_earlier_prompts(&messages), 0, None)
                         }
                     }
                 }
                 // The first turn since a daemon restart (jcode names the
                 // session it left): what ran before is not known here.
-                None if resume_hint.is_some() && !state.hint_spent => {
+                None if resume_hint.is_some() || state.hint_spent => {
                     (after_earlier_prompts(&messages), 0, None)
                 }
                 None => (0, 0, None),
@@ -135,12 +130,14 @@ impl ClaudeCodeProvider {
 
         // That prompt is never input again: the child is asked to go on with it.
         let mut go_on = unanswered.is_some() && missing_start == messages.len();
+        let adopts = !already_ran && new.images.is_empty() && only_wakes(&new.texts);
+        let mut prior = Vec::new();
         let request = ChildRequest {
             tools: &tools,
             cwd,
             resume_hint: resume_hint.as_deref(),
             append_system_prompt: &append_system_prompt,
-            adopts: !already_ran && new.images.is_empty() && only_wakes(&new.texts),
+            adopts,
         };
         // Whether this request wrote any input to a child.
         let mut input_sent = false;
@@ -186,12 +183,17 @@ impl ClaudeCodeProvider {
                 }
             }
 
-            // Split only the unseen suffix. Consecutive user messages from a
-            // previous request must not be resent as new input. A fresh child
-            // gets the turns its predecessor saw as (bounded) transcript only:
-            // joined to the new input, a prompt before it would run a second
-            // time. A retry with no new input resends the last request, unless
-            // jcode saved work on it: then nothing is input.
+            // Claim once, after launch and before either delivery attempt.
+            if attempt == 0 && !adopts && !already_ran {
+                let Some(indices) = self
+                    .claim_unread(&mut state, &messages, cancelled, &out)
+                    .await
+                else {
+                    return;
+                };
+                prior = indices;
+            }
+            // Only unseen input is fresh. A replacement gets bounded context.
             let start = if already_ran || go_on {
                 messages.len()
             } else if state.seeded || missing_start < messages.len() {
@@ -212,16 +214,14 @@ impl ClaudeCodeProvider {
                 unanswered.unwrap_or(missing_start).min(start)
             };
             let to = start + if hinted { 0 } else { input.history_len };
-            let transcript = prompt::transcript(&messages[from..to]);
+            let transcript = prompt::include_unread(&mut input, &messages, &prior, start, from..to);
             if go_on {
                 input.texts = vec![CONTINUE_AFTER_EXIT.into()];
             } else if already_ran && (!state.seeded || transcript.is_some()) {
                 input.texts = vec![CONTINUE_SAVED_WORK.into()];
             }
             let turn_uuid = uuid::Uuid::new_v4().to_string();
-            // A wake for a turn Claude Code started itself adopts that turn;
-            // Claude Code already has the background event in its transcript.
-            // Beside a real prompt, the prompt's turn shows the held output.
+            // A lone wake adopts the CLI's own turn.
             let mut wakes = child.split_wakes(&mut input.texts);
             // With nothing new, this turn is the last request's again.
             let mut again = false;
@@ -441,9 +441,16 @@ impl ClaudeCodeProvider {
             }
 
             let mut said = outcome.native_history.clone();
-            // An unsent prompt never reached the child's transcript; the next
-            // request carries it again.
-            if !(unsent && exited) {
+            let retry = unsent && exited && exit.recovers();
+            let saved = unsent
+                && exited
+                && !retry
+                && own_prompt
+                && !already_ran
+                && !outcome.steered
+                && crate::history::Unread::record(&messages, &prior, start + input.history_len)
+                    .is_some_and(|proof| self.save_unread(&mut state, proof).is_ok());
+            if !retry {
                 state.seeded = true;
                 let mut native = outcome.native_history;
                 if let TurnEnd::Exited(tail) = &outcome.end {
@@ -476,7 +483,7 @@ impl ClaudeCodeProvider {
             let TurnEnd::Exited(tail) = outcome.end else {
                 return;
             };
-            let settled = exit.settle(&child, queued, &tail, &mut state.went_on, &out);
+            let settled = exit.settle(&child, queued, &tail, &mut state.went_on, saved, &out);
             if !settled.await {
                 return;
             }

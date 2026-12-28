@@ -90,7 +90,7 @@ pub(crate) struct Exit {
 
 impl Exit {
     /// Whether another process takes the turn over.
-    fn recovers(&self) -> bool {
+    pub(crate) fn recovers(&self) -> bool {
         self.replaceable
             && match (self.prompt, self.follow_up) {
                 (Prompt::Unsent, _) => true,
@@ -115,6 +115,7 @@ impl Exit {
         queued: Vec<String>,
         tail: &str,
         went_on: &mut bool,
+        saved_unread: bool,
         out: &mpsc::Sender<Result<StreamEvent>>,
     ) -> bool {
         let recovers = self.recovers();
@@ -143,7 +144,13 @@ impl Exit {
             }
             return true;
         }
-        let unread = if unsent { PROMPT_UNREAD } else { "" };
+        let unread = if !unsent {
+            ""
+        } else if saved_unread {
+            PROMPT_UNREAD
+        } else {
+            "It did not read your last message. Please resend it."
+        };
         if child.cannot_ask.load(Ordering::SeqCst) {
             let message = "Claude Code was stopped: an app that approves its tool calls attached, and it could not be told to ask for approval. Send a message to continue.";
             report(out, format!("{message} {unread}").trim().into()).await;
@@ -170,6 +177,42 @@ pub(crate) async fn report(out: &mpsc::Sender<Result<StreamEvent>>, message: Str
     };
     if out.send(Ok(error)).await.is_err() {
         jcode_base::logging::debug("Claude Code error receiver closed");
+    }
+}
+
+impl crate::ClaudeCodeProvider {
+    pub(super) async fn claim_unread(
+        &self,
+        state: &mut crate::SessionState,
+        messages: &[jcode_message_types::Message],
+        cancelled: bool,
+        out: &mpsc::Sender<Result<StreamEvent>>,
+    ) -> Option<Vec<usize>> {
+        match self.take_unread(state) {
+            Ok(Some(proof)) if !cancelled => {
+                if let Some(indices) = proof.matching(messages) {
+                    return Some(indices);
+                }
+                let detail = "The conversation changed. Please resend any unread message.".into();
+                if out
+                    .send(Ok(StreamEvent::StatusDetail { detail }))
+                    .await
+                    .is_err()
+                {
+                    return None;
+                }
+            }
+            Ok(_) => {}
+            Err(err) => {
+                report(
+                    out,
+                    format!("Could not verify unread input. Please resend it. {err}"),
+                )
+                .await;
+                return None;
+            }
+        }
+        Some(Vec::new())
     }
 }
 

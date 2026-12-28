@@ -61,8 +61,8 @@ impl Provider for ClaudeCodeProvider {
         let child = state.child.take();
         state.resume_id = None;
         state.seeded = false;
-        // The Agent may still supply the last SessionId it observed. It must
-        // never resurrect the discarded branch, even after this child exits.
+        // Neither the previous prompt nor a stale SessionId survives reset.
+        self.take_unread(&mut state)?;
         state.hint_spent = true;
         let tokens = self.wake_tokens.lock();
         tokens.unwrap_or_else(|p| p.into_inner()).take_restored();
