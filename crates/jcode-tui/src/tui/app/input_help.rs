@@ -128,10 +128,10 @@ impl App {
                 "/autojudge\nShow autojudge status for this session.\n\n/autojudge on\nEnable end-of-turn autojudge for this session. The autojudge acts like a completion manager: it tells the parent agent either to continue with specific next steps or that it is fine to stop.\n\n/autojudge off\nDisable autojudge for this session.\n\n/autojudge now\nLaunch a headed autojudge immediately in a new window."
             }
             "review" => {
-                "/review\nLaunch a one-shot headed review session immediately.\n\nThe reviewer will DM this session when done. If OpenAI ChatGPT OAuth is available, it prefers gpt-5.5."
+                "/review\nLaunch a one-shot headed review session immediately.\n\nThe reviewer will DM this session when done. It uses this session's model and account unless you configure an override."
             }
             "judge" => {
-                "/judge\nLaunch a one-shot headed judge session immediately.\n\nThe judge will DM this session when done. If OpenAI ChatGPT OAuth is available, it prefers gpt-5.5."
+                "/judge\nLaunch a one-shot headed judge session immediately.\n\nThe judge will DM this session when done. It uses this session's model and account unless you configure an override."
             }
             "effort" => {
                 "/effort\nShow current effort.\n\n/effort <level>\nSet effort (none|minimal|low|medium|high|xhigh|max|persistent|swarm). Persistent gives GPT-6.3 Astra a 24h task budget instead of a fixed effort. OAuth uses a local clock when tools are enabled. API keys use the hosted clock. Which levels apply depends on the model. The swarm rung [Beta] appends \"Use swarms to get things done in parallel.\" to each message you send. Root reasoning is configurable via [agents] swarm_root_effort (default low).\n\nAlso: {effort_keys} to cycle."

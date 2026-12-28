@@ -80,7 +80,7 @@ fn test_finish_turn_does_not_duplicate_existing_poke_followup() {
 }
 
 #[test]
-fn test_review_prefers_openai_oauth_gpt_5_4_when_available() {
+fn feedback_roles_inherit_even_with_local_oauth() {
     with_temp_jcode_home(|| {
         let auth_path = crate::storage::jcode_dir()
             .expect("jcode dir")
@@ -102,12 +102,25 @@ fn test_review_prefers_openai_oauth_gpt_5_4_when_available() {
         )
         .expect("write auth file");
 
+        let mut app = create_test_app();
         assert_eq!(
-            super::commands::preferred_one_shot_review_override(),
-            Some((
-                super::commands::REVIEW_PREFERRED_MODEL.to_string(),
-                "openai".to_string()
-            ))
+            super::commands::current_review_model_override(&app),
+            (None, None)
+        );
+        assert_eq!(
+            super::commands::current_judge_model_override(&app),
+            (None, None)
+        );
+        app.session
+            .set_agent_model_override("judge", Some("claude-api:chosen".into()))
+            .unwrap();
+        assert_eq!(
+            super::commands::current_judge_model_override(&app),
+            (Some("claude-api:chosen".into()), None)
+        );
+        assert_eq!(
+            super::commands::current_review_model_override(&app),
+            (None, None)
         );
     });
 }

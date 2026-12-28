@@ -131,9 +131,8 @@ pub(super) use super::commands_review::{
     current_judge_model_override, current_review_model_override, handle_autojudge_command_local,
     handle_autoreview_command_local, handle_judge_command_local, handle_observe_command,
     handle_review_command_local, launch_forked_session_local, launch_prompt_in_new_session_local,
-    maybe_trigger_autojudge_local, maybe_trigger_autoreview_local,
-    preferred_one_shot_review_override, prepare_review_spawned_session, queue_review_spawn_remote,
-    reset_current_session,
+    maybe_trigger_autojudge_local, maybe_trigger_autoreview_local, prepare_review_spawned_session,
+    queue_review_spawn_remote, reset_current_session,
 };
 pub(super) use super::todos_view::handle_todos_view_command;
 use super::{App, DisplayMessage, ProcessingStatus};

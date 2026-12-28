@@ -2,7 +2,7 @@
 // Invariants: Bound parent traversal and defer remote role selection to the daemon.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/commands_review.rs
-// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/id.rs
 // ├── crates/jcode-base/src/message.rs
@@ -33,18 +33,16 @@
 // ├── crates/jcode-tui/src/tui/app/commands_manual_subagent.rs
 // ├── crates/jcode-tui/src/tui/app/commands_review/controls.rs
 // ├── crates/jcode-tui/src/tui/app/commands_review_clone_tests.rs
-// ├── crates/jcode-tui/src/tui/app/inline_interactive/helpers.rs
 // ├── crates/jcode-tui/src/tui/app/input/session_routing.rs
 // ├── crates/jcode-tui/src/tui/app/tests/issue_605_clear_side_panel.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/panel_image_preview.rs
-// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02.rs
+// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/panel_image_preview.rs
 //! Local feedback commands, fork persistence and terminal launch adapters.
 //!
 //! Inbound tree: commands dispatch -> launch_forked_session_local -> clone_session_for_prompt.
 //! Outbound tree: shared Session clone policy -> save -> startup submission -> terminal spawn.
 //! Review/judge transcript filtering and reset helpers retain their separate policies.
-use super::commands::{REVIEW_PREFERRED_MODEL, active_session_id, active_working_dir};
+use super::commands::{active_session_id, active_working_dir};
 use super::{App, DisplayMessage};
 use crate::id;
 use crate::message::{ContentBlock, Role, ToolCall};
@@ -90,57 +88,19 @@ pub(super) fn current_feedback_target_session_id(app: &App) -> String {
     resolve_feedback_target_session_id(&active_session_id(app))
 }
 
-pub(super) fn preferred_one_shot_review_override() -> Option<(String, String)> {
-    let creds = crate::auth::codex::load_credentials().ok()?;
-    let has_oauth = !creds.refresh_token.trim().is_empty() || creds.id_token.is_some();
-    if has_oauth {
-        Some((REVIEW_PREFERRED_MODEL.to_string(), "openai".to_string()))
-    } else {
-        None
-    }
-}
-
-/// Any explicit choice, session or saved global (including "inherit"), wins
-/// over the built-in preferred reviewer. Only an unconfigured role uses it.
-fn feedback_model_override(
-    app: &App,
-    role: &str,
-    configured: Option<String>,
-) -> (Option<String>, Option<String>) {
-    if let Some(choice) = app.session.effective_agent_model(role, configured) {
-        return ((choice != "inherit").then_some(choice), None);
-    }
-    preferred_one_shot_review_override()
-        .map(|(model, provider_key)| (Some(model), Some(provider_key)))
-        .unwrap_or((None, None))
-}
-
 pub(super) fn current_review_model_override(app: &App) -> (Option<String>, Option<String>) {
-    feedback_model_override(
-        app,
-        "review",
-        crate::config::Config::load().autoreview.model,
-    )
+    (current_autoreview_model_override(app), None)
 }
 
 pub(super) fn current_judge_model_override(app: &App) -> (Option<String>, Option<String>) {
-    feedback_model_override(app, "judge", crate::config::Config::load().autojudge.model)
+    (current_autojudge_model_override(app), None)
 }
 
-fn clone_session_for_review(
-    app: &App,
-    session_title: &str,
-    initial_model: String,
-    provider_key_override: Option<String>,
-) -> anyhow::Result<(String, String)> {
-    let parent_session_id = current_feedback_target_session_id(app);
-    let mut child = Session::create(Some(parent_session_id), Some(session_title.to_string()));
-    child.inherit_history(&app.session);
-    child.agent_profile = app.session.agent_profile.clone();
-    child.working_dir = app.session.working_dir.clone();
-    child.model = Some(initial_model);
-    child.provider_key = provider_key_override.or_else(|| app.session.provider_key.clone());
-    child.subagent_model = app.session.subagent_model.clone();
+fn clone_session_for_review(app: &App, session_title: &str) -> anyhow::Result<(String, String)> {
+    let mut child = app.session.clone_for_fork();
+    child.parent_id = Some(current_feedback_target_session_id(app));
+    child.title = Some(session_title.to_string());
+    child.model.get_or_insert_with(|| app.provider.model());
     child.autoreview_enabled = Some(false);
     child.autojudge_enabled = Some(false);
     child.status = crate::session::SessionStatus::Closed;
@@ -186,7 +146,7 @@ pub(super) fn prepare_review_spawned_session(
             session.title = Some(title);
         }
         if let Some(model) = model_override {
-            session.model = Some(model);
+            crate::server::apply_feedback_model_override(&mut session, model);
         }
         if provider_key_override.is_some() {
             session.provider_key = provider_key_override;
@@ -265,15 +225,7 @@ fn launch_review_window_local(
     model_override: Option<String>,
     provider_key_override: Option<String>,
 ) -> anyhow::Result<bool> {
-    let initial_model = model_override
-        .clone()
-        .unwrap_or_else(|| current_autoreview_model_summary(app));
-    let (session_id, session_name) = clone_session_for_review(
-        app,
-        session_title,
-        initial_model,
-        provider_key_override.clone(),
-    )?;
+    let (session_id, session_name) = clone_session_for_review(app, session_title)?;
     prepare_review_spawned_session(
         &session_id,
         startup_message,
@@ -365,7 +317,7 @@ pub(super) fn queue_review_spawn_remote(
 ) {
     app.pending_split_parent_session_id = Some(parent_session_id);
     app.pending_split_startup_message = Some(startup_message);
-    // The server resolves feedback roles from its own defaults and credentials.
+    // The server resolves feedback roles from the parent and its own defaults.
     // Do not overwrite its selection with this host's config after the split.
     app.pending_split_model_override = if app.is_remote { None } else { model_override };
     app.pending_split_provider_key_override = if app.is_remote {

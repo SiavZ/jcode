@@ -73,14 +73,23 @@ finishes. Jcode calls this a follow-up.
   says that it was not continued. If the next process dies too, the error says
   that the message was unread. Jcode saves the input positions and a fingerprint
   of the branch under `claude-unread` in the session home. It claims the record
-  before delivery and sends the full input with the next request, even across a
+  before launching the CLI. If replacement startup fails before the write,
+  Jcode saves the proven unread positions again, including earlier requests
+  in that batch. The full input goes with the next request, even across a
   restart or intervening tool output. Transcript limits apply to context only.
   A reset, cancellation or changed branch invalidates the record. If Jcode
   cannot save or verify it, it asks the user to resend. A prompt that may have
   run beside a follow-up is never sent again.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
-- A prompt that already ran is never sent again as new input.
+- A prompt that already ran is never sent again as new input. A fork, rewind,
+  undo or Stop records the last retained message. Everything through it stays
+  in context, even when the last row is a request with no reply. A fork leaves
+  unread work with its parent. Replacing the transcript invalidates unread
+  work in the same commit, including when a restart completes the commit.
+- Stop during launch retires the admitted request even before the first stream
+  event. A later group of newly queued messages still reaches the CLI together.
+  A wake that has yet to collect a held reply remains distinct from user input.
 - A tool result that Jcode saved cut, because it is over 512 KiB, keeps the
   session and its follow-up. Results are compared by their first 256 KiB.
 - Without a follow-up, the same proof decides about a prompt whose CLI died. Any
@@ -362,6 +371,17 @@ Code: `src/cli/acp/`.
   is asked.
 
 ## Route, account and model
+
+- Workers, forks and unconfigured review and judge sessions inherit the
+  effective transport, gateway, billing method, account and full model ID.
+  This includes one-shot commands on a machine with a separate Codex login.
+  A session or global role choice can override the default.
+- The active Claude Code pin or default takes precedence over an old route
+  label, including when a busy parent can supply only a saved snapshot.
+  A rejected switch keeps the previous account, model and held reply.
+- A fork checks what its provider actually serves before accepting a request.
+  If the gateway disappeared or the identity cannot be confirmed, attachment
+  fails. A confirmed Claude Code model keeps its entire `@` suffix.
 
 - An ACP session keeps its assigned account route across wakes, daemon restarts
   and catalog refreshes. Only a model change the user or client makes drops it;

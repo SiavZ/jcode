@@ -2,10 +2,10 @@
 // Invariants: Keep session choices out of global settings and defer remote feedback changes to the server.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02.rs
+// ├── crates/jcode-base/src/auth/codex.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/storage.rs
-// ├── crates/jcode-tui/src/tui/app/commands_review.rs
 // ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/agent_models.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/keys.rs
@@ -274,7 +274,7 @@ fn test_agents_remote_feedback_defers_session_global_and_inherit_to_server() {
             .to_string(),
         )
         .unwrap();
-        assert!(super::commands::preferred_one_shot_review_override().is_some());
+        assert!(crate::auth::codex::load_credentials().is_ok());
         let mut config = crate::config::Config::load();
         config.autoreview.model = Some("claude-api:global-review".into());
         config.autojudge.model = Some("claude-api:global-judge".into());

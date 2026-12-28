@@ -10,7 +10,6 @@
 // ├── crates/jcode-provider-core/src/route_method.rs
 // ├── crates/jcode-provider-core/src/route_selection.rs
 // ├── crates/jcode-tui/src/tui/app.rs
-// ├── crates/jcode-tui/src/tui/app/commands_review.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/helpers/tests.rs
 // ├── crates/jcode-tui/src/tui/connection.rs
 // ├── crates/jcode-tui/src/tui/inline_picker.rs
@@ -291,12 +290,7 @@ pub(super) fn agent_model_default_summary(target: AgentModelTarget, app: &App) -
         AgentModelTarget::Swarm => load_agent_model_override(target)
             .or_else(|| app.session.subagent_model.clone())
             .or_else(|| Some(app.provider.model())),
-        AgentModelTarget::Review => load_agent_model_override(target)
-            .or_else(|| super::commands::preferred_one_shot_review_override().map(|(m, _)| m))
-            .or_else(|| app.session.model.clone())
-            .or_else(|| Some(app.provider.model())),
-        AgentModelTarget::Judge => load_agent_model_override(target)
-            .or_else(|| super::commands::preferred_one_shot_review_override().map(|(m, _)| m))
+        AgentModelTarget::Review | AgentModelTarget::Judge => load_agent_model_override(target)
             .or_else(|| app.session.model.clone())
             .or_else(|| Some(app.provider.model())),
         AgentModelTarget::Memory => load_agent_model_override(target),

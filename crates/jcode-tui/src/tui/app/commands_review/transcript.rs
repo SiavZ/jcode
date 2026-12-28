@@ -237,6 +237,7 @@ pub(super) fn apply_judge_visible_context_if_needed(
 
     let transcript = build_judge_visible_transcript_messages(&parent_session);
     session.replace_messages(transcript);
+    session.retain_as_context();
     session.compaction = None;
     session.provider_session_id = None;
 }

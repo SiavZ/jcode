@@ -1289,7 +1289,7 @@
         {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "crate::config::Config"},
         {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "test", "evidence": "openrouter_catalog_model_id"},
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage::jcode_dir"},
-        {"target": "crates/jcode-tui/src/tui/app/commands_review.rs", "kind": "static", "usage": "test", "evidence": "preferred_one_shot_review_override"},
+        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "test", "evidence": "load_credentials verifies the synthetic login"},
         {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "App::handle_remote_key"},
         {"target": "crates/jcode-tui/src/tui/app/inline_interactive/agent_models.rs", "kind": "static", "usage": "test", "evidence": "App::open_agent_model_picker"},
         {"target": "crates/jcode-tui/src/tui/app/inline_interactive/keys.rs", "kind": "static", "usage": "test", "evidence": "App::handle_inline_interactive_key"},

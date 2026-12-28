@@ -71,7 +71,7 @@
         "use super::commands_improve::{ build_improve_prompt, build_improve_resume_prompt, build_refactor_prompt, build_refactor_resume_prompt, format_improve_status, format_refactor_status, handle_improve_command_local, handle_refactor_command_local, improve_launch_notice, improve_mode_for, improve_stop_notice, improve_stop_prompt, parse_improve_command, parse_refactor_command, refactor_launch_notice, refactor_mode_for, refactor_stop_notice, refactor_stop_prompt, restore_improve_mode, session_improve_mode_for, }",
         "use super::commands_plan::{ build_plan_prompt, handle_plan_command_local, parse_plan_command, plan_launch_notice, }",
         "use super::commands_review::queue_autojudge_remote",
-        "use super::commands_review::{ ImproveCommand, ManualSubagentSpec, RefactorCommand, autojudge_status_message, autoreview_status_message, build_autojudge_startup_message, build_autoreview_startup_message, build_judge_startup_message, build_review_startup_message, current_autojudge_model_override, current_autoreview_model_override, current_feedback_target_session_id, current_judge_model_override, current_review_model_override, handle_autojudge_command_local, handle_autoreview_command_local, handle_judge_command_local, handle_observe_command, handle_review_command_local, launch_forked_session_local, launch_prompt_in_new_session_local, maybe_trigger_autojudge_local, maybe_trigger_autoreview_local, preferred_one_shot_review_override, prepare_review_spawned_session, queue_review_spawn_remote, reset_current_session, }",
+        "use super::commands_review::{ ImproveCommand, ManualSubagentSpec, RefactorCommand, autojudge_status_message, autoreview_status_message, build_autojudge_startup_message, build_autoreview_startup_message, build_judge_startup_message, build_review_startup_message, current_autojudge_model_override, current_autoreview_model_override, current_feedback_target_session_id, current_judge_model_override, current_review_model_override, handle_autojudge_command_local, handle_autoreview_command_local, handle_judge_command_local, handle_observe_command, handle_review_command_local, launch_forked_session_local, launch_prompt_in_new_session_local, maybe_trigger_autojudge_local, maybe_trigger_autoreview_local, prepare_review_spawned_session, queue_review_spawn_remote, reset_current_session, }",
         "use super::todos_view::handle_todos_view_command",
         "use auto_poke_errors::{ is_auto_poke_connectivity_error, is_fatal_model_endpoint_error, is_non_retryable_auto_poke_error, }",
         "use poke::*",
@@ -918,7 +918,6 @@
       "invariants": "Bound parent traversal and defer remote role selection to the daemon.",
       "public_api": [
         "current_feedback_target_session_id",
-        "preferred_one_shot_review_override",
         "current_review_model_override",
         "current_judge_model_override",
         "clone_session_for_prompt",
@@ -941,7 +940,7 @@
         "app.rs mod commands_review"
       ],
       "outbound": [
-        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "runtime", "evidence": "auth::codex"},
+        {"target": "crates/jcode-app-core/src/server/comm_session.rs", "kind": "static", "usage": "runtime", "evidence": "apply_feedback_model_override"},
         {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "config::Config"},
         {"target": "crates/jcode-base/src/id.rs", "kind": "static", "usage": "runtime", "evidence": "id"},
         {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Role, ToolCall, ContentBlock, message"},
@@ -987,7 +986,7 @@
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "storage::lock_test_env"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
         {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
-        {"target": "crates/jcode-tui/src/tui/app/commands_review.rs", "kind": "static", "usage": "test", "evidence": "clone_session_for_prompt"},
+        {"target": "crates/jcode-tui/src/tui/app/commands_review.rs", "kind": "static", "usage": "test", "evidence": "clone_session_for_prompt, clone_session_for_review"},
         {"target": "crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs", "kind": "static", "usage": "test", "evidence": "new_for_replay_silent"},
         {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "anyhow::Result, anyhow::bail"},
         {"target": "external: async_trait", "kind": "macro", "usage": "test", "evidence": "async_trait::async_trait"},

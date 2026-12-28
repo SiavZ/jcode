@@ -708,7 +708,6 @@
       "purpose": "Provide the slash argument splitter and the active session id and working directory used by local commands.",
       "invariants": "Remote clients report the remote session id when one is known and fall back to the local session otherwise.",
       "public_api": [
-        "REVIEW_PREFERRED_MODEL",
         "slash_command_rest",
         "active_session_id",
         "active_working_dir"

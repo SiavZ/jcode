@@ -79,7 +79,7 @@ impl Session {
             .map(|index| index + 1)
     }
 
-    pub(super) fn retain_as_context(&mut self) {
+    pub fn retain_as_context(&mut self) {
         self.retained_through = self.messages.last().map(|message| message.id.clone());
     }
 

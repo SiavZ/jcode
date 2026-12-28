@@ -6,7 +6,6 @@
 // └── external: std [runtime]
 use super::App;
 
-pub(in crate::tui::app) const REVIEW_PREFERRED_MODEL: &str = "gpt-5.5";
 pub(super) fn slash_command_rest<'a>(trimmed: &'a str, command: &str) -> Option<&'a str> {
     if trimmed == command {
         Some("")

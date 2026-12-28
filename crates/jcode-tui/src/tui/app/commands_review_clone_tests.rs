@@ -81,6 +81,16 @@ fn local_fork_preserves_routing_limits_workers_and_fresh_identity() {
         app.provider = std::sync::Arc::new(LiveEffortProvider);
         app.autoreview_enabled = false;
         app.autojudge_enabled = true;
+        for role in ["review", "judge"] {
+            let (id, _) = clone_session_for_review(&app, role).unwrap();
+            let copy = Session::load(&id).unwrap();
+            assert_eq!(copy.provider_key, parent.provider_key);
+            assert_eq!(copy.model, parent.model);
+            assert_eq!(copy.route_api_method, parent.route_api_method);
+            assert_eq!(copy.account_pins, parent.account_pins);
+            assert_eq!(copy.account_failover, parent.account_failover);
+            assert!(copy.retained_through.is_some());
+        }
         let (child_id, _) = clone_session_for_prompt(&app).unwrap();
         let child = Session::load(&child_id).unwrap();
         assert_eq!(child.parent_id.as_deref(), Some(parent.id.as_str()));

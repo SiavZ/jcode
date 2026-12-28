@@ -2006,12 +2006,6 @@
           "evidence": "App"
         },
         {
-          "target": "crates/jcode-tui/src/tui/app/commands_review.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "preferred_one_shot_review_override"
-        },
-        {
           "target": "crates/jcode-tui/src/tui/app/inline_interactive/helpers/tests.rs",
           "kind": "declaration",
           "usage": "test",

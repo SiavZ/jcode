@@ -26,7 +26,7 @@
 // ├── ./crates/jcode-app-core/src/agent_tests/{account_rename.rs}
 // ├── ./crates/jcode-app-core/src/server/{account_startup_replay_tests.rs, account_startup_socket_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{account_startup_tests.rs, credential_watch.rs, runtime_special_commands.rs}
-// ├── ./crates/jcode-app-core/src/server/{runtime_ssh_accounts.rs, session_transfer_snapshot.rs, turn_failover.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_ssh_accounts.rs, turn_failover.rs}
 // ├── ./crates/jcode-app-core/src/server/credential_watch/{tests.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control/routes/{source.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_invalidation.rs, account_switch.rs}
@@ -82,7 +82,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/auth/{logout.rs, openai_oauth.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth_account_commands.rs, auth_account_management.rs, auth_account_picker_input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth_account_picker_saved_accounts.rs, auth_account_usage.rs, auth_login_exchange.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{commands_review.rs, completion_arguments_accounts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{completion_arguments_accounts.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{targets.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_management/{actions.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_picker/{account_center.rs, combined.rs, credentials.rs, providers.rs}
@@ -91,6 +91,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{account_actions.rs, account_overview.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{account_routing.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/onboarding_flow/{import_recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/{part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/window_account/{local.rs} ./crates/jcode-tui/src/tui/{login_picker.rs, panel_state.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_header/account_router_inventory/{loading.rs} ./src/cli/args/tests/{account_pins.rs}
