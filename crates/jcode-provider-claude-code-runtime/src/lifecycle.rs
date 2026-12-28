@@ -35,17 +35,61 @@ pub(crate) fn serves_permission_mode(launched: &str, wanted: &str) -> bool {
 }
 
 /// The id a client stores. A restarted daemon knows nothing else of the
-/// session, so it names the account that can resume it.
+/// session, so it names the account and the login that can resume it.
 pub(super) fn stored_session_id(child: &ChildHandle, session_id: &str) -> String {
-    format!("{session_id}@{}", child.launch.instance.id)
+    let login = login_of(child).map_or(String::new(), |login| format!("#{login}"));
+    format!("{session_id}{login}@{}", child.launch.instance.id)
 }
 
-/// The Claude session `stored` names, unless it is another account's. An
-/// imported id, or one of an earlier version, names no account.
-fn resumable_id(stored: &str, instance_id: &str) -> Option<String> {
-    match stored.split_once('@') {
-        Some((id, account)) => (account == instance_id).then(|| id.to_string()),
-        None => Some(stored.to_string()),
+/// The Claude session `stored` names, unless it is another account's or
+/// login's. An imported id, or one of an earlier version, may name neither.
+fn resumable_id(stored: &str, instance_id: &str, login: &Option<String>) -> Option<String> {
+    let Some((id, account)) = stored.split_once('@') else {
+        return Some(stored.to_string());
+    };
+    let (id, stored_login) = match id.split_once('#') {
+        Some((id, login)) => (id, Some(login.to_string())),
+        None => (id, None),
+    };
+    let same = stored_login.is_none() || same_login(&stored_login, login);
+    (account == instance_id && same).then(|| id.to_string())
+}
+
+/// Names a saved login: its record, then a digest of the account's email. The
+/// record outlives a refreshed token, but not a new login.
+fn login_name(pin: &AccountPin) -> String {
+    // A login without an email is identified by its token, which rotates.
+    let email = pin.identity.as_deref().filter(|id| !id.starts_with("rt:"));
+    let email = email.map(|email| jcode_base::artifacts::digest(email.as_bytes()));
+    let email = email.as_deref().map_or("", |digest| &digest[..16]);
+    format!("{}.{email}", pin.record_id.as_deref().unwrap_or_default())
+}
+
+/// The login `child` was started on. `None`: Claude Code keeps its own, and
+/// jcode does not know whose it is.
+fn login_of(child: &ChildHandle) -> Option<String> {
+    child.account_pin.as_ref().map(login_name)
+}
+
+/// The login saved for `instance` now.
+fn current_login(instance: &ClaudeCodeInstance) -> Result<Option<String>> {
+    let label = instance.jcode_account.as_deref();
+    let pin = label.map(jcode_base::auth::claude::pin_for_label);
+    Ok(pin.transpose()?.as_ref().map(login_name))
+}
+
+/// Whether both are one person's logins. Their emails tell. If one has none,
+/// only the same saved record is known to be.
+fn same_login(a: &Option<String>, b: &Option<String>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
+        return a.is_none() && b.is_none();
+    };
+    match (a.split_once('.'), b.split_once('.')) {
+        (Some((_, email)), Some((_, other))) if !email.is_empty() && !other.is_empty() => {
+            email == other
+        }
+        (Some((record, _)), Some((other, _))) => !record.is_empty() && record == other,
+        _ => false,
     }
 }
 
@@ -71,6 +115,13 @@ pub(super) enum NewSession {
 }
 
 impl ClaudeCodeProvider {
+    /// Whether the next turn runs on the account and login of `child`.
+    pub(super) fn keeps_login(&self, child: &ChildHandle) -> bool {
+        let instance = self.active_instance();
+        settings::same_account(&child.launch.instance, &instance)
+            && current_login(&instance).is_ok_and(|login| same_login(&login_of(child), &login))
+    }
+
     /// The user stopped a follow-up between two children: nothing goes on with
     /// it, as after a Stop that reached one.
     pub(super) fn end_follow_ups(&self, state: &mut SessionState) {
@@ -165,6 +216,7 @@ impl ClaudeCodeProvider {
         } = request;
         let plain_instance = self.active_instance();
         let instance = settings::with_account_token(plain_instance.clone()).await?;
+        let login = current_login(&instance)?;
         let model = settings::normalize_model_id(&read(&self.model));
         let effort = read(&self.effort);
         let expose_mcp = self.expose_mcp(tools);
@@ -190,7 +242,8 @@ impl ClaudeCodeProvider {
 
         if let Some(child) = state.child.take() {
             let launch = &child.launch;
-            let same_home = settings::same_account(&launch.instance, &instance);
+            let same_home = settings::same_account(&launch.instance, &instance)
+                && same_login(&login_of(&child), &login);
             // A token the live child has not received yet needs a restart.
             let same_token = child.account_token.lock().await.as_ref()
                 == instance.env.get(settings::OAUTH_TOKEN_ENV);
@@ -283,7 +336,9 @@ impl ClaudeCodeProvider {
         let same_account = state
             .resume_account
             .as_ref()
-            .is_some_and(|account| settings::same_account(account, &instance));
+            .is_some_and(|(account, last)| {
+                settings::same_account(account, &instance) && same_login(last, &login)
+            });
         if state.resume_id.is_some() && !same_account {
             // Another account cannot resume this account's session.
             state.resume_id = None;
@@ -293,7 +348,7 @@ impl ClaudeCodeProvider {
         let hint = if state.hint_spent {
             None
         } else {
-            resume_hint.and_then(|stored| resumable_id(stored, &instance.id))
+            resume_hint.and_then(|stored| resumable_id(stored, &instance.id, &login))
         };
         let resume = state
             .resume_id
@@ -384,7 +439,7 @@ impl ClaudeCodeProvider {
         self.cache_models(&plain_instance, info.model_ids());
         self.pin.set_resolved_label(Some(instance.id.clone()));
         state.resume_id = Some(child.session_id().to_string());
-        state.resume_account = Some(plain_instance);
+        state.resume_account = Some((plain_instance, login_of(&child)));
         state.child = Some(child.clone());
         *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =
             Some(Arc::downgrade(&child));

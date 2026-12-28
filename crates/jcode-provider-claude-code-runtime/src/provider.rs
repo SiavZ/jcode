@@ -343,20 +343,22 @@ impl Provider for ClaudeCodeProvider {
     }
 
     fn is_stale_wake(&self, text: &str) -> bool {
-        // The next turn replaces a child of another account, or a dead one.
-        // What a turn left unfinished there is then lost, not spent.
+        let (stale, unfinished) = {
+            let tokens = self.wake_tokens.lock().unwrap_or_else(|p| p.into_inner());
+            (tokens.is_stale(text), tokens.is_unfinished(text))
+        };
+        if !stale || !unfinished {
+            return stale;
+        }
+        // The next turn replaces a child of another account or login, or a dead
+        // one. What a turn left unfinished there is then lost, not spent.
         let child = self
             .control_child
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .as_ref()
             .and_then(std::sync::Weak::upgrade);
-        let kept = child.is_some_and(|child| {
-            child.is_alive()
-                && settings::same_account(&child.launch.instance, &self.active_instance())
-        });
-        let tokens = self.wake_tokens.lock().unwrap_or_else(|p| p.into_inner());
-        tokens.is_stale(text) && (kept || !tokens.is_unfinished(text))
+        child.is_some_and(|child| child.is_alive() && self.keeps_login(&child))
     }
 
     fn take_back_wake(&self, text: &str) {

@@ -12,7 +12,7 @@ enum Gone {
     Stopped,
 }
 
-fn resumes(launch: &Value) -> bool {
+pub(super) fn resumes(launch: &Value) -> bool {
     let argv = launch["argv"].as_array().unwrap();
     argv.iter()
         .any(|arg| arg.as_str().unwrap().starts_with("--resume="))
@@ -71,7 +71,7 @@ async fn another_account_never_resumes_the_session_of_a_child_that_is_gone() {
 }
 
 /// The session id a client stores for the next daemon.
-fn stored_id(events: &[StreamEvent]) -> String {
+pub(super) fn stored_id(events: &[StreamEvent]) -> String {
     let id = events.iter().find_map(|event| match event {
         StreamEvent::SessionId(id) => Some(id.clone()),
         _ => None,

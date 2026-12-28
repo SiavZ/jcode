@@ -33,9 +33,15 @@ finishes. Jcode calls this a follow-up.
   conversation and told what was lost. A session that moves to another account
   always starts a new session there, also when the old process is already gone
   or a first start on the new account failed: the old process's session belongs
-  to the first account. The stored session id names its account, so this also
-  holds after a daemon restart. An id that names none, from an import or an
-  earlier version, is still resumed.
+  to the first account. The stored session id names its account and login, so
+  this also holds after a daemon restart. An id that names none, from an import
+  or an earlier version, is still resumed.
+- Another person's login that takes the label of a saved Claude account counts as
+  another account, also when only the login changed. The email tells two logins
+  apart, so the same person's new login keeps the session and a follow-up that
+  waits. If one of the two has no saved email, only a refreshed token of the same
+  login keeps them, and a new login starts a new session. An account with its own
+  Claude Code home is not checked: Jcode does not know who is logged in there.
 - A limited follow-up that waited through a daemon restart goes on in the same
   way when its session cannot be resumed, also when the model, the account or the
   agent profile changed meanwhile. The server first checks that the saved

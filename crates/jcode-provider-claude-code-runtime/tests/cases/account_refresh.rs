@@ -254,6 +254,122 @@ async fn live_oauth_refresh_follows_the_original_record_after_rename_and_rejects
     provider.shutdown().await;
 }
 
+/// Saves a login under the label of the only account, as each way to log in
+/// does. A new refresh token makes a new record, a refreshed one keeps it.
+fn log_in(email: Option<&str>, access: &str, refresh: &str) -> String {
+    let label = claude::list_accounts().unwrap().pop();
+    claude::upsert_account(claude::AnthropicAccount {
+        record_id: None,
+        label: label.map_or("claude-test".into(), |account| account.label),
+        access: access.into(),
+        refresh: refresh.into(),
+        expires: chrono::Utc::now().timestamp_millis() + 3_600_000,
+        email: email.map(String::from),
+        subscription_type: None,
+        scopes: vec!["user:inference".into()],
+    })
+    .unwrap()
+}
+
+fn on_saved_login(fake: &Fake, label: &str) -> ClaudeCodeProvider {
+    ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
+        default_instance: label.into(),
+        instances: vec![ClaudeCodeInstance {
+            id: label.into(),
+            jcode_account: Some(label.into()),
+            ..Default::default()
+        }],
+        ..fake.settings()
+    })
+}
+
+const FIRST: Option<&str> = Some("first@example.invalid");
+const SECOND: Option<&str> = Some("second@example.invalid");
+
+/// Another person's login can take the label of a saved account. It starts its
+/// own session, with or without a model change and after a daemon restart. The
+/// same person's keeps the session. With no email, only a refreshed token is
+/// known to be the same login.
+#[tokio::test]
+async fn only_the_same_login_under_a_label_resumes_its_session() {
+    let _lock = jcode_base::storage::lock_test_env();
+    let _home = AuthHome(jcode_env::var_os("JCODE_HOME"));
+    let mut wrong = Vec::new();
+    for (login, before, after, refresh, same) in [
+        ("another person", FIRST, SECOND, "fixture-new", false),
+        ("same person", FIRST, FIRST, "fixture-new", true),
+        ("refreshed, no email", None, None, "fixture-refresh", true),
+        ("email found later", None, FIRST, "fixture-refresh", true),
+        ("new login, no email", None, None, "fixture-new", false),
+    ] {
+        for next in ["prompt", "model change", "daemon restart"] {
+            let fake = Fake::new();
+            jcode_base::env::set_var("JCODE_HOME", fake.root.join("home"));
+            let label = log_in(before, "fixture-first", "fixture-refresh");
+            let mut provider = on_saved_login(&fake, &label);
+            let mut history = vec![Message::user("text")];
+            let events = run_turn(&provider, &history, None).await;
+            let stored = failed_restart::stored_id(&events);
+            assert_eq!(log_in(after, "fixture-second", refresh), label);
+            match next {
+                "model change" => provider.set_model("claude-code:claude-sonnet-5").unwrap(),
+                "daemon restart" => {
+                    provider.shutdown().await;
+                    provider = on_saved_login(&fake, &label);
+                }
+                _ => {}
+            }
+            history.extend([
+                Message::assistant_text(&text(&events)),
+                Message::user("session"),
+            ]);
+            let events = rewind::collect_with_hint(&provider, &history, Some(&stored)).await;
+            provider.shutdown().await;
+            let launches = fake.launches();
+            assert_eq!(launches.len(), 2, "{login}, {next}: {events:?}");
+            if failed_restart::resumes(&launches[1]) != same {
+                wrong.push(format!("{login}, {next}: {}", text(&events)));
+            }
+            let seen = fake.inputs().last().unwrap()["message"].to_string();
+            if seen.contains("previous_conversation") == same {
+                wrong.push(format!("{login}, {next}: was sent {seen}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The child holds a follow-up when the login changes. The same person's new
+/// login still gets it from that child. Another person's must not: a new
+/// session is told to go on.
+#[tokio::test]
+async fn a_held_follow_up_stays_with_the_login_that_ran_it() {
+    let _lock = jcode_base::storage::lock_test_env();
+    let _home = AuthHome(jcode_env::var_os("JCODE_HOME"));
+    for (after, same) in [(FIRST, true), (SECOND, false)] {
+        let fake = Fake::new();
+        jcode_base::env::set_var("JCODE_HOME", fake.root.join("home"));
+        let label = log_in(FIRST, "fixture-first", "fixture-refresh");
+        let provider = on_saved_login(&fake, &label);
+        let mut history = vec![Message::user("selfdone")];
+        let session = format!("session-fake-held-login-{same}");
+        let (wake, _) = wake_and_turn(&provider, &session, &history).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        log_in(after, "fixture-second", "fixture-new");
+        history.extend([Message::assistant_text("started"), Message::user(&wake)]);
+        let events = run_turn(&provider, &history, None).await;
+        provider.shutdown().await;
+        let launches = fake.launches();
+        assert_eq!(launches.len(), if same { 1 } else { 2 }, "{events:?}");
+        assert_eq!(text(&events) == "continued", same, "{events:?}");
+        assert!(
+            launches[1..]
+                .iter()
+                .all(|launch| !failed_restart::resumes(launch))
+        );
+    }
+}
+
 /// A child kept for its own follow-up after the account's token changed runs
 /// on the older credentials. Its limit is not reported as the current login's.
 #[tokio::test]
