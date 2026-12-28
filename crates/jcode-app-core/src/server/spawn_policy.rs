@@ -77,6 +77,9 @@ pub(super) struct CoordinatorSpawnIdentity {
 /// coordinator's identity.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::server) struct SwarmSpawnSelection {
+    /// An inherited provider is authoritative. A bare override can have only
+    /// a provider hint inferred from the model name.
+    pub inherited: bool,
     pub model: Option<String>,
     pub provider_key: Option<String>,
     pub route_api_method: Option<String>,
@@ -137,6 +140,7 @@ pub(super) fn inherit_coordinator_selection(
     coordinator: &CoordinatorSpawnIdentity,
 ) -> SwarmSpawnSelection {
     SwarmSpawnSelection {
+        inherited: coordinator.model.is_some(),
         model: coordinator.model.clone(),
         provider_key: coordinator
             .provider_key

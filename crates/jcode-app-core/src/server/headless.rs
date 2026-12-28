@@ -86,9 +86,9 @@ pub(super) async fn create_headless_session(
     _swarm_plans: &Arc<RwLock<HashMap<String, VersionedPlan>>>,
     soft_interrupt_queues: &SessionInterruptQueues,
     selfdev_requested: bool,
-    selection: super::comm_session::SwarmSpawnSelection,
+    mut selection: super::comm_session::SwarmSpawnSelection,
     effort_override: Option<String>,
-    accounts: crate::session_accounts::AccountInheritance,
+    mut accounts: crate::session_accounts::AccountInheritance,
     mcp_pool: Option<Arc<crate::mcp::SharedMcpPool>>,
     report_back_to_session_id: Option<String>,
     memory_scope: HeadlessMemoryScope,
@@ -113,6 +113,7 @@ pub(super) async fn create_headless_session(
     };
 
     let provider = provider_template.fork();
+    select_worker_model(&mut selection, provider.as_ref(), &mut accounts)?;
     let registry = Registry::new(provider.clone()).await;
 
     if memory_scope == HeadlessMemoryScope::IsolatedTest {
@@ -151,15 +152,14 @@ pub(super) async fn create_headless_session(
     ) {
         new_agent.set_inline_output_tap(true);
     }
-    if selection.provider_key.is_some() {
-        new_agent.set_session_provider_key(selection.provider_key.clone());
+    if selection.model.is_some() {
+        new_agent.record_worker_route(
+            selection.provider_key,
+            selection.route_api_method,
+            selection.allow_account_failover,
+        );
     }
     let client_session_id = new_agent.session_id().to_string();
-
-    select_worker_model(&selection, |request, automatic_source| {
-        let switched = new_agent.set_inherited_model(request, automatic_source);
-        (switched, new_agent.provider_model())
-    })?;
 
     if let Some(effort) = effort_override
         .as_deref()

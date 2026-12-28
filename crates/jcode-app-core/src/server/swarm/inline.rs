@@ -54,6 +54,7 @@ pub(in crate::server) async fn run_swarm_task(
         let agent = agent.lock().await;
         let provider = agent.provider_fork();
         let selection = super::super::comm_session::SwarmSpawnSelection {
+            inherited: true,
             model: Some(agent.provider_model()),
             provider_key: agent.session_provider_key(),
             route_api_method: agent.session_route_api_method(),

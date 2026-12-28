@@ -111,6 +111,7 @@ pub(super) fn explicit_route_for_configured_model(model: &str) -> Option<SwarmSp
     let route_id = jcode_provider_core::AuthRoute::parse_explicit_credential_prefix(prefix)?
         .route_api_method();
     Some(SwarmSpawnSelection {
+        inherited: false,
         model: Some(bare.to_string()),
         provider_key: Some(route_id.to_string()),
         route_api_method: Some(route_id.to_string()),
@@ -140,6 +141,7 @@ pub(super) fn selection_for_concrete_model(
         inherit_coordinator_selection(coordinator)
     } else {
         SwarmSpawnSelection {
+            inherited: false,
             provider_key: provider_key_for_spawn_model(Some(&model), None),
             model: Some(model),
             route_api_method: None,

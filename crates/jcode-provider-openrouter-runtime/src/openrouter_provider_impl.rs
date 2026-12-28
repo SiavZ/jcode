@@ -65,6 +65,10 @@ impl Provider for OpenRouterProvider {
         }
     }
 
+    fn config_profile(&self) -> Option<String> {
+        self.profile_id.clone()
+    }
+
     fn runtime_display_name(&self) -> String {
         OpenRouterProvider::runtime_display_name(self)
     }

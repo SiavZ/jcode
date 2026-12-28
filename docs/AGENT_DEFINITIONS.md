@@ -71,7 +71,11 @@ allowlist, and loses to a definition's `model`. There is no per-spawn effort.
   spawn fails with the reason. `claude-opus-5` never becomes `claude-opus-5-6`.
   A release date, a vendor prefix or `[1m]` may be left out. For Claude Code
   write `claude-code:<model>`. An account in front of the model, as in
-  `claude-code:work:claude-opus-5`, is refused.
+  `claude-code:work:claude-opus-5`, is refused. Choose the account separately.
+  Inherited model IDs keep their provider and any `@` suffix. Jcode checks
+  the worker's active model, account and route before creating the session.
+  A missing parent snapshot, removed gateway or unavailable billing method
+  stops the spawn. A pinned OAuth request never falls back to API billing.
 - `effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. An
   unknown value is logged and ignored.
 - `tools` narrows the worker to those tools and `disallowedTools` removes some.

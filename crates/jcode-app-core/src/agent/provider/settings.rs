@@ -51,6 +51,18 @@ impl Agent {
         self.provider.active_resolved_credential()
     }
 
+    /// The worker's provider has already been selected and checked before construction.
+    pub(crate) fn record_worker_route(
+        &mut self,
+        key: Option<String>,
+        method: Option<String>,
+        automatic: bool,
+    ) {
+        self.session.provider_key = key;
+        self.session.route_api_method = method;
+        self.session.allow_account_failover = automatic;
+    }
+
     pub fn set_session_provider_key(&mut self, provider_key: Option<String>) {
         self.session.provider_key = provider_key;
     }

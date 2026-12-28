@@ -94,7 +94,7 @@ pub(in crate::server) async fn spawn_swarm_agent(
         resolve_spawn_working_dir(None, req_session_id, sessions, swarm_members).await;
     let resolved_working_dir =
         resolve_spawn_working_dir(working_dir, req_session_id, sessions, swarm_members).await;
-    let coordinator = resolve_coordinator_spawn_identity(req_session_id, sessions).await?;
+    let mut coordinator = resolve_coordinator_spawn_identity(req_session_id, sessions).await?;
     let coordinator_is_canary = coordinator.is_canary;
     // Capture the requesting client's terminal env so spawn hooks place the new
     // window in the terminal the user is attached to, not the server's stale
@@ -118,7 +118,7 @@ pub(in crate::server) async fn spawn_swarm_agent(
     swarm_spawn_profile::inherit_parent_policy(req_session_id, &mut worker_profile)?;
     let requested_model = definition_request.model;
     let requested_effort = definition_request.effort;
-    let selection = resolve_swarm_spawn_selection(
+    let mut selection = resolve_swarm_spawn_selection(
         requested_model.clone(),
         configured_swarm_model.clone(),
         &coordinator,
@@ -160,10 +160,11 @@ pub(in crate::server) async fn spawn_swarm_agent(
         SwarmSpawnMode::Visible | SwarmSpawnMode::Auto
     ) {
         let worker = provider_template.fork();
-        crate::server::headless::select_worker_model(&selection, |request, _| {
-            let switched = crate::provider::set_model_with_auth_refresh(worker.as_ref(), request);
-            (switched, worker.model())
-        })?;
+        crate::server::headless::select_worker_model(
+            &mut selection,
+            worker.as_ref(),
+            &mut coordinator.accounts,
+        )?;
     }
 
     let visible_spawn = match resolved_spawn_mode {

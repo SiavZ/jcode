@@ -13,75 +13,227 @@
 // └── crates/jcode-app-core/src/server/headless.rs
 use anyhow::Result;
 
-/// Put a worker on the model and route of its selection, or refuse the spawn.
-///
-/// A worker that silently runs another model burns the wrong quota and its
-/// results are credited to the wrong model (#512, #514, #519). `switch` takes a
-/// request and its automatic source, and returns the result with the model the
-/// provider serves afterwards. That model decides, not the result alone: a
-/// provider that cannot switch is fine while it already serves the model. Not
-/// when a route was chosen too, as nothing shows that the provider is on it.
+use crate::provider::{AccountProviderKind, Provider};
+use crate::server::comm_session::SwarmSpawnSelection;
+use jcode_provider_core::{AuthRoute, ResolvedCredential};
+
+/// Identity reported by the runtime after the switch. Profile names are
+/// case-sensitive even when they share the same underlying transport.
+#[derive(Debug)]
+struct Served {
+    model: String,
+    key: String,
+    method: Option<String>,
+}
+
+impl Served {
+    fn read(worker: &dyn Provider) -> Self {
+        let mut model = worker.model();
+        if let Some(pin) = worker.explicit_provider_pin_for_current_model() {
+            model = format!("{model}@{pin}");
+        }
+        let name = worker.name().to_ascii_lowercase().replace(' ', "-");
+        let key = worker.config_profile().unwrap_or_else(|| {
+            jcode_provider_core::parse_provider_hint(&name)
+                .map_or(name, |p| jcode_provider_core::provider_key(p).to_owned())
+        });
+        let method = worker.active_route_api_method().or_else(|| {
+            if key == "claude-code" {
+                let label = worker.resolved_account_label(AccountProviderKind::ClaudeCode);
+                return Some(jcode_provider_core::claude_code_api_method(
+                    label.as_deref(),
+                ));
+            }
+            let auth = AuthRoute::parse(&key)?;
+            let method = match worker.active_resolved_credential()? {
+                ResolvedCredential::ApiKey => match auth.provider {
+                    jcode_provider_core::DualAuthProvider::Anthropic => "anthropic-api-key",
+                    jcode_provider_core::DualAuthProvider::OpenAI => "openai-api-key",
+                },
+                ResolvedCredential::Oauth => {
+                    let method = auth.route_api_method();
+                    if let Some(label) = worker.oauth_account_label() {
+                        return Some(format!("{method}@{label}"));
+                    }
+                    method
+                }
+            };
+            Some(method.to_owned())
+        });
+        Self { model, key, method }
+    }
+
+    fn confirms(&self, key: &str) -> bool {
+        let method = self.method.as_deref();
+        if method == Some(key) {
+            return true;
+        }
+        if let Some(auth) = AuthRoute::parse_explicit_credential_prefix(key) {
+            return method.is_some_and(|served| {
+                let method = served.split_once('@').map_or(served, |(method, _)| method);
+                AuthRoute::parse(method) == Some(auth)
+            });
+        }
+        if key == "claude-code" || key == "openai-compatible" {
+            return self.key == key
+                || method.is_some_and(|m| m.split_once(':').is_some_and(|(k, _)| k == key));
+        }
+        if let Some(profile) = key.strip_prefix("openai-compatible:") {
+            return profile == self.key;
+        }
+        if key == "acp" {
+            return self.key == "antigravity";
+        }
+        if let Some(provider) = jcode_provider_core::parse_provider_hint(key) {
+            return jcode_provider_core::provider_key(provider) == self.key;
+        }
+        self.key == key
+    }
+}
+
+/// Both window preflight and an in-process worker switch the actual fork and
+/// verify its identity before creating a session. Never change billing on error.
 pub(in crate::server) fn select_worker_model(
-    selection: &crate::server::comm_session::SwarmSpawnSelection,
-    mut switch: impl FnMut(&str, Option<&str>) -> (Result<()>, String),
+    selection: &mut SwarmSpawnSelection,
+    worker: &dyn Provider,
+    accounts: &mut crate::session_accounts::AccountInheritance,
 ) -> Result<()> {
-    let Some(model) = selection.model.as_deref() else {
-        return Ok(());
-    };
-    let provider_key = selection.provider_key.as_deref();
-    let route = selection.route_api_method.as_deref();
-    let request = crate::provider::MultiProvider::model_switch_request_for_session_route(
-        model,
-        provider_key,
-        route,
-    );
-    let automatic_source =
-        route.filter(|_| selection.allow_account_failover && !model.contains([':', '@']));
-    let (switched, mut serves) = switch(&request, automatic_source);
-    let mut refused = switched.err();
-    // The inherited route can name a credential this process no longer has (the
-    // coordinator's session predates a credential-type change). Keep the
-    // model on the credential that does exist instead of refusing the spawn.
-    if let Some(error) = refused.as_ref()
-        && let Some((fallback, _)) = crate::provider::stale_credential_route_fallback(&request)
-    {
-        crate::logging::warn(&format!(
-            "Worker route '{request}' is not usable ({error}); retrying via '{fallback}'"
-        ));
-        let (switched, now) = switch(&fallback, None);
-        serves = now;
-        if switched.is_ok() {
-            refused = None;
+    let kind = AccountProviderKind::ClaudeCode;
+    let method = selection
+        .route_api_method
+        .as_deref()
+        .or(selection.provider_key.as_deref());
+    if let Some(label) = method.and_then(|m| m.strip_prefix("claude-code:")) {
+        let pin = match accounts.pins.get(kind.key()) {
+            Some(pin) if pin.label == label => pin.clone(),
+            _ => crate::session_accounts::pin_for_label(kind, label)?,
+        };
+        accounts.pins.insert(kind.key().into(), pin);
+    }
+
+    let served = select(selection, |request, automatic| {
+        let switched = crate::provider::set_model_with_auth_refresh(worker, request);
+        if let Some(method) = automatic {
+            worker.set_account_failover_for(&worker.model(), method, true);
+        }
+        // An explicitly selected OAuth login supersedes the coordinator's
+        // pin for that same transport. Restore must see this choice too.
+        if let Some((method, _)) = request.split_once(':')
+            && let Some(label) = jcode_provider_core::oauth_account_label(method)
+        {
+            let login = if method.starts_with("claude-oauth@") {
+                AccountProviderKind::Claude
+            } else {
+                AccountProviderKind::OpenAi
+            };
+            let pin = crate::session_accounts::pin_for_label(login, label)?;
+            accounts.pins.insert(login.key().into(), pin);
+        }
+        if matches!(worker.name(), "Claude Code" | "claude-code")
+            && let Some(pin) = accounts.pins.get(kind.key())
+        {
+            anyhow::ensure!(
+                crate::session_accounts::resolve_pin(kind, pin).as_ref() == Some(&pin.label),
+                "Claude Code account '{}' is no longer available",
+                pin.label
+            );
+            worker.set_account_pin(kind, Some(pin.clone()))?;
+            anyhow::ensure!(
+                worker.resolved_account_label(kind).as_deref() == Some(&pin.label),
+                "Cannot spawn worker on Claude Code account '{}'",
+                pin.label
+            );
+        }
+        Ok((switched, Served::read(worker)))
+    })?;
+    if let Some(served) = served {
+        selection.model = Some(served.model);
+        if !selection.inherited && selection.route_api_method.is_none() {
+            selection.provider_key = Some(served.key);
+        }
+        if let Some(method) = served.method {
+            if let Some(auth) = AuthRoute::parse_explicit_credential_prefix(&method) {
+                selection.provider_key = Some(auth.session_provider_key().into());
+            }
+            selection.route_api_method = Some(method);
         }
     }
-    let route_chosen = route.is_some()
-        || model.split_once(':').is_some_and(|(prefix, _)| {
-            provider_key == Some(prefix.trim())
-                || jcode_provider_core::oauth_account_label(prefix).is_some()
-        });
-    if models_are_equivalent(&serves, model) && !(route_chosen && refused.is_some()) {
-        return Ok(());
+    Ok(())
+}
+
+fn select(
+    selection: &SwarmSpawnSelection,
+    switch: impl FnOnce(&str, Option<&str>) -> Result<(Result<()>, Served)>,
+) -> Result<Option<Served>> {
+    let key = selection.provider_key.as_deref();
+    let route = selection
+        .route_api_method
+        .as_deref()
+        .or_else(|| key.filter(|key| key.starts_with("claude-code:")));
+    let Some(model) = selection.model.as_deref() else {
+        anyhow::ensure!(
+            key.is_none() && route.is_none(),
+            "Cannot spawn a worker on a named provider without a model"
+        );
+        return Ok(None);
+    };
+    anyhow::ensure!(!model.trim().is_empty(), "Missing worker model");
+    let request = if selection.inherited
+        && route.is_some_and(|route| route == "claude-code" || route.starts_with("claude-code:"))
+    {
+        jcode_provider_core::claude_code_model_spec(model)
+    } else if selection.inherited
+        && route.is_none()
+        && let Some(provider) = key
+        && (model.contains('@') || model.contains(':'))
+        && !model.starts_with(&format!("{provider}:"))
+    {
+        format!("{provider}:{model}")
+    } else {
+        crate::provider::MultiProvider::model_switch_request_for_session_route(model, key, route)
+    };
+    let automatic = route.filter(|_| selection.inherited && selection.allow_account_failover);
+    let (switched, served) = switch(&request, automatic)?;
+    let explicit = model.split_once(':').filter(|(prefix, _)| {
+        key == Some(*prefix) || jcode_provider_core::oauth_account_label(prefix).is_some()
+    });
+    let pinned = selection.inherited || route.is_some() || explicit.is_some();
+    let expected = explicit.map_or(model, |(_, bare)| bare);
+    let matches = if selection.inherited || expected.contains('@') {
+        same_model(&served.model, expected)
+    } else {
+        models_are_equivalent(&served.model, model)
+    };
+    let confirmed = !pinned
+        || (switched.is_ok()
+            && route.is_none_or(|method| served.confirms(method))
+            && key.is_none_or(|key| {
+                served.confirms(key) || served.key == "serverless" && route.is_some()
+            })
+            && explicit.is_none_or(|(prefix, _)| served.confirms(prefix)));
+    if matches && !served.model.trim().is_empty() && confirmed {
+        return Ok(Some(served));
     }
-    let detail = refused.map_or_else(
+    let detail = switched.err().map_or_else(
         || " (the switch reported success)".to_string(),
         |error| format!(": {error}"),
     );
     anyhow::bail!(
         "Cannot spawn session on model '{model}' (request '{request}'){detail}. \
-         The provider still serves '{serves}'; refusing to silently use a different \
-         model or route. Check the model id and that its provider is authenticated."
+         The provider serves '{}' on '{}' ({:?}). Expected provider {key:?}, route {route:?}.",
+        served.model,
+        served.key,
+        served.method
     )
 }
 
 /// Whether the model a provider serves is the requested one.
 ///
 /// Only forms of one id are equal: a route in front of the requested id, a
-/// vendor, release date or Bedrock region that one side leaves out, `[1m]`, an
-/// `@provider` pin, and Copilot's dots. A longer or shorter id is another model.
+/// vendor, release date or Bedrock region that one side leaves out, `[1m]`
+/// and Copilot's dots. A suffix after `@` remains part of the selection.
 fn models_are_equivalent(serves: &str, requested: &str) -> bool {
-    // A provider that does not say what it serves is no mismatch.
-    serves.trim().is_empty()
-        || same_model(serves, requested)
+    same_model(serves, requested)
         || requested
             .split_once(':')
             .is_some_and(|(_, bare)| same_model(serves, bare))
@@ -89,7 +241,7 @@ fn models_are_equivalent(serves: &str, requested: &str) -> bool {
 
 fn same_model(serves: &str, requested: &str) -> bool {
     use jcode_provider_core::model_id;
-    let key = |model: &str| model_id::canonical(model.split('@').next().unwrap_or(model));
+    let key = model_id::canonical;
     let (serves, requested) = (key(serves), key(requested));
     let regional = ["us.", "eu.", "au.", "jp.", "apac.", "global."]
         .iter()
@@ -141,8 +293,7 @@ mod tests {
             "gpt-5.6-pro",
             "openai-api:gpt-5.6-pro"
         ));
-        // Unknown/empty resolution should stay quiet rather than cry wolf.
-        assert!(models_are_equivalent("", "claude-sonnet-4-6"));
+        assert!(!models_are_equivalent("", "claude-sonnet-4-6"));
     }
 
     #[test]
@@ -167,6 +318,8 @@ mod tests {
             ("claude-opus-5-6", "claude-opus-5"),
             ("claude-opus-5", "claude-opus-5-6"),
             ("gpt-5.6-pro", "gpt-5.6"),
+            ("openai/gpt-5.4", "openai/gpt-5.4@OpenAI"),
+            ("anthropic/claude-opus-4.6", "claude-opus-4-6@Anthropic"),
             ("gpt-5.6-pro", "gpt-5.6-pro[web]"),
             ("claude-sonnet-4-5-20250929", "claude-sonnet-4-5-20251101"),
             ("vendor-a/some-model", "vendor-b/some-model"),
@@ -188,8 +341,11 @@ mod tests {
         for (resolved, requested) in [
             ("claude-sonnet-4-5", "claude-sonnet-4-5-20250929"),
             ("claude-opus-4-6", "claude-opus-4.6"),
-            ("openai/gpt-5.4", "openai/gpt-5.4@OpenAI"),
-            ("anthropic/claude-opus-4.6", "claude-opus-4-6@Anthropic"),
+            ("openai/gpt-5.4@OpenAI", "openai/gpt-5.4@OpenAI"),
+            (
+                "anthropic/claude-opus-4.6@Anthropic",
+                "claude-opus-4-6@Anthropic",
+            ),
             (
                 "us.anthropic.claude-opus-4-20250514-v1:0",
                 "anthropic.claude-opus-4-20250514-v1:0",
@@ -201,5 +357,126 @@ mod tests {
                 "{requested} is {resolved}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod routing_tests {
+    use super::*;
+    fn cli(model: &str) -> Served {
+        Served {
+            model: model.into(),
+            key: "claude-code".into(),
+            method: Some("claude-code:b".into()),
+        }
+    }
+
+    fn selected(key: &str, method: Option<&str>) -> SwarmSpawnSelection {
+        SwarmSpawnSelection {
+            model: Some("claude-opus-5-6".into()),
+            provider_key: Some(key.into()),
+            route_api_method: method.map(str::to_owned),
+            inherited: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn removed_gateway_cannot_use_the_same_model_on_another_provider() {
+        let selection = selected("missing-gateway-fixture", None);
+        let result = select(&selection, |_, _| Ok((Ok(()), cli("claude-opus-5-6"))));
+        assert!(result.is_err(), "{result:?}");
+    }
+
+    #[test]
+    fn explicit_oauth_worker_never_retries_with_api_billing() {
+        let mut selection = selected("claude-oauth", Some("claude-oauth"));
+        selection.inherited = false;
+        let mut requests = Vec::new();
+        let result = select(&selection, |request, _| {
+            requests.push(request.to_owned());
+            let switched = if request.starts_with("claude-oauth:") {
+                Err(anyhow::anyhow!("no subscription"))
+            } else {
+                Ok(())
+            };
+            Ok((
+                switched,
+                Served {
+                    model: "claude-opus-5-6".into(),
+                    key: "claude".into(),
+                    method: Some("anthropic-api-key".into()),
+                },
+            ))
+        });
+        assert_eq!(requests, ["claude-oauth:claude-opus-5-6"]);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn inherited_opaque_model_keeps_its_transport_and_suffix() {
+        let mut selection = selected("claude-code", Some("claude-code:b"));
+        selection.model = Some("claude-opus-5-6@20261001".into());
+        let result = select(&selection, |request, _| {
+            assert_eq!(request, "claude-code:claude-opus-5-6@20261001");
+            Ok((Ok(()), cli("claude-opus-5-6")))
+        });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn the_actual_account_and_billing_have_to_match_even_after_success() {
+        let request = selected("claude-code:b", None);
+        assert!(
+            select(&request, |_, _| Ok((
+                Ok(()),
+                Served {
+                    method: Some("claude-code:a".into()),
+                    ..cli("claude-opus-5-6")
+                }
+            )))
+            .is_err()
+        );
+        let oauth = selected("claude-oauth", Some("claude-oauth"));
+        assert!(
+            select(&oauth, |_, _| Ok((
+                Ok(()),
+                Served {
+                    model: "claude-opus-5-6".into(),
+                    key: "claude".into(),
+                    method: Some("anthropic-api-key".into())
+                }
+            )))
+            .is_err()
+        );
+        assert!(
+            select(&request, |request, _| {
+                assert_eq!(request, "claude-code:claude-opus-5-6");
+                Ok((Ok(()), cli("claude-opus-5-6")))
+            })
+            .is_ok()
+        );
+        assert!(
+            select(&SwarmSpawnSelection::default(), |_, _| unreachable!())
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn provider_only_request_must_not_select_a_default() {
+        let mut selection = selected("claude-oauth", None);
+        selection.model = None;
+        let result = select(&selection, |_, _| unreachable!());
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn empty_served_model_cannot_prove_a_failed_switch() {
+        let selection = selected("claude-code", None);
+        let result = select(&selection, |_, _| {
+            Ok((Err(anyhow::anyhow!("missing")), cli("")))
+        });
+        assert!(result.is_err());
     }
 }

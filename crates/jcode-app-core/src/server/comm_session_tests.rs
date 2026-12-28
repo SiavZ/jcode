@@ -79,16 +79,18 @@ impl Provider for RoutingProvider {
         anyhow::bail!("routing regression must not make model calls")
     }
     fn name(&self) -> &str {
-        "mock"
+        "OpenAI"
+    }
+    fn active_resolved_credential(&self) -> Option<jcode_provider_core::ResolvedCredential> {
+        Some(jcode_provider_core::ResolvedCredential::ApiKey)
     }
     fn model(&self) -> String {
         self.0.lock().unwrap().clone()
     }
     fn set_model(&self, model: &str) -> Result<()> {
         *self.0.lock().unwrap() = model
-            .rsplit_once(':')
-            .map(|(_, model)| model)
-            .unwrap_or(model)
+            .strip_prefix("openai-api:")
+            .ok_or_else(|| anyhow::anyhow!("expected explicit OpenAI API billing, got {model}"))?
             .to_string();
         Ok(())
     }

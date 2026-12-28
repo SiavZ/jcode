@@ -312,9 +312,8 @@ impl MultiProvider {
                 return format!("{}:{}", profile.id, rest.trim());
             }
         }
-        if model.contains('@') {
-            return format!("openrouter:{model}");
-        }
+        // A confirmed method owns the full model ID, including any @ suffix.
+        // Without a method the session-model resolver handles OpenRouter pins.
         if let Some(api_method) = route_api_method
             .map(str::trim)
             .filter(|api_method| !api_method.is_empty())
