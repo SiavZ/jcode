@@ -220,8 +220,9 @@ impl Unread {
         }
         let mut hash = prefix(&messages[..=end]);
         for &i in &indices {
-            serde_json::to_writer(&mut hash, &messages[i].timestamp)
-                .expect("serializable timestamp");
+            if serde_json::to_writer(&mut hash, &messages[i].timestamp).is_err() {
+                return None;
+            }
         }
         Some((indices, hash.digest()))
     }
