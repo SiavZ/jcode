@@ -85,7 +85,7 @@
         {"target": "crates/jcode-base/src/session/clone_policy.rs", "kind": "static", "usage": "runtime", "evidence": "clone_for_fork and create_handoff_child"},
         {"target": "crates/jcode-base/src/session/agent_models.rs", "kind": "static", "usage": "runtime", "evidence": "effective_agent_model feedback role selection"},
         {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "Config::load_strict feedback model policy"},
-        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "runtime", "evidence": "load_credentials one-shot feedback provider fallback"},
+        {"target": "crates/jcode-app-core/src/server/comm_session.rs", "kind": "static", "usage": "runtime", "evidence": "apply_feedback_model_override for explicit role choices"},
         {"target": "crates/jcode-app-core/src/session_env.rs", "kind": "static", "usage": "runtime", "evidence": "inherit_session_env after child save"},
         {"target": "crates/jcode-base/src/todo.rs", "kind": "static", "usage": "runtime", "evidence": "load_todos and save_todos handoff intent"},
         {"target": "crates/jcode-app-core/src/server/session_transfer_snapshot_clone_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) path session_transfer_snapshot_clone_tests.rs"},

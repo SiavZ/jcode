@@ -49,6 +49,7 @@
 // ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
 // ├── crates/jcode-app-core/src/server/lane_dispatch.rs
 // ├── crates/jcode-app-core/src/server/lightweight_work.rs
+// ├── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
 // └── crates/jcode-app-core/src/server/swarm_completion_tests.rs
 use super::ClientConnectionInfo;
 use super::swarm_mutation_state::{
@@ -87,6 +88,13 @@ use spawn_model_selection::{
     provider_key_for_spawn_model, resolve_coordinator_spawn_identity,
     resolve_swarm_spawn_selection, session_swarm_model,
 };
+
+/// Local and remote feedback workers share the same explicit model routing.
+pub fn apply_feedback_model_override(child: &mut crate::session::Session, model: String) {
+    if !is_inherit_sentinel(&model) {
+        SwarmSpawnSelection::for_fork(child, Some(model)).apply_to(child);
+    }
+}
 
 /// Resolve the reasoning effort for a spawned swarm worker (#1165).
 ///

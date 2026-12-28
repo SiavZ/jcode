@@ -89,6 +89,10 @@ impl Agent {
         let load_start = Instant::now();
         let mut session = Session::load_for_resume(session_id)?;
         let restores_default_model = session.model.is_none();
+        let fork = session.parent_id.is_some() && session.retained_through.is_some();
+        if fork {
+            crate::server::restore_fork_route(&mut session, self.provider.as_ref())?;
+        }
         if let Some(working_dir) = working_dir {
             session.working_dir = Some(working_dir.to_string());
             session.refresh_initial_session_context_message();
@@ -170,7 +174,9 @@ impl Agent {
         let reset_ms = reset_start.elapsed().as_millis();
 
         let model_start = Instant::now();
-        self.restore_session_model_from_session();
+        if !fork {
+            self.restore_session_model_from_session();
+        }
         self.restore_reasoning_effort_from_session();
         self.restore_account_pins_from_session();
         self.restored_default_model = restores_default_model.then(|| self.provider.model());

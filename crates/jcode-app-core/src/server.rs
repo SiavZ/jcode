@@ -208,6 +208,7 @@ pub(crate) use await_members_state::subscribe_dependency as subscribe_await_depe
 mod background_tasks;
 mod client_actions;
 pub use self::client_actions::fork_session;
+pub use self::comm_session::apply_feedback_model_override;
 pub use self::usage_limit_resume::{cancel_pending_resume, stop_pending_resume};
 mod client_api;
 mod client_comm;
@@ -300,6 +301,7 @@ use self::background_tasks::{
 use self::debug::{ClientConnectionInfo, ClientDebugState};
 use self::debug_jobs::DebugJob;
 use self::headless::create_headless_session;
+pub(crate) use self::headless::restore_fork_route;
 use self::reload::await_reload_signal;
 use self::runtime::ServerRuntime;
 use self::swarm::{

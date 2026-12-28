@@ -2,9 +2,9 @@
 //! Invariants: Only missing persisted parents permit live fallback; handoff copies todo intent without source task wake ownership.
 //! Outbound module/file tree:
 //! crates/jcode-app-core/src/server/session_transfer_snapshot.rs
+//! ├── crates/jcode-app-core/src/server/comm_session.rs
 //! ├── crates/jcode-app-core/src/server/session_transfer_snapshot_clone_tests.rs
 //! ├── crates/jcode-app-core/src/session_env.rs
-//! ├── crates/jcode-base/src/auth/codex.rs
 //! ├── crates/jcode-base/src/config.rs
 //! ├── crates/jcode-base/src/session.rs
 //! ├── crates/jcode-base/src/session/agent_models.rs
@@ -90,11 +90,9 @@ fn clone_split_session_with_options(
         child.working_dir = Some(dir.to_owned());
     }
     if let Some(role) = feedback_role {
-        let (target, one_shot) = match role {
-            "review" => ("review", true),
-            "autoreview" => ("review", false),
-            "judge" => ("judge", true),
-            "autojudge" => ("judge", false),
+        let target = match role {
+            "review" | "autoreview" => "review",
+            "judge" | "autojudge" => "judge",
             _ => anyhow::bail!("Unknown feedback role: {role}"),
         };
         let config = crate::config::Config::load_strict()?;
@@ -103,19 +101,8 @@ fn clone_split_session_with_options(
         } else {
             config.autojudge.model
         };
-        match parent.effective_agent_model(target, global) {
-            Some(model) if model != "inherit" => child.model = Some(model),
-            Some(_) => {}
-            None if one_shot => {
-                if let Ok(credentials) = crate::auth::codex::load_credentials()
-                    && (!credentials.refresh_token.trim().is_empty()
-                        || credentials.id_token.is_some())
-                {
-                    child.model = Some("gpt-5.5".to_string());
-                    child.provider_key = Some("openai".to_string());
-                }
-            }
-            None => {}
+        if let Some(model) = parent.effective_agent_model(target, global) {
+            crate::server::apply_feedback_model_override(&mut child, model);
         }
     }
     save_fork_child(&parent, &mut child)?;

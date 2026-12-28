@@ -55,6 +55,20 @@ use super::SessionAgents;
 mod worker_model;
 pub(super) use worker_model::select_worker_model;
 
+/// Attach a transcript copy under the same checks as a newly spawned worker.
+/// A missing profile must fail the attach before any input is accepted.
+pub(crate) fn restore_fork_route(
+    session: &mut crate::session::Session,
+    provider: &dyn Provider,
+) -> Result<()> {
+    let mut selection = super::comm_session::SwarmSpawnSelection::for_fork(session, None);
+    let mut accounts = crate::session_accounts::AccountInheritance::from_session(session);
+    select_worker_model(&mut selection, provider, &mut accounts)?;
+    selection.apply_to(session);
+    accounts.apply_to_session(session);
+    Ok(())
+}
+
 /// Which memory store a headless session gets.
 ///
 /// A bare `bool` here is one typo away from silently reintroducing #729, where

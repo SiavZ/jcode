@@ -34,8 +34,18 @@ impl Agent {
         let pin = self.provider.account_pin(kind);
         let route =
             jcode_provider_core::claude_code_api_method(pin.as_ref().map(|p| p.label.as_str()));
+        // A worker records the resolved default instance as its method.
+        // Keep that evidence without turning the default into a pinned login.
+        let method = self.session.route_api_method.as_deref();
+        let confirmed = method == Some(&route)
+            || pin.is_none()
+                && method.is_some_and(|m| {
+                    m.strip_prefix("claude-code:").is_some_and(|label| {
+                        self.provider.resolved_account_label(kind).as_deref() == Some(label)
+                    })
+                });
         if self.session.provider_key.as_ref() == Some(&route)
-            && self.session.route_api_method.as_ref() == Some(&route)
+            && confirmed
             && self.session.account_pins.get(kind.key()) == pin.as_ref()
         {
             return false;

@@ -26,19 +26,31 @@ fn server_oauth_fixture() {
 }
 
 #[tokio::test]
-async fn feedback_split_one_shot_uses_server_oauth_preference_when_unconfigured() {
+async fn feedback_split_one_shot_inherits_complete_route_even_with_codex_credentials() {
     let _guard = crate::storage::lock_test_env();
     let _home = SplitTestHome::new();
     server_oauth_fixture();
     let agent = new_split_test_agent().await;
-    let parent = agent.lock().await.session_for_split().clone();
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    handle_split(46, &parent.id, &agent, &tx, Some("review")).await;
-    let child = split_response(&mut rx, 46);
-    assert_eq!(
-        (child.model.as_deref(), child.provider_key.as_deref()),
-        (Some("gpt-5.5"), Some("openai"))
+    let mut parent = agent.lock().await.session_for_split().clone();
+    parent.model = Some("claude-sonnet-5@20261001".into());
+    parent.provider_key = Some("claude-code:b".into());
+    parent.route_api_method = parent.provider_key.clone();
+    parent.account_pins.insert(
+        "claude-code".into(),
+        jcode_provider_core::AccountPin::new("b", None),
     );
+    parent.allow_account_failover = true;
+    parent.save_prepared().unwrap();
+    for role in ["review", "judge"] {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        handle_split(46, &parent.id, &agent, &tx, Some(role)).await;
+        let child = split_response(&mut rx, 46);
+        assert_eq!(child.model, parent.model);
+        assert_eq!(child.provider_key, parent.provider_key);
+        assert_eq!(child.route_api_method, parent.route_api_method);
+        assert_eq!(child.account_pins, parent.account_pins);
+        assert_eq!(child.allow_account_failover, parent.allow_account_failover);
+    }
 }
 
 #[tokio::test]

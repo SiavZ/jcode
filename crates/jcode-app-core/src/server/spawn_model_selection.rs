@@ -23,6 +23,29 @@ use super::*;
 pub(in crate::server) use super::spawn_policy::SwarmSpawnSelection;
 pub(super) use super::spawn_policy::{CoordinatorSpawnIdentity, provider_key_for_spawn_model};
 
+impl CoordinatorSpawnIdentity {
+    fn from_session(session: &crate::session::Session) -> Self {
+        Self {
+            model: session.model.clone(),
+            provider_key: session.provider_key.clone(),
+            route_api_method: session.route_api_method.clone(),
+            allow_account_failover: session.allow_account_failover,
+            is_canary: session.is_canary,
+            accounts: crate::session_accounts::AccountInheritance::from_session(session),
+        }
+    }
+}
+
+impl SwarmSpawnSelection {
+    pub(in crate::server) fn for_fork(
+        session: &crate::session::Session,
+        choice: Option<String>,
+    ) -> Self {
+        let identity = CoordinatorSpawnIdentity::from_session(session);
+        resolve_swarm_spawn_selection(choice, None, &identity)
+    }
+}
+
 /// Resolve the coordinator's model/auth identity without blocking on its agent
 /// mutex. During an active coordinator turn the agent lock is held for the
 /// whole turn, so `try_lock` fails exactly when a spawn is issued. We fall back
@@ -51,14 +74,7 @@ pub(super) async fn resolve_coordinator_spawn_identity(
     // session snapshot instead of falling back to config defaults.
     match crate::server::run_blocking_io(|| Session::load_startup_stub(req_session_id)) {
         Ok(session) => {
-            let identity = CoordinatorSpawnIdentity {
-                model: session.model.clone(),
-                provider_key: session.provider_key.clone(),
-                route_api_method: session.route_api_method.clone(),
-                allow_account_failover: session.allow_account_failover,
-                is_canary: session.is_canary,
-                accounts: crate::session_accounts::AccountInheritance::from_session(&session),
-            };
+            let identity = CoordinatorSpawnIdentity::from_session(&session);
             crate::logging::info(&format!(
                 "Swarm spawn: coordinator {} agent busy/unavailable, inheriting identity from persisted session (model={:?} provider_key={:?} route={:?} canary={})",
                 req_session_id,
