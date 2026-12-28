@@ -255,17 +255,27 @@ impl PolicyFx {
     }
 
     async fn spawn(&self, agent: &str) -> String {
+        let headless = crate::config::SwarmSpawnMode::Headless;
+        self.try_spawn(Some(agent), headless, None).await.unwrap()
+    }
+
+    async fn try_spawn(
+        &self,
+        agent: Option<&str>,
+        mode: crate::config::SwarmSpawnMode,
+        model: Option<&str>,
+    ) -> Result<String> {
         spawn_swarm_agent(
             "coord",
             "policy-swarm",
             None,
             Some(self.cwd.clone()),
             None,
-            Some(crate::config::SwarmSpawnMode::Headless),
-            None,
+            Some(mode),
+            model.map(str::to_string),
             None,
             Some("policy".into()),
-            Some(agent.to_string()),
+            agent.map(str::to_string),
             &self.sessions,
             &Arc::new(RwLock::new(String::new())),
             &self.provider,
@@ -281,7 +291,6 @@ impl PolicyFx {
             &Arc::new(RwLock::new(HashMap::new())),
         )
         .await
-        .unwrap()
     }
 
     async fn worker_state(&self, id: &str) -> (String, Option<String>, Vec<String>) {

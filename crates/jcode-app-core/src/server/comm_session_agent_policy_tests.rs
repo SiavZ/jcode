@@ -336,3 +336,116 @@ async fn definition_comes_from_the_coordinator_dir_not_the_worker_dir() {
         "{persona_text}"
     );
 }
+
+/// A daemon whose provider serves one model and has no login to switch with.
+struct OneLogin(&'static str);
+
+#[async_trait]
+impl Provider for OneLogin {
+    async fn complete(
+        &self,
+        _: &[Message],
+        _: &[ToolDefinition],
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<EventStream> {
+        anyhow::bail!("worker model test must not make model calls")
+    }
+    fn name(&self) -> &str {
+        "mock"
+    }
+    fn model(&self) -> String {
+        self.0.into()
+    }
+    fn set_model(&self, _: &str) -> Result<()> {
+        anyhow::bail!("Claude credentials not available")
+    }
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(Self(self.0))
+    }
+}
+
+/// `agents.swarm_model` and an explicit worker model run as asked or not at
+/// all. A window must not open for a worker that would run something else.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_worker_runs_the_model_it_was_asked_for_or_does_not_start() {
+    use crate::config::SwarmSpawnMode::{Headless, Visible};
+    use std::os::unix::fs::PermissionsExt;
+    let _env = crate::storage::lock_test_env();
+    let home = tempfile::TempDir::new().unwrap();
+    let project = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir_all(project.path().join(".git")).unwrap();
+    let previous = jcode_env::var_os("JCODE_HOME");
+    crate::env::set_var("JCODE_HOME", home.path());
+    let windows = home.path().join("windows.txt");
+    let hook = home.path().join("window.sh");
+    let script = format!("#!/bin/sh\necho \"$@\" >> '{}'\n", windows.display());
+    std::fs::write(&hook, script).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut wrong = vec![];
+    for (serves, asked, starts) in [
+        ("claude-opus-5-6", "claude-opus-5", false),
+        ("claude-opus-5", "claude-opus-5-6", false),
+        ("claude-opus-5-20260101", "claude-opus-5-20260202", false),
+        // The right model, but not on the route that was named.
+        ("claude-opus-5", "claude-api:claude-opus-5", false),
+        ("claude-opus-5", "claude-opus-5", true),
+        ("claude-opus-5-20260101", "claude-opus-5", true),
+    ] {
+        for explicit in [true, false] {
+            for mode in [Headless, Visible] {
+                let agents = if explicit {
+                    format!("swarm_model_selection = true\nswarm_model_allowlist = ['{asked}']")
+                } else {
+                    format!("swarm_model = '{asked}'")
+                };
+                let config = format!(
+                    "[agents]\n{agents}\n[terminal]\nspawn_hook = '{}'\n",
+                    hook.display()
+                );
+                std::fs::write(home.path().join("config.toml"), config).unwrap();
+                crate::config::invalidate_config_cache();
+                let _ = std::fs::remove_file(&windows);
+                let mut fx = PolicyFx::new(project.path().to_string_lossy().into_owned());
+                fx.provider = Arc::new(OneLogin(serves));
+                let spawned = fx.try_spawn(None, mode, explicit.then_some(asked)).await;
+                let case = format!("{asked} on {serves}, explicit {explicit}, {mode:?}");
+                // The hook is a process of its own.
+                for _ in 0..100 {
+                    if windows.exists() || !(starts && mode == Visible) {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+                if !starts {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                }
+                if windows.exists() != (starts && mode == Visible) {
+                    wrong.push(format!("{case}: window {}", windows.exists()));
+                }
+                match spawned {
+                    Ok(id) => {
+                        crate::hooks::forget_swarm_identity(&id);
+                        if !starts {
+                            wrong.push(format!("{case}: started"));
+                        }
+                    }
+                    Err(error) => {
+                        let error = error.to_string();
+                        if starts || !error.contains(asked) || !error.contains(serves) {
+                            wrong.push(format!("{case}: {error}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    match previous {
+        Some(value) => crate::env::set_var("JCODE_HOME", value),
+        None => crate::env::remove_var("JCODE_HOME"),
+    }
+    crate::config::invalidate_config_cache();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

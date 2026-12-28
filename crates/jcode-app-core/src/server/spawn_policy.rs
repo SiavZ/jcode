@@ -22,6 +22,7 @@
 // ├── crates/jcode-app-core/src/server/comm_session_tests/selection.rs
 // ├── crates/jcode-app-core/src/server/comm_session_tests/visible.rs
 // ├── crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server/headless/worker_model.rs
 // ├── crates/jcode-app-core/src/server/spawn_model_selection.rs
 // └── crates/jcode-app-core/src/server/swarm/inline.rs
 use super::*;

@@ -6,6 +6,7 @@
 // └── external: serde_json [test]
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/account_routing.rs
+// ├── crates/jcode-app-core/src/server/headless/worker_model.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/serverless_recovery/continuation.rs

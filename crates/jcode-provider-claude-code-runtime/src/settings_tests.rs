@@ -402,3 +402,42 @@ fn oneshot_and_probe_argv() {
     assert!(probe.contains(&DISABLE_HOOKS_SETTINGS.to_string()));
     assert!(!probe.contains(&"-p".to_string()));
 }
+
+/// An account in front of the id is no model of Claude Code. A colon that
+/// belongs to the id stays.
+#[test]
+fn a_model_with_an_account_in_front_is_refused() {
+    use jcode_provider_core::Provider;
+    let provider = crate::ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
+        default_instance: "a".into(),
+        instances: ["a", "b"]
+            .map(|id| ClaudeCodeInstance {
+                id: id.into(),
+                ..ClaudeCodeInstance::default()
+            })
+            .into(),
+        ..ClaudeCodeSettings::default()
+    });
+    provider.set_model("claude-code:claude-sonnet-5").unwrap();
+    for model in [
+        "claude-code:b:claude-opus-5",
+        "b:claude-opus-5",
+        "claude-code:b:opus",
+        "claude-code:removed:claude-opus-5",
+    ] {
+        let refused = provider.set_model(model);
+        assert_eq!(provider.model(), "claude-sonnet-5", "{model}");
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains("claude-code:"), "{model}: {refused}");
+    }
+    for model in [
+        "claude-opus-5",
+        "opus[1m]",
+        "us.anthropic.claude-opus-4-20250514-v1:0",
+        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-opus-4-20250514-v1:0",
+        "qwen3-coder:30b",
+    ] {
+        provider.set_model(&format!("claude-code:{model}")).unwrap();
+        assert_eq!(provider.model(), model);
+    }
+}

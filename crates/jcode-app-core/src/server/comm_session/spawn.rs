@@ -22,6 +22,7 @@
 // ├── crates/jcode-base/src/hooks/identity.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-config-types/src/lib_agents_defaults.rs
 // ├── crates/jcode-plan/src/model.rs
 // ├── crates/jcode-provider-core/src/provider.rs
@@ -151,6 +152,19 @@ pub(in crate::server) async fn spawn_swarm_agent(
     } else {
         initial_message.clone()
     };
+
+    // A window restores the model in a process of its own and only logs when that
+    // fails, so find out before it opens.
+    if matches!(
+        resolved_spawn_mode,
+        SwarmSpawnMode::Visible | SwarmSpawnMode::Auto
+    ) {
+        let worker = provider_template.fork();
+        crate::server::headless::select_worker_model(&selection, |request, _| {
+            let switched = crate::provider::set_model_with_auth_refresh(worker.as_ref(), request);
+            (switched, worker.model())
+        })?;
+    }
 
     let visible_spawn = match resolved_spawn_mode {
         // Inline workers run in-process like headless ones; the difference is

@@ -153,10 +153,12 @@
 // ├── ./crates/jcode-app-core/src/server/client_state/{catalog.rs, history.rs, live_history.rs}
 // ├── ./crates/jcode-app-core/src/server/client_state_tests/{account_pins.rs, discovery.rs, history_delta.rs}
 // ├── ./crates/jcode-app-core/src/server/client_state_tests/{history_snapshot.rs, model_catalog.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_session/{spawn.rs}
 // ├── ./crates/jcode-app-core/src/server/credential_watch/{tests.rs} ./crates/jcode-app-core/src/server/debug/{connection.rs}
 // ├── ./crates/jcode-app-core/src/server/debug_command_exec/{tests.rs}
 // ├── ./crates/jcode-app-core/src/server/debug_model_choice/{tests.rs}
 // ├── ./crates/jcode-app-core/src/server/debug_tests/{debug_execution_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/headless/{worker_model.rs}
 // ├── ./crates/jcode-app-core/src/server/live_turn/{durable_error_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control/{accounts.rs, auth_change.rs, catalog_activity.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control/{deferred_operations.rs, routes.rs}

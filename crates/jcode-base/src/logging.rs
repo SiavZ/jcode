@@ -73,6 +73,7 @@
 // ├── ./crates/jcode-app-core/src/server/comm_control/{plan_changes.rs}
 // ├── ./crates/jcode-app-core/src/server/comm_session/{spawn.rs, visible.rs}
 // ├── ./crates/jcode-app-core/src/server/group_transfer/{commands.rs}
+// ├── ./crates/jcode-app-core/src/server/headless/{worker_model.rs}
 // ├── ./crates/jcode-app-core/src/server/jade_relay/{launcher.rs, listener.rs, startup.rs}
 // ├── ./crates/jcode-app-core/src/server/live_turn/{eligibility.rs, execution.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control/{accounts.rs, auth_change.rs, deferred_operations.rs, routes.rs}

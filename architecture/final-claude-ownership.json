@@ -1483,7 +1483,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "fork_inner"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/lifecycle.rs", "kind": "static", "usage": "runtime", "evidence": "retire_child"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/session_turn.rs", "kind": "static", "usage": "runtime", "evidence": "run_turn"},
-        {"target": "crates/jcode-provider-claude-code-runtime/src/settings.rs", "kind": "static", "usage": "runtime", "evidence": "build_oneshot_argv"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/settings.rs", "kind": "static", "usage": "runtime", "evidence": "build_oneshot_argv, refuse_account_in_model_id"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/prompt.rs", "kind": "static", "usage": "runtime", "evidence": "append_system_prompt"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/probe.rs", "kind": "static", "usage": "runtime", "evidence": "discover_models"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/control.rs", "kind": "static", "usage": "runtime", "evidence": "is_exposed_tool"},
@@ -1578,7 +1578,7 @@
       "reusable": true,
       "purpose": "Resolve Claude instances and construct session, probe and one-shot arguments and environments.",
       "invariants": "Honor explicit launch overrides and preserve restrictive fallback for unknown permission modes.",
-      "public_api": ["CLAUDE_EFFORTS", "DISABLE_HOOKS_SETTINGS", "DENY_CLAUDE_PEERS_SETTINGS", "TODO_TOOL_ENV", "FOREGROUND_AGENT_ENV", "JCODE_SDK_MCP_CONFIG", "map_effort", "normalize_model_id", "SessionStart", "session_id", "SpawnSpec", "hosted_by_t3", "mcp_config", "build_argv", "build_probe_argv", "build_oneshot_argv", "instance_env", "is_session_env_passthrough", "apply_instance_env", "OAUTH_TOKEN_ENV", "with_account_token", "same_account", "probe_env_extras", "find_instance", "resolved_home", "login_command", "PERMISSION_MODES", "effective_permission_mode", "normalize_permission_mode", "parse_launch_args", "ClaudeCodeSettings", "ClaudeCodeInstance"],
+      "public_api": ["CLAUDE_EFFORTS", "DISABLE_HOOKS_SETTINGS", "DENY_CLAUDE_PEERS_SETTINGS", "TODO_TOOL_ENV", "FOREGROUND_AGENT_ENV", "JCODE_SDK_MCP_CONFIG", "map_effort", "normalize_model_id", "refuse_account_in_model_id", "SessionStart", "session_id", "SpawnSpec", "hosted_by_t3", "mcp_config", "build_argv", "build_probe_argv", "build_oneshot_argv", "instance_env", "is_session_env_passthrough", "apply_instance_env", "OAUTH_TOKEN_ENV", "with_account_token", "same_account", "probe_env_extras", "find_instance", "resolved_home", "login_command", "PERMISSION_MODES", "effective_permission_mode", "normalize_permission_mode", "parse_launch_args", "ClaudeCodeSettings", "ClaudeCodeInstance"],
       "tests": ["crates/jcode-provider-claude-code-runtime/src/settings_tests.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs"],
       "registrations": ["lib.rs mod settings"],
       "outbound": [

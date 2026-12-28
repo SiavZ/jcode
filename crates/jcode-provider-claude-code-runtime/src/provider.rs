@@ -137,6 +137,7 @@ impl Provider for ClaudeCodeProvider {
         if model.is_empty() {
             bail!("Model id is empty");
         }
+        settings::refuse_account_in_model_id(&self.settings(), &model)?;
         write(&self.model, model);
         Ok(())
     }

@@ -4,6 +4,7 @@
 // crates/jcode-app-core/src/server/headless.rs
 // ├── crates/jcode-app-core/src/agent.rs
 // ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/headless/worker_model.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/spawn_policy.rs
 // ├── crates/jcode-app-core/src/server/state/control.rs
@@ -50,6 +51,9 @@ use std::time::Instant;
 use tokio::sync::{Mutex, RwLock};
 
 use super::SessionAgents;
+
+mod worker_model;
+pub(super) use worker_model::select_worker_model;
 
 /// Which memory store a headless session gets.
 ///
@@ -152,61 +156,10 @@ pub(super) async fn create_headless_session(
     }
     let client_session_id = new_agent.session_id().to_string();
 
-    if let Some(model) = selection.model {
-        // Build a model-switch request that preserves the coordinator's auth
-        // route (e.g. claude-api vs claude-oauth, or an openai-compatible
-        // profile) so the spawned headless agent reconstructs the exact
-        // provider/auth the coordinator was using instead of a config default.
-        let model_request = crate::provider::MultiProvider::model_switch_request_for_session_route(
-            &model,
-            selection.provider_key.as_deref(),
-            selection.route_api_method.as_deref(),
-        );
-        // A worker that silently runs a model other than the requested one burns
-        // the wrong quota and produces results the caller attributes to the wrong
-        // model, with only a log line to explain it (#512, #514, #519). So check
-        // the *outcome*, not whether `set_model` returned Ok: a provider that
-        // cannot switch is fine as long as it already serves the requested model,
-        // and a switch that "succeeds" onto a different model is not.
-        let automatic_source = selection
-            .route_api_method
-            .as_deref()
-            .filter(|_| selection.allow_account_failover && !model.contains([':', '@']));
-        let mut switch_error = new_agent
-            .set_inherited_model(&model_request, automatic_source)
-            .err();
-        // The inherited route can name a credential this process no longer
-        // has (the coordinator's session predates a credential-type change).
-        // Keep the requested model on the credential that does exist instead
-        // of refusing the spawn; the outcome check below still guards the model.
-        if let Some(error) = switch_error.as_ref()
-            && let Some((fallback, _)) =
-                crate::provider::stale_credential_route_fallback(&model_request)
-        {
-            crate::logging::warn(&format!(
-                "Headless session route '{model_request}' is not usable ({error}); retrying via '{fallback}'"
-            ));
-            if new_agent.set_model(&fallback).is_ok() {
-                switch_error = None;
-            }
-        }
-        if let Some(error) = switch_error.as_ref() {
-            crate::logging::warn(&format!(
-                "Failed to set headless session model override '{model}' (request '{model_request}'): {error}"
-            ));
-        }
-        let resolved = new_agent.provider_model();
-        if !models_are_equivalent(&resolved, &model) {
-            let detail = switch_error
-                .map(|error| format!(": {error}"))
-                .unwrap_or_else(|| " (the switch reported success)".to_string());
-            anyhow::bail!(
-                "Cannot spawn session on model '{model}' (request '{model_request}'){detail}. \
-                 It would run '{resolved}' instead; refusing to silently use a different \
-                 model. Check the model id and that its provider is authenticated."
-            );
-        }
-    }
+    select_worker_model(&selection, |request, automatic_source| {
+        let switched = new_agent.set_inherited_model(request, automatic_source);
+        (switched, new_agent.provider_model())
+    })?;
 
     if let Some(effort) = effort_override
         .as_deref()
@@ -418,73 +371,4 @@ pub(super) async fn register_headless_session(
     );
 
     Ok((swarm_id, friendly_name))
-}
-
-/// Whether a resolved provider model satisfies a requested model id.
-///
-/// Routes legitimately canonicalize ids (dated aliases, `[1m]`/`[web]` suffixes,
-/// and vendor prefixes like `anthropic/`), so compare on a normalized form and
-/// allow either side to be a prefix of the other. This exists only to decide
-/// whether to log a mismatch, so it errs toward staying quiet.
-fn models_are_equivalent(resolved: &str, requested: &str) -> bool {
-    fn normalize(model: &str) -> String {
-        let model = model.trim().to_ascii_lowercase();
-        let bare = model.rsplit('/').next().unwrap_or(&model);
-        let bare = bare.split(':').next_back().unwrap_or(bare);
-        bare.split('[').next().unwrap_or(bare).trim().to_string()
-    }
-    let resolved = normalize(resolved);
-    let requested = normalize(requested);
-    if resolved.is_empty() || requested.is_empty() {
-        return true;
-    }
-    resolved.starts_with(&requested) || requested.starts_with(&resolved)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::models_are_equivalent;
-
-    #[test]
-    fn equivalent_models_tolerate_route_canonicalization() {
-        // Routes legitimately rewrite ids; these must not look like mismatches.
-        assert!(models_are_equivalent(
-            "claude-sonnet-4-6",
-            "claude-sonnet-4-6"
-        ));
-        assert!(models_are_equivalent(
-            "claude-sonnet-4-5-20250929",
-            "claude-sonnet-4-5"
-        ));
-        assert!(models_are_equivalent(
-            "anthropic/claude-sonnet-4-6",
-            "claude-sonnet-4-6"
-        ));
-        assert!(models_are_equivalent(
-            "claude-opus-4-6",
-            "claude-opus-4-6[1m]"
-        ));
-        assert!(models_are_equivalent(
-            "gpt-5.6-pro",
-            "openai-api:gpt-5.6-pro"
-        ));
-        // Unknown/empty resolution should stay quiet rather than cry wolf.
-        assert!(models_are_equivalent("", "claude-sonnet-4-6"));
-    }
-
-    #[test]
-    fn different_models_are_reported_as_mismatched() {
-        // The #519 symptom: a worker asked for one model and got the
-        // coordinator's instead.
-        assert!(!models_are_equivalent(
-            "deepseek-v4-pro",
-            "deepseek-v4-flash"
-        ));
-        assert!(!models_are_equivalent("deepseek-v4-pro", "MiniMax-M3"));
-        assert!(!models_are_equivalent(
-            "claude-fable-5",
-            "deepseek-v4-flash"
-        ));
-        assert!(!models_are_equivalent("gpt-5.6-sol", "gpt-5.5"));
-    }
 }

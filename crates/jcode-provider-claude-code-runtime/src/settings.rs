@@ -131,6 +131,22 @@ pub fn normalize_model_id(model: &str) -> String {
     model.trim().to_string()
 }
 
+/// Refuse an id with an account in front, as in `b:claude-opus-5`: the CLI has no
+/// such model. A colon that belongs to the id is not an account.
+pub(crate) fn refuse_account_in_model_id(
+    settings: &ClaudeCodeSettings,
+    model: &str,
+) -> anyhow::Result<()> {
+    if let Some((account, bare)) = model.split_once(':')
+        && (bare.starts_with("claude-") || settings.instance(account).is_some())
+    {
+        anyhow::bail!(
+            "Claude Code has no model '{model}'. Use 'claude-code:{bare}' and choose account '{account}' separately"
+        );
+    }
+    Ok(())
+}
+
 /// How the child should open its Claude session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionStart {

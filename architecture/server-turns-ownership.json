@@ -12,15 +12,24 @@
       "public_api": [
         "HeadlessMemoryScope",
         "create_headless_session",
-        "register_headless_session"
+        "register_headless_session",
+        "select_worker_model"
       ],
       "tests": [
-        "crates/jcode-app-core/src/server/headless.rs"
+        "crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs",
+        "crates/jcode-app-core/src/server/headless/worker_model.rs"
       ],
       "registrations": [
         "server.rs mod headless"
       ],
       "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/server/headless/worker_model.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod worker_model",
+          "relation": "module-declaration"
+        },
         {
           "target": "crates/jcode-app-core/src/agent.rs",
           "kind": "static",
@@ -188,6 +197,63 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "tokio::sync"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/server/headless/worker_model.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "worker model check",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Put a worker on the model and route of its selection, or refuse the spawn.",
+      "invariants": "Only forms of one id are equal, and a chosen route that was refused never counts as served.",
+      "public_api": [
+        "select_worker_model"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/server/headless/worker_model.rs",
+        "crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs"
+      ],
+      "registrations": [
+        "headless.rs mod worker_model"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/server/spawn_policy.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SwarmSpawnSelection"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::warn"
+        },
+        {
+          "target": "crates/jcode-base/src/provider/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "MultiProvider::model_switch_request_for_session_route, stale_credential_route_fallback"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/account_routing.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "oauth_account_label"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/model_id.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "canonical, slash_base, strip_date_suffix"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result, anyhow::bail"
         }
       ]
     },

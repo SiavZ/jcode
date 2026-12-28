@@ -5,6 +5,7 @@
 // └── none
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/model_id.rs
+// ├── crates/jcode-app-core/src/server/headless/worker_model.rs
 // ├── crates/jcode-base/src/model_pricing/lookup.rs
 // ├── crates/jcode-base/src/subscription_catalog.rs
 // ├── crates/jcode-provider-core/src/anthropic.rs

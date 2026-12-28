@@ -67,6 +67,11 @@ allowlist, and loses to a definition's `model`. There is no per-spawn effort.
 
 - `model`: a model id, `route:model` (for example `openai-api:gpt-5.5`), or
   `inherit` to use the coordinator's model even when `swarm_model` pins another.
+  The worker runs exactly that model, on that route if one is named, or the
+  spawn fails with the reason. `claude-opus-5` never becomes `claude-opus-5-6`.
+  A release date, a vendor prefix or `[1m]` may be left out. For Claude Code
+  write `claude-code:<model>`. An account in front of the model, as in
+  `claude-code:work:claude-opus-5`, is refused.
 - `effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. An
   unknown value is logged and ignored.
 - `tools` narrows the worker to those tools and `disallowedTools` removes some.
