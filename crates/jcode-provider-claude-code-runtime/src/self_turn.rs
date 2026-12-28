@@ -194,6 +194,11 @@ impl SelfTurns {
         self.partials_off && self.active && is(line, "stream_event")
     }
 
+    /// Whether a self-started turn still runs that may have done more than talk.
+    pub fn running_acted(&self) -> bool {
+        self.active && self.acted
+    }
+
     /// Whether a self-started turn is held or still running.
     pub fn holds(&self) -> bool {
         self.active || !self.lines.is_empty()

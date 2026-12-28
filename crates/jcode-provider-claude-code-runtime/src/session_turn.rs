@@ -454,6 +454,11 @@ impl ClaudeCodeProvider {
                 // another account cannot resume.
                 self.retire_child(dead).await;
             }
+            // A follow-up that may have acted ends with the error below: its
+            // wakes still in jcode's queue ask for nothing. One that only
+            // talked still goes on, also beside a prompt that acted.
+            let acted = outcome.follow_up_acted || continue_lost.is_some() && outcome.acted;
+            let spend_wakes = || acted.then(|| child.wake_tokens().take_unfinished());
             match outcome.end {
                 TurnEnd::Finished
                 | TurnEnd::Cancelled
@@ -461,11 +466,12 @@ impl ClaudeCodeProvider {
                 | TurnEnd::RateLimited => return,
                 // The prompt may have run commands: it is never sent again.
                 TurnEnd::Exited(_) if child.cannot_ask.load(Ordering::SeqCst) => {
+                    spend_wakes();
                     let message = "Claude Code was stopped: an app that approves its tool calls attached, and it could not be told to ask for approval. Send a message to continue.";
                     return report(&out, message.into()).await;
                 }
                 TurnEnd::Exited(tail) => {
-                    let safe = !outcome.acted && prompt::can_be_named(&input);
+                    let safe = !outcome.acted && !outcome.steered && prompt::can_be_named(&input);
                     if attempt == 0 && silent && (!may_have_run || safe) {
                         go_on |= may_have_run;
                         jcode_base::logging::warn(&format!(
@@ -483,6 +489,7 @@ impl ClaudeCodeProvider {
                         died_talking = Some(tail);
                         continue;
                     }
+                    spend_wakes();
                     report_exit(&out, &tail).await;
                     return;
                 }

@@ -26,6 +26,25 @@ use super::approval::{Approval, TurnApproval};
 use crate::control::{self, McpAction};
 use crate::process::{ChildEvent, ChildHandle, INTERRUPT_GRACE};
 
+pub(crate) async fn report_exit(out: &mpsc::Sender<Result<StreamEvent>>, tail: &str) {
+    let detail = if tail.trim().is_empty() {
+        String::new()
+    } else {
+        format!(": {}", tail.trim())
+    };
+    report(out, format!("Claude Code exited unexpectedly{detail}")).await;
+}
+
+pub(crate) async fn report(out: &mpsc::Sender<Result<StreamEvent>>, message: String) {
+    let error = StreamEvent::Error {
+        message,
+        retry_after_secs: None,
+    };
+    if out.send(Ok(error)).await.is_err() {
+        jcode_base::logging::debug("Claude Code error receiver closed");
+    }
+}
+
 /// Bridged jcode tool calls awaiting results: call id -> (control request id, MCP JSON-RPC id).
 pub(super) type PendingTools = HashMap<String, (String, Value)>;
 

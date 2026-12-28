@@ -48,6 +48,62 @@ pub(super) async fn dies_having_acted(command: &str) {
     provider.shutdown().await;
 }
 
+/// The child dies in its own follow-up while a prompt that overtook the wake
+/// shows it. The exit is reported either way. The wake, still in jcode's queue,
+/// starts a turn only for a follow-up that did nothing but talk.
+#[tokio::test]
+async fn a_queued_wake_is_spent_by_a_follow_up_that_acted_and_died() {
+    for (command, acted) in [
+        ("selfexit gated", false),
+        ("selfexit tool gated", true),
+        ("selfexit open gated", true),
+        // The first one ends well. The next starts, and dies, beside the prompt.
+        ("selfexit twice late", false),
+        ("selfexit twice late tool", true),
+    ] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let session = format!("session-fake-overtaken-{command}");
+        let mut messages = vec![Message::user(command)];
+        let (wake, _) = wake_and_turn(&provider, &session, &messages).await;
+        messages.extend([Message::assistant_text("started"), Message::user("text")]);
+        let mut stream = provider
+            .complete(&messages, &tools(), SYSTEM, None)
+            .await
+            .unwrap();
+        let mut events = Vec::new();
+        while let Some(event) = stream.next().await {
+            events.push(event.unwrap());
+            if text(&events) == "continued" {
+                std::fs::write(fake.root.join("exit"), "").unwrap();
+            }
+        }
+        assert_eq!(errors(&events).len(), 1, "{command}: {events:?}");
+        assert_eq!(provider.is_stale_wake(&wake), acted, "{command}");
+        provider.shutdown().await;
+    }
+}
+
+/// The same for the turn that goes on with a lost follow-up: once it asked for
+/// a tool and died, no other wake of that follow-up asks again.
+#[tokio::test]
+async fn a_queued_wake_is_spent_by_a_continuation_that_acted_and_died() {
+    for (command, acted) in [("crash started", false), ("crash started asks", true)] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let session = format!("session-fake-continued-{command}");
+        let mut messages = vec![Message::user("selfexit")];
+        let (wake, _) = wake_and_turn(&provider, &session, &messages).await;
+        play(&fake, "A", command);
+        messages.extend([Message::assistant_text("started"), Message::user(&wake)]);
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(errors(&events).len(), 1, "{command}: {events:?}");
+        assert_eq!(sent(&fake).len(), 2, "{command}: {events:?}");
+        assert_eq!(provider.is_stale_wake(&wake), acted, "{command}");
+        provider.shutdown().await;
+    }
+}
+
 /// The child died in the follow-up after it said something, but before any tool.
 /// Its session goes on once: neither the first prompt nor the wake is sent again,
 /// and what was said stays in the same reply. A later copy of the wake is stale.

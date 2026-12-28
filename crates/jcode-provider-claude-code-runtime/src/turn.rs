@@ -35,6 +35,7 @@ use protocol::{
     HEARTBEAT_AFTER, LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, await_result,
     handle_control, interrupt, names_turn, refuse_pending_tools, result_is_ours,
 };
+pub(crate) use protocol::{report, report_exit};
 use steer::Steers;
 
 use std::collections::HashMap;
@@ -85,8 +86,12 @@ pub struct TurnOutcome {
     /// It adopted a follow-up that did nothing but talk, and nothing was
     /// written to the CLI beside it.
     pub only_talked: bool,
-    /// It may have done more than talk, or a steer was written to the CLI.
+    /// It may have done more than talk.
     pub acted: bool,
+    /// So may a follow-up of Claude Code's own that had not ended.
+    pub follow_up_acted: bool,
+    /// A steer was written to the CLI.
+    pub steered: bool,
     /// The CLI stopped reading in the middle of the prompt, or the user stopped
     /// the turn there. It is not known to have run, nor that it did not.
     pub prompt_cut: bool,
@@ -106,6 +111,8 @@ impl TurnOutcome {
             input_sent: false,
             only_talked: false,
             acted: false,
+            follow_up_acted: false,
+            steered: false,
             child_usable: true,
             prompt_cut: false,
             session_id: None,
@@ -184,6 +191,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut reported_session: Option<String> = None;
     let mut native_history = shown;
     let mut acted = false;
+    let mut follow_up_acted = false;
 
     // Nothing left to adopt (a prompt already showed it): end quietly, so the
     // wake counts as seen. A prompt cancelled while it waited is never sent.
@@ -289,6 +297,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     && !names_turn(&line, &turn_uuid);
                 if self_started_line || foreign {
                     follow_up_done = crate::self_turn::follow_up_done(&line).unwrap_or(follow_up_done);
+                    follow_up_acted |= !crate::self_turn::only_talks(&line);
+                    follow_up_acted &= line["type"] != "result";
                 }
                 let owner = (!adopt_only).then_some(turn_uuid.as_str());
                 if line["type"] == "result" && (foreign || !result_is_ours(child, &line, owner)) {
@@ -393,6 +403,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         child.wake_tokens().take_unfinished();
     }
     let only_talked = adopt_only && !steers.sent && !child.self_turns().acted;
+    // Lines of an abandoned one were dropped, so they do not tell.
+    follow_up_acted |= child.self_turns().running_acted();
     let mut child_usable = !matches!(end, TurnEnd::Exited(_));
     if !child_usable && held.is_some() {
         // The prompt had its result; only the steer's run died with the CLI.
@@ -453,30 +465,13 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         prompt_done,
         input_sent: !adopt_only || steers.sent,
         only_talked,
-        acted: acted || steers.sent,
+        acted,
+        follow_up_acted,
+        steered: steers.sent,
         child_usable,
         prompt_cut: false,
         session_id: reported_session,
         native_history,
-    }
-}
-
-pub(crate) async fn report_exit(out: &mpsc::Sender<Result<StreamEvent>>, tail: &str) {
-    let detail = if tail.trim().is_empty() {
-        String::new()
-    } else {
-        format!(": {}", tail.trim())
-    };
-    report(out, format!("Claude Code exited unexpectedly{detail}")).await;
-}
-
-pub(crate) async fn report(out: &mpsc::Sender<Result<StreamEvent>>, message: String) {
-    let error = StreamEvent::Error {
-        message,
-        retry_after_secs: None,
-    };
-    if out.send(Ok(error)).await.is_err() {
-        jcode_base::logging::debug("Claude Code error receiver closed");
     }
 }
 
