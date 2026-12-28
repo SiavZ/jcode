@@ -145,7 +145,12 @@ struct SessionState {
 
 impl SessionState {
     fn stopped_input(&mut self, messages: &[jcode_message_types::Message]) -> Option<usize> {
-        self.admitted.take()?.missing_start(messages).ok()
+        match self.admitted.take()?.missing_start(messages) {
+            Ok(start) => Some(start),
+            // A changed reply retains the admitted input. Only a changed
+            // request invalidates the boundary itself.
+            Err(reached) => reached,
+        }
     }
 }
 
