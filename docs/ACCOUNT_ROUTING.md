@@ -72,6 +72,11 @@ brightness makes lower-priority identities subtly dimmer, never brighter than
 their original colors, while
 status dots and usage-limit colors keep their existing meaning.
 
+A Claude login with `jcode login`, also a scripted one, asks the profile endpoint
+first and saves the email and plan together with the new token. If the profile
+fails or names no email, no email is saved. The email and plan that were saved
+under that account name before are never taken over. A token refresh keeps both.
+
 Missing Claude plan metadata is backfilled asynchronously through the normal
 profile endpoint at startup. At most two requests run concurrently. Each account
 is attempted no more than once per fifteen minutes per process, including failed
