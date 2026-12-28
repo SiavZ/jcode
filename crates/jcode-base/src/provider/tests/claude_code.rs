@@ -61,6 +61,7 @@ impl Provider for ClaudeCodeStubRuntime {
         self.model.lock().unwrap().clone()
     }
     fn set_model(&self, model: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(model != "reject", "rejected test model");
         *self.model.lock().unwrap() = model.to_string();
         Ok(())
     }
@@ -438,4 +439,39 @@ fn saved_claude_accounts_default_to_the_cli_unless_toggled_native() {
         );
         assert!(otter.iter().any(|r| r.model == "claude-sonnet-4-6"));
     });
+}
+
+#[test]
+fn rejected_cli_route_keeps_the_previous_runtime_and_account() {
+    with_clean_provider_test_env(|| {
+        let (tx, _) = tokio::sync::mpsc::channel(1);
+        let provider = multi_provider_with_claude_code(tx);
+        let kind = AccountProviderKind::ClaudeCode;
+        provider.set_model("claude-code:original").unwrap();
+        let old = AccountPin::new("previous", None);
+        provider.set_account_pin(kind, Some(old.clone())).unwrap();
+        let rejected = RouteSelection {
+            runtime_key: RuntimeKey::ClaudeCode { instance: None },
+            model: "reject".into(),
+            api_method: "claude-code".into(),
+            provider_label: "Claude Code".into(),
+            detail: String::new(),
+        };
+        assert!(provider.set_route_selection(&rejected).is_err());
+        assert_eq!(provider.active_provider(), ActiveProvider::ClaudeCode);
+        assert_eq!(provider.model(), "original");
+        assert_eq!(provider.account_pin(kind), Some(old));
+    });
+}
+
+#[test]
+fn confirmed_cli_transport_owns_an_opaque_model_without_a_method() {
+    assert_eq!(
+        MultiProvider::model_switch_request_for_session_route(
+            "claude-sonnet-5@20261001",
+            Some("claude-code"),
+            None
+        ),
+        "claude-code:claude-sonnet-5@20261001"
+    );
 }

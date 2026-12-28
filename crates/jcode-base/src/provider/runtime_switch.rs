@@ -60,8 +60,23 @@ impl MultiProvider {
     /// Serve a saved Claude account through the Claude Code CLI.
     pub(super) fn select_claude_via_cli(&self, instance: &str, model: &str) -> Result<()> {
         let pin = crate::auth::claude_code::pin_for_label(instance)?;
-        self.set_account_pin(AccountProviderKind::ClaudeCode, Some(pin))?;
-        self.set_model_on_provider(ActiveProvider::ClaudeCode, model)
+        self.reconcile_auth_if_provider_missing(ActiveProvider::ClaudeCode);
+        let cli = self
+            .claude_code_provider()
+            .context("Claude Code is unavailable")?;
+        // Both setters validate before writing. A pin change also changes the
+        // failover home, so publish it last, after all model checks succeed.
+        let previous = cli.model();
+        cli.set_model(jcode_provider_core::strip_own_model_prefix(
+            model.trim(),
+            "claude-code:",
+        ))?;
+        if let Err(error) = cli.set_account_pin(AccountProviderKind::ClaudeCode, Some(pin)) {
+            cli.set_model(&previous)?;
+            return Err(error);
+        }
+        self.set_active_provider(ActiveProvider::ClaudeCode);
+        Ok(())
     }
 
     pub(super) fn set_model_on_provider(

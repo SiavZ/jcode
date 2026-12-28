@@ -354,6 +354,9 @@ impl MultiProvider {
             }
         }
 
+        if provider_key.is_some_and(|key| key == "claude-code" || key.starts_with("claude-code:")) {
+            return jcode_provider_core::claude_code_model_spec(model);
+        }
         Self::model_switch_request_for_session_model(model, provider_key)
     }
 }

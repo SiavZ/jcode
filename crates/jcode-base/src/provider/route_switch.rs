@@ -253,7 +253,7 @@ impl MultiProvider {
         }
 
         // A Claude Code route names an instance (account) as well as a model:
-        // switch the instance for this session first, then the model.
+        // validate the model before committing a change of account.
         if let RuntimeKey::ClaudeCode { instance } = &selection.runtime_key {
             let target = instance
                 .clone()
@@ -263,8 +263,7 @@ impl MultiProvider {
                 .map(|pin| pin.label)
                 .unwrap_or_else(crate::auth::claude_code::default_instance_id);
             if current != target {
-                let pin = crate::auth::claude_code::pin_for_label(&target)?;
-                self.set_account_pin(AccountProviderKind::ClaudeCode, Some(pin))?;
+                return self.select_claude_via_cli(&target, &selection.model);
             }
         }
 
