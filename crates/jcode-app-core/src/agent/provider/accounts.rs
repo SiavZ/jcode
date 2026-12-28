@@ -29,6 +29,28 @@ impl Agent {
         Some((method, self.provider.oauth_account_label()?))
     }
 
+    pub(in crate::agent) fn sync_cli_route(&mut self) -> bool {
+        let kind = crate::provider::AccountProviderKind::ClaudeCode;
+        let pin = self.provider.account_pin(kind);
+        let route =
+            jcode_provider_core::claude_code_api_method(pin.as_ref().map(|p| p.label.as_str()));
+        if self.session.provider_key.as_ref() == Some(&route)
+            && self.session.route_api_method.as_ref() == Some(&route)
+            && self.session.account_pins.get(kind.key()) == pin.as_ref()
+        {
+            return false;
+        }
+        if let Some(pin) = pin {
+            self.session.account_pins.insert(kind.key().into(), pin);
+        } else {
+            self.session.account_pins.remove(kind.key());
+        }
+        self.session.provider_key = Some(route.clone());
+        self.session.route_api_method = Some(route);
+        self.session.model = Some(self.provider_model());
+        true
+    }
+
     /// Mirror an explicit saved-account binding into the persisted route so
     /// resume and swarm children restore the same login. The binding is the
     /// window's account pin, which `/accounts switch`, failover and return home
@@ -36,6 +58,12 @@ impl Agent {
     pub(in crate::agent) fn sync_bound_account_route(&mut self) {
         if self.provider.name() == "serverless" {
             return; // The gateway owns route identity; missing host OAuth state proves no account change.
+        }
+        if self.on_claude_code() {
+            if self.sync_cli_route() {
+                self.persist_session_best_effort("observed Claude Code account");
+            }
+            return;
         }
         let Some((method, label)) = self.observed_oauth_account_route() else {
             if self
@@ -440,12 +468,6 @@ impl Agent {
             // The CLI transcript belongs to the account being left, and a restart
             // must restore the account the session is back on.
             self.reset_provider_session();
-            let id = self.provider.resolved_account_label(kind);
-            let default = crate::auth::claude_code::default_instance_id();
-            self.session
-                .pin_route(jcode_provider_core::claude_code_api_method(
-                    id.as_deref().filter(|id| *id != default),
-                ));
         }
         if let Some(event_tx) = event_tx {
             for event in events {

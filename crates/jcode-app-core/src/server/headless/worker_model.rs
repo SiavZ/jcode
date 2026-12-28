@@ -104,11 +104,20 @@ pub(in crate::server) fn select_worker_model(
         .as_deref()
         .or(selection.provider_key.as_deref());
     if let Some(label) = method.and_then(|m| m.strip_prefix("claude-code:")) {
-        let pin = match accounts.pins.get(kind.key()) {
-            Some(pin) if pin.label == label => pin.clone(),
-            _ => crate::session_accounts::pin_for_label(kind, label)?,
-        };
-        accounts.pins.insert(kind.key().into(), pin);
+        let saved = accounts.pins.get(kind.key());
+        if saved.is_none_or(|pin| pin.label != label) {
+            anyhow::ensure!(
+                !selection.inherited,
+                "Cannot verify inherited Claude Code account '{label}'"
+            );
+            let pin = crate::session_accounts::pin_for_label(kind, label)?;
+            accounts.pins.insert(kind.key().into(), pin);
+        }
+    } else if selection.inherited
+        && method == Some("claude-code")
+        && !accounts.pins.contains_key(kind.key())
+    {
+        worker.set_account_pin(kind, None)?;
     }
 
     let served = select(selection, |request, automatic| {
@@ -198,7 +207,11 @@ fn select(
         key == Some(*prefix) || jcode_provider_core::oauth_account_label(prefix).is_some()
     });
     let pinned = selection.inherited || route.is_some() || explicit.is_some();
-    let expected = explicit.map_or(model, |(_, bare)| bare);
+    let expected = if route.is_some_and(|m| m == "claude-code" || m.starts_with("claude-code:")) {
+        model.strip_prefix("claude-code:").unwrap_or(model)
+    } else {
+        explicit.map_or(model, |(_, bare)| bare)
+    };
     let matches = if selection.inherited || expected.contains('@') {
         same_model(&served.model, expected)
     } else {

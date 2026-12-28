@@ -420,3 +420,24 @@ async fn coordinator_identity_falls_back_to_persisted_session_when_agent_busy() 
     assert_eq!(identity.route_api_method.as_deref(), Some("claude-api"));
     assert!(identity.allow_account_failover);
 }
+
+#[test]
+fn inherited_cli_route_follows_effective_pin_even_in_older_snapshots() {
+    let mut parent = coordinator_identity(
+        Some("claude-opus-5-6"),
+        Some("claude-code:b"),
+        Some("claude-code:b"),
+    );
+    for (label, expected) in [(Some("c"), "claude-code:c"), (None, "claude-code")] {
+        parent.accounts.pins.clear();
+        if let Some(label) = label {
+            parent.accounts.pins.insert(
+                "claude-code".into(),
+                jcode_provider_core::AccountPin::new(label, None),
+            );
+        }
+        let inherited = resolve_swarm_spawn_selection(None, None, &parent);
+        assert_eq!(inherited.provider_key.as_deref(), Some(expected));
+        assert_eq!(inherited.route_api_method.as_deref(), Some(expected));
+    }
+}

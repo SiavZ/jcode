@@ -139,14 +139,25 @@ pub(in crate::server) fn is_inherit_sentinel(model: &str) -> bool {
 pub(super) fn inherit_coordinator_selection(
     coordinator: &CoordinatorSpawnIdentity,
 ) -> SwarmSpawnSelection {
+    let mut key = coordinator.provider_key.clone();
+    let mut method = coordinator.route_api_method.clone();
+    let cli = |key: &str| key == "claude-code" || key.starts_with("claude-code:");
+    // Old snapshots keep the original route across manual pin changes.
+    // The effective pin (including an unpin) owns the account.
+    if key.as_deref().is_some_and(cli) || key.is_none() && method.as_deref().is_some_and(cli) {
+        let pin = coordinator.accounts.pins.get("claude-code");
+        let route = jcode_provider_core::claude_code_api_method(pin.map(|p| p.label.as_str()));
+        key = Some(route.clone());
+        method = Some(route);
+    } else if method.as_deref().is_some_and(cli) && key.as_deref() != Some("serverless") {
+        method = None;
+    }
     SwarmSpawnSelection {
         inherited: coordinator.model.is_some(),
         model: coordinator.model.clone(),
-        provider_key: coordinator
-            .provider_key
-            .clone()
+        provider_key: key
             .or_else(|| provider_key_for_spawn_model(coordinator.model.as_deref(), None)),
-        route_api_method: coordinator.route_api_method.clone(),
+        route_api_method: method,
         allow_account_failover: coordinator.allow_account_failover,
     }
 }

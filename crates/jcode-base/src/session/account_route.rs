@@ -38,14 +38,23 @@ impl Session {
         }
     }
 
-    /// A bare provider switch on the relay explicitly clears any previous
-    /// credential, including API keys. Other providers may not expose a method.
-    pub fn record_model_switch(&mut self, provider: &dyn Provider, request: &str) {
-        self.provider_key = crate::provider::MultiProvider::session_provider_key_after_model_switch(
+    /// A method belongs to one transport. A gateway may have no method of its own.
+    pub fn record_model_provider(&mut self, provider: &dyn Provider, request: &str) {
+        let key = crate::provider::MultiProvider::session_provider_key_after_model_switch(
             request,
             provider.name(),
             self.provider_key.as_deref(),
         );
+        if self.provider_key != key {
+            self.route_api_method = None;
+            self.provider_key = key;
+        }
+    }
+
+    /// A bare provider switch on the relay explicitly clears any previous
+    /// credential, including API keys. Other providers may not expose a method.
+    pub fn record_model_switch(&mut self, provider: &dyn Provider, request: &str) {
+        self.record_model_provider(provider, request);
         if provider.name() == "serverless" {
             self.capture_route(provider);
             // The generic model-key parser canonicalizes `openai:` to OAuth.

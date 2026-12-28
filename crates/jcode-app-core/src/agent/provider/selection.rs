@@ -207,15 +207,13 @@ impl Agent {
         } else {
             // Session::record_model_switch minus its relay branch, except that a
             // retained saved-account label is not evidence that requests use OAuth.
-            self.session.provider_key =
-                crate::provider::MultiProvider::session_provider_key_after_model_switch(
-                    model,
-                    self.provider.name(),
-                    self.session.provider_key.as_deref(),
-                );
+            self.session
+                .record_model_provider(self.provider.as_ref(), model);
             self.session.allow_account_failover = false;
             self.session.allow_model_fallback = false;
-            if self.provider.name().eq_ignore_ascii_case("antigravity") {
+            if self.on_claude_code() {
+                self.sync_cli_route();
+            } else if self.provider.name().eq_ignore_ascii_case("antigravity") {
                 self.session.route_api_method = Some("acp".into());
             } else if let Some(method) = self.provider.active_route_api_method() {
                 self.session.route_api_method = Some(method);
