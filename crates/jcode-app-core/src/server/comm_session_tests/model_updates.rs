@@ -97,7 +97,9 @@ async fn session_agent_models_update_and_spawn_while_coordinator_busy() {
     .await
     .expect("setter must not await busy Agent lock")
     .unwrap();
-    let coordinator = resolve_coordinator_spawn_identity("routing_busy", &sessions).await;
+    let coordinator = resolve_coordinator_spawn_identity("routing_busy", &sessions)
+        .await
+        .unwrap();
     let configured =
         super::super::session_swarm_model("routing_busy", &sessions, Some("global-model".into()))
             .await;

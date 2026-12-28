@@ -279,7 +279,13 @@ pub(super) async fn handle_comm_list_models(
     provider_template: &Arc<dyn Provider>,
     send_event: impl FnOnce(ServerEvent),
 ) {
-    let coordinator = resolve_coordinator_spawn_identity(req_session_id, sessions).await;
+    let coordinator = match resolve_coordinator_spawn_identity(req_session_id, sessions).await {
+        Ok(identity) => identity,
+        Err(error) => {
+            crate::logging::warn(&format!("Cannot list coordinator identity: {error}"));
+            Default::default()
+        }
+    };
 
     let agent = {
         let agent_sessions = sessions.read().await;

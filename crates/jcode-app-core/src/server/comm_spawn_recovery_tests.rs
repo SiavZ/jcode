@@ -119,6 +119,13 @@ impl Provider for LimitedOnce {
     fn name(&self) -> &str {
         "test"
     }
+    fn model(&self) -> String {
+        "quota-fixture".into()
+    }
+    fn set_model(&self, model: &str) -> Result<()> {
+        anyhow::ensure!(model == self.model(), "unexpected quota worker model");
+        Ok(())
+    }
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(self.clone())
     }
@@ -129,6 +136,8 @@ async fn spawn_worker(
     root: &std::path::Path,
 ) -> Result<(String, String, mpsc::UnboundedReceiver<ServerEvent>)> {
     let mut owner = Session::create(None, Some("fresh-spawn-owner".into()));
+    owner.model = Some("quota-fixture".into());
+    owner.provider_key = Some("test".into());
     owner.system_prompt = Some("COORDINATOR_SYSTEM_PROMPT_MUST_NOT_INHERIT".into());
     owner.agent_profile = Some(crate::agent_profile::AgentProfile {
         name: "coordinator-profile".into(),

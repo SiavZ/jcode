@@ -32,20 +32,19 @@ pub(super) use super::spawn_policy::{CoordinatorSpawnIdentity, provider_key_for_
 pub(super) async fn resolve_coordinator_spawn_identity(
     req_session_id: &str,
     sessions: &SessionAgents,
-) -> CoordinatorSpawnIdentity {
-    if let Some(agent) = {
-        let agent_sessions = sessions.read().await;
-        agent_sessions.get(req_session_id).cloned()
-    } && let Ok(agent_guard) = agent.try_lock()
+) -> anyhow::Result<CoordinatorSpawnIdentity> {
+    let resident = sessions.read().await.get(req_session_id).cloned();
+    if let Some(agent) = &resident
+        && let Ok(agent_guard) = agent.try_lock()
     {
-        return CoordinatorSpawnIdentity {
+        return Ok(CoordinatorSpawnIdentity {
             model: Some(agent_guard.provider_model()),
             provider_key: agent_guard.session_provider_key(),
             route_api_method: agent_guard.session_route_api_method(),
             allow_account_failover: agent_guard.session_for_split().allow_account_failover,
             is_canary: agent_guard.is_canary(),
             accounts: agent_guard.account_inheritance(),
-        };
+        });
     }
 
     // Agent busy (mid-turn) or not resident: read the authoritative persisted
@@ -68,15 +67,20 @@ pub(super) async fn resolve_coordinator_spawn_identity(
                 identity.route_api_method,
                 identity.is_canary,
             ));
-            identity
+            anyhow::ensure!(
+                identity
+                    .model
+                    .as_deref()
+                    .is_some_and(|m| !m.trim().is_empty()),
+                "Coordinator {req_session_id} has no saved model to inherit"
+            );
+            Ok(identity)
         }
-        Err(error) => {
-            crate::logging::warn(&format!(
-                "Swarm spawn: failed to load persisted coordinator session {} for model inheritance: {} (spawned agent will use server defaults)",
-                req_session_id, error
-            ));
-            CoordinatorSpawnIdentity::default()
-        }
+        Err(error) if resident.is_some() => anyhow::bail!(
+            "Cannot inherit busy coordinator {req_session_id} without a session snapshot: {error}"
+        ),
+        // Independent launches have no resident or persisted coordinator.
+        Err(_) => Ok(CoordinatorSpawnIdentity::default()),
     }
 }
 

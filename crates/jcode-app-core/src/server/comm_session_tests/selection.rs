@@ -375,7 +375,9 @@ async fn coordinator_identity_uses_live_agent_when_lock_is_available() {
         .await
         .unwrap();
 
-    let identity = resolve_coordinator_spawn_identity("coord", &sessions).await;
+    let identity = resolve_coordinator_spawn_identity("coord", &sessions)
+        .await
+        .unwrap();
     assert_eq!(identity.model.as_deref(), Some(live_model.as_str()));
 }
 
@@ -410,7 +412,9 @@ async fn coordinator_identity_falls_back_to_persisted_session_when_agent_busy() 
         .unwrap();
 
     let _held = agent.lock().await;
-    let identity = resolve_coordinator_spawn_identity("coord_busy", &sessions).await;
+    let identity = resolve_coordinator_spawn_identity("coord_busy", &sessions)
+        .await
+        .unwrap();
     assert_eq!(identity.model.as_deref(), Some("claude-opus-4-6"));
     assert_eq!(identity.provider_key.as_deref(), Some("claude-api"));
     assert_eq!(identity.route_api_method.as_deref(), Some("claude-api"));

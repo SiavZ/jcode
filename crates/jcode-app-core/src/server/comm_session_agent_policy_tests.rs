@@ -449,3 +449,32 @@ async fn a_worker_runs_the_model_it_was_asked_for_or_does_not_start() {
     crate::config::invalidate_config_cache();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[tokio::test]
+async fn busy_parent_without_a_snapshot_cannot_launch_a_default_worker() {
+    let _env = crate::storage::lock_test_env();
+    let home = tempfile::TempDir::new().unwrap();
+    let _home = crate::storage::pin_jcode_dir_to(home.path().to_owned());
+    let fx = PolicyFx::new(home.path().to_string_lossy().into_owned());
+    let registry = crate::tool::Registry::new(fx.provider.clone()).await;
+    let session = crate::session::Session::create_with_id("coord".into(), None, None);
+    let agent = crate::agent::Agent::new_with_session(fx.provider.clone(), registry, session, None);
+    let agent = Arc::new(tokio::sync::Mutex::new(agent));
+    fx.sessions
+        .register_new("coord".into(), Arc::clone(&agent))
+        .await
+        .unwrap();
+    let _busy = agent.lock().await;
+    let empty = tempfile::TempDir::new().unwrap();
+    let _other = crate::storage::pin_jcode_dir_to(empty.path().to_owned());
+    let result = fx
+        .try_spawn(None, crate::config::SwarmSpawnMode::Headless, None)
+        .await;
+    if let Ok(id) = &result {
+        crate::hooks::forget_swarm_identity(id);
+    }
+    assert!(
+        result.is_err(),
+        "worker started without parent identity: {result:?}"
+    );
+}

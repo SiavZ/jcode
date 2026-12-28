@@ -94,7 +94,7 @@ pub(in crate::server) async fn spawn_swarm_agent(
         resolve_spawn_working_dir(None, req_session_id, sessions, swarm_members).await;
     let resolved_working_dir =
         resolve_spawn_working_dir(working_dir, req_session_id, sessions, swarm_members).await;
-    let coordinator = resolve_coordinator_spawn_identity(req_session_id, sessions).await;
+    let coordinator = resolve_coordinator_spawn_identity(req_session_id, sessions).await?;
     let coordinator_is_canary = coordinator.is_canary;
     // Capture the requesting client's terminal env so spawn hooks place the new
     // window in the terminal the user is attached to, not the server's stale
