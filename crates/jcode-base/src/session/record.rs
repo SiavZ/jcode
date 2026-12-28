@@ -85,6 +85,9 @@ pub struct Session {
     pub updated_at: DateTime<Utc>,
     #[serde(deserialize_with = "parallel_messages::deserialize")]
     pub messages: Vec<StoredMessage>,
+    /// Last stored row retained as context when a transcript was copied or rewound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retained_through: Option<String>,
     /// Full assembled system prompt replacement, including an intentionally empty prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system_prompt: Option<String>,

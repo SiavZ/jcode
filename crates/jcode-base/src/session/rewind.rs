@@ -79,13 +79,31 @@ impl Session {
             .map(|index| index + 1)
     }
 
+    pub(super) fn retain_as_context(&mut self) {
+        self.retained_through = self.messages.last().map(|message| message.id.clone());
+    }
+
+    /// The CLI owns this proof until the session replaces its transcript.
+    pub fn claude_unread_path(id: &str) -> anyhow::Result<std::path::PathBuf> {
+        Ok(crate::storage::jcode_dir()?
+            .join("claude-unread")
+            .join(crate::artifacts::digest(id.as_bytes())))
+    }
+
+    /// Stop can precede the provider's first event. Commit that boundary
+    /// without clearing the resumable session or its compaction.
+    pub fn commit_input_boundary(&mut self) -> anyhow::Result<()> {
+        self.retain_as_context();
+        crate::util::run_blocking_io(|| self.save_rewind())
+    }
+
     /// Persist an intentional transcript replacement without allowing an old
     /// append journal or compacted/provider branch to resurrect removed turns.
     pub(crate) fn persist_conversation_rewind(&mut self) -> anyhow::Result<()> {
         self.compaction = None;
         self.provider_session_id = None;
         self.model_usage_turn_id = None;
-        crate::util::run_blocking_io(|| self.save_rewind())
+        self.commit_input_boundary()
     }
 
     /// Conversation-only inclusive boundary used by legacy numeric rewind.

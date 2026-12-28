@@ -113,6 +113,7 @@ request in this new forked session, using the inherited conversation only as con
             }],
             Some(StoredDisplayRole::System),
         );
+        self.retain_as_context();
     }
 
     pub fn add_message(

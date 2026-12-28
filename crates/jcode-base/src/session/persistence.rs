@@ -119,7 +119,14 @@ fn finish_pending_rewind_unlocked(snapshot: &Path) -> Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error.into()),
     };
-    let _: Session = serde_json::from_slice(&bytes)?;
+    let session: Session = serde_json::from_slice(&bytes)?;
+    // Once the pending snapshot exists this branch is committed. Recovery
+    // must finish invalidating the old proof before exposing the new snapshot.
+    match std::fs::remove_file(Session::claude_unread_path(&session.id)?) {
+        Ok(()) => (),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+        Err(error) => return Err(error.into()),
+    }
     storage::write_bytes(snapshot, &bytes)?;
     match std::fs::remove_file(session_journal_path_from_snapshot(snapshot)) {
         Ok(()) => (),

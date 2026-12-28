@@ -206,3 +206,45 @@ fn fork_policy_uses_latest_worker_sidecar_including_explicit_clear() {
         assert!(stale.clone_for_fork().agent_model_overrides.is_empty());
     });
 }
+
+#[test]
+fn rewind_and_fork_commit_context_boundaries_and_discard_only_owned_unread() {
+    with_home(|| {
+        let mut source = parent();
+        source.add_message(
+            Role::Assistant,
+            vec![ContentBlock::Text {
+                text: "done".into(),
+                cache_control: None,
+            }],
+        );
+        source.save().unwrap();
+        let marker = crate::storage::jcode_dir()
+            .unwrap()
+            .join("claude-unread")
+            .join(crate::artifacts::digest(source.id.as_bytes()));
+        std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        std::fs::write(&marker, b"proof").unwrap();
+        let mut child = source.clone_for_fork();
+        child.save().unwrap();
+        assert!(marker.exists());
+        let check = |session: &Session| {
+            let loaded = Session::load(&session.id).unwrap();
+            assert_eq!(
+                serde_json::to_value(&loaded).unwrap()["retained_through"],
+                loaded.messages.last().unwrap().id
+            );
+        };
+        let original = source.messages.clone();
+        source
+            .rewind_conversation_to_len(original.len() - 1)
+            .unwrap();
+        assert!(!marker.exists());
+        check(&source);
+        check(&child);
+        std::fs::write(&marker, b"proof").unwrap();
+        source.restore_rewind_messages(original).unwrap();
+        assert!(!marker.exists());
+        check(&source);
+    });
+}

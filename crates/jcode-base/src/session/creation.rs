@@ -359,6 +359,7 @@ impl Session {
             created_at: now,
             updated_at: now,
             messages: Vec::new(),
+            retained_through: None,
             system_prompt: None,
             agent_profile: None,
             tool_restriction: None,
