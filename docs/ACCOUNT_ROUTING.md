@@ -26,8 +26,10 @@ profile is sent again without that wait. Profile names are case-sensitive, so
 
 Sessions that are already open use the renewed key of their profile with the next
 message, both for an inline `api_key` and for one from `env_file`. An open session
-keeps the address it was opened with. If `base_url` changed too, it keeps its old
-key for the old address, and selecting the model again moves it to the new one.
+keeps the address it was opened with. If the profile moves, is renamed
+or is removed, that session keeps the last key it used at the old address.
+It no longer reads a file that may now belong to another profile. Select the
+model on the new profile to use the new address.
 
 ## Automatic defaults
 

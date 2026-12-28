@@ -292,3 +292,47 @@ async fn profiles_that_differ_only_in_case_do_not_hold_back_each_other() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[tokio::test]
+async fn retired_gateway_never_rereads_a_reused_file_or_reverts_to_the_first_key() {
+    let mut wrong = Vec::new();
+    for kind in KINDS {
+        for inline in [false, true] {
+            let mut daemon = Daemon::start();
+            daemon.save(kind, inline, &[("old", "old", "first-good")]);
+            crate::config::Config::invalidate_cache();
+            let open = daemon.open("old");
+            daemon.ask(&open).await;
+            daemon.save(kind, inline, &[("old", "old", "last-good")]);
+            daemon.notice().await;
+            daemon.ask(&open).await;
+
+            let other = Asked::default();
+            daemon.gateway = gateway(other.clone());
+            daemon.save(kind, inline, &[("new", "new", "new-good")]);
+            if !inline {
+                let sandbox = daemon.sandbox.as_ref().unwrap();
+                let config = sandbox.root().join("config.toml");
+                let text = std::fs::read_to_string(&config).unwrap();
+                std::fs::write(&config, text.replace("new.env", "old.env")).unwrap();
+                std::fs::write(
+                    sandbox.env_file_path("old.env"),
+                    "RENEWAL_TEST_KEY=new-good\n",
+                )
+                .unwrap();
+            }
+            daemon.notice().await;
+            daemon.ask(&open).await;
+            let new = daemon.open("new");
+            daemon.ask(&new).await;
+            let old = daemon.asked();
+            let new = other.lock().unwrap().clone();
+            if old != ["old first-good", "old last-good", "old last-good"]
+                || new != ["new new-good"]
+            {
+                wrong.push(format!("{kind}, inline {inline}: {old:?}, {new:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

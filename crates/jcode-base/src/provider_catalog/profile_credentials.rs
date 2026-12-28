@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex};
 pub struct ProfileLogin {
     name: String,
     api_base: String,
-    opened: Box<NamedProviderConfig>,
+    ad_hoc: Option<Box<NamedProviderConfig>>,
     last: Arc<Mutex<Option<String>>>,
 }
 
@@ -45,23 +45,28 @@ impl ProfileLogin {
         usable.then(|| Self {
             name: name.to_string(),
             api_base: api_base.to_string(),
-            opened: Box::new(profile.clone()),
+            // Standalone constructors have no configured identity to follow.
+            ad_hoc: (crate::config::config().providers.get(name) != Some(profile))
+                .then(|| Box::new(profile.clone())),
             last: Arc::new(Mutex::new(named_profile_key(profile))),
         })
     }
 
     /// The key to send now. `None` if the profile no longer has one.
     pub fn key(&self) -> Option<String> {
-        let configured = crate::config::config().providers.get(&self.name);
-        let moved = configured.is_some_and(|profile| {
-            normalize_api_base(&profile.base_url).as_deref() != Some(self.api_base.as_str())
-        });
+        if let Some(profile) = &self.ad_hoc {
+            return named_profile_key(profile);
+        }
         let mut last = self
             .last
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !moved {
-            *last = named_profile_key(configured.unwrap_or(&self.opened));
+        // A missing profile may have been renamed. Its env file can already
+        // belong to a different endpoint, and the initial inline key is stale.
+        if let Some(profile) = crate::config::config().providers.get(&self.name)
+            && normalize_api_base(&profile.base_url).as_deref() == Some(self.api_base.as_str())
+        {
+            *last = named_profile_key(profile);
         }
         last.clone()
     }
