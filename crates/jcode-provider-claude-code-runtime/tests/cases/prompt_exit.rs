@@ -316,3 +316,70 @@ async fn completed_receipt_survives_a_later_detached_exit() {
     assert!(provider.is_stale_wake(&wake) && provider.is_stale_wake(&next));
     provider.shutdown().await;
 }
+
+#[tokio::test]
+async fn closing_stream_before_publication_retires_stopped_input() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let mut messages = vec![Message::user("text CANCELLED")];
+    drop(
+        provider
+            .complete(&messages, &tools(), SYSTEM, None)
+            .await
+            .unwrap(),
+    );
+    tokio::task::yield_now().await;
+    messages.extend([Message::user("echo-prompt"), Message::user("also fresh")]);
+    run_turn(&provider, &messages, None).await;
+    provider.shutdown().await;
+    let prompts = sent(&fake);
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(
+        prompts[0]
+            .rsplit("</previous_conversation>\n\n")
+            .next()
+            .unwrap(),
+        "echo-prompt\n\nalso fresh"
+    );
+}
+
+#[tokio::test]
+async fn unread_input_survives_failed_replacement_initialization() {
+    let fake = Fake::new();
+    let _home = jcode_base::storage::pin_jcode_dir_to(fake.root.join("home"));
+    let session = format!("startup-{}", uuid::Uuid::new_v4());
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    let mut messages = vec![Message::user("text")];
+    let first = run_turn(&provider, &messages, None).await;
+    messages.push(Message::assistant_text(&text(&first)));
+    let init = fake.root.join("initialize.json");
+    std::fs::write(&init, "{").unwrap();
+    messages.push(Message::user("queuedonce KEEP"));
+    let failed = run_turn(&provider, &messages, None).await;
+    assert!(!errors(&failed).is_empty());
+    let hint = failed_restart::stored_id(&failed);
+    messages.extend(history_continuity::saved_round(&failed, ""));
+    provider.shutdown().await;
+    std::fs::remove_file(init).unwrap();
+    play(&fake, "queuedonce", "text");
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    messages.push(Message::user("echo-prompt"));
+    let answer = rewind::collect_with_hint(&provider, &messages, Some(&hint)).await;
+    let prompts = sent(&fake);
+    let delivered = prompts
+        .last()
+        .unwrap()
+        .rsplit("</previous_conversation>\n\n")
+        .next()
+        .unwrap();
+    messages.extend([
+        Message::assistant_text(&text(&answer)),
+        Message::user("session"),
+    ]);
+    run_turn(&provider, &messages, None).await;
+    provider.shutdown().await;
+    assert_eq!(delivered, "queuedonce KEEP\n\necho-prompt");
+    assert_eq!(sent(&fake).last().unwrap(), "session");
+}

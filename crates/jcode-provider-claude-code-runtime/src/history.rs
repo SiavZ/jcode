@@ -446,7 +446,7 @@ impl NativeHistory {
 pub(crate) struct SeenHistory {
     len: usize,
     prefix: Fingerprint,
-    native: NativeHistory,
+    pub(crate) native: NativeHistory,
     /// The user cancelled the turn this checkpoint is of.
     pub(crate) cancelled: bool,
     /// Where that turn's own input began; a plain resend starts there.

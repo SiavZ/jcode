@@ -42,6 +42,30 @@ pub(super) fn stored_session_id(child: &ChildHandle, session_id: &str) -> String
     format!("{session_id}{login}@{}", child.launch.instance.id)
 }
 
+/// Publish the connection once and each new session before sending input.
+pub(super) async fn publish_child(
+    child: &ChildHandle,
+    published: &mut Option<String>,
+    out: &mpsc::Sender<Result<StreamEvent>>,
+) -> bool {
+    if published.is_none()
+        && out
+            .send(Ok(StreamEvent::ConnectionType {
+                connection: "claude code cli (stream-json)".into(),
+            }))
+            .await
+            .is_err()
+    {
+        return false;
+    }
+    let stored = stored_session_id(child, child.session_id());
+    if published.as_ref() == Some(&stored) {
+        return true;
+    }
+    *published = Some(stored.clone());
+    out.send(Ok(StreamEvent::SessionId(stored))).await.is_ok()
+}
+
 /// The Claude session `stored` names, unless it is another account's or
 /// login's. An imported id, or one of an earlier version, may name neither.
 fn resumable_id(stored: &str, instance_id: &str, login: &Option<String>) -> Option<String> {
@@ -241,12 +265,14 @@ impl ClaudeCodeProvider {
             &binding,
             settings::effective_permission_mode(&settings.permission_mode, &launch_args),
         );
-        let session_context = self
+        let mut session_context = self
             .session_context
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone();
 
+        // The input boundary belongs to the request, never to the process.
+        session_context.retained_messages = 0;
         if let Some(child) = state.child.take() {
             let launch = &child.launch;
             let same_home = settings::same_account(&launch.instance, &instance)

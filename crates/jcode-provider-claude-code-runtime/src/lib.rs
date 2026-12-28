@@ -126,6 +126,9 @@ struct SessionState {
     seeded: bool,
     /// Fingerprints of the last request and the native output it produced.
     history: Option<SeenHistory>,
+    /// Input admitted before launch, distinct from what a CLI has seen.
+    /// On Stop this remains a boundary even if no stream event was published.
+    admitted: Option<SeenHistory>,
     /// Unbound callers have no persistent session directory.
     unread: Option<history::Unread>,
     /// The agent's persisted resume id may only be used for the first child.
@@ -138,6 +141,12 @@ struct SessionState {
     /// jcode went on by itself after a process died. Since then the user sent no
     /// prompt and no follow-up reached its own end.
     went_on: bool,
+}
+
+impl SessionState {
+    fn stopped_input(&mut self, messages: &[jcode_message_types::Message]) -> Option<usize> {
+        self.admitted.take()?.missing_start(messages).ok()
+    }
 }
 
 /// Claude via the local Claude Code CLI.
@@ -208,17 +217,20 @@ impl ClaudeCodeProvider {
         }
     }
 
+    fn retained_messages(&self, len: usize) -> usize {
+        self.session_context
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .retained_messages
+            .min(len)
+    }
+
     fn unread_path(&self) -> Result<Option<PathBuf>> {
         let session = self.jcode_session.lock().unwrap_or_else(|p| p.into_inner());
         let Some(id) = session.as_ref() else {
             return Ok(None);
         };
-        let name = jcode_base::artifacts::digest(id.as_bytes());
-        Ok(Some(
-            jcode_base::storage::jcode_dir()?
-                .join("claude-unread")
-                .join(name),
-        ))
+        jcode_base::session::Session::claude_unread_path(id).map(Some)
     }
 
     /// The turn lock serializes access. Claim the marker before delivery, so

@@ -181,6 +181,42 @@ pub(crate) async fn report(out: &mpsc::Sender<Result<StreamEvent>>, message: Str
 }
 
 impl crate::ClaudeCodeProvider {
+    /// Only a proven unread prompt may cross a failed delivery attempt.
+    pub(super) fn preserve_unread(
+        &self,
+        state: &mut crate::SessionState,
+        messages: &[jcode_message_types::Message],
+        prior: &[usize],
+        start: usize,
+    ) -> bool {
+        crate::history::Unread::record(messages, prior, start)
+            .is_some_and(|proof| self.save_unread(state, proof).is_ok())
+    }
+
+    pub(super) async fn launch_failed(
+        &self,
+        state: &mut crate::SessionState,
+        messages: &[jcode_message_types::Message],
+        prior: &[usize],
+        unread: Option<usize>,
+        error: anyhow::Error,
+        out: &mpsc::Sender<Result<StreamEvent>>,
+    ) {
+        if out.is_closed() {
+            return;
+        }
+        let mut detail = format!("{error:#}");
+        if let Some(start) = unread {
+            detail.push(' ');
+            detail.push_str(if self.preserve_unread(state, messages, prior, start) {
+                PROMPT_UNREAD
+            } else {
+                "Please resend your unread message."
+            });
+        }
+        report(out, detail).await;
+    }
+
     pub(super) async fn claim_unread(
         &self,
         state: &mut crate::SessionState,

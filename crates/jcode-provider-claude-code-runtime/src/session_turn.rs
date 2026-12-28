@@ -35,7 +35,7 @@ use jcode_message_types::{Message, StreamEvent, ToolDefinition};
 use tokio::sync::mpsc;
 
 use super::{ClaudeCodeProvider, ClaudeCodeRateLimits};
-use crate::exit::{Exit, FollowUp, Prompt, report, report_exit};
+use crate::exit::{Exit, FollowUp, Prompt, report_exit};
 use crate::history::{NativeHistory, SeenHistory, after_earlier_prompts, newest_input_ran};
 use crate::lifecycle::ChildRequest;
 use crate::prompt::{
@@ -74,8 +74,11 @@ impl ClaudeCodeProvider {
         // new input at all, only the last request's own input may be resent.
         // `unanswered`: where the context of a prompt begins that a child may have
         // run before it died. The CLI may not have stored it, so it is named.
+        let mut state = self.state.lock().await;
+        let retained = self.retained_messages(messages.len());
+        let stopped = state.stopped_input(&messages);
+        let boundary = retained.max(stopped.unwrap_or(0));
         let (missing_start, mut resend_start, mut unanswered) = {
-            let mut state = self.state.lock().await;
             let seen = state.history.as_ref().map(|history| {
                 (
                     history.missing_start(&messages),
@@ -115,12 +118,17 @@ impl ClaudeCodeProvider {
                 }
                 // The first turn since a daemon restart (jcode names the
                 // session it left): what ran before is not known here.
+                None if stopped.is_some() || retained > 0 && resume_hint.is_none() => {
+                    (boundary, boundary, None)
+                }
                 None if resume_hint.is_some() || state.hint_spent => {
                     (after_earlier_prompts(&messages), 0, None)
                 }
                 None => (0, 0, None),
             }
         };
+        let missing_start = missing_start.max(boundary);
+        resend_start = resend_start.max(boundary);
         let already_ran = newest_input_ran(&messages);
         let restored = {
             let tokens = self.wake_tokens.lock();
@@ -131,7 +139,20 @@ impl ClaudeCodeProvider {
         // That prompt is never input again: the child is asked to go on with it.
         let mut go_on = unanswered.is_some() && missing_start == messages.len();
         let adopts = !already_ran && new.images.is_empty() && only_wakes(&new.texts);
+        // Claim and checkpoint before launch. A closed receiver at any point
+        // before delivery leaves only context, never a request for the next turn.
         let mut prior = Vec::new();
+        if !adopts && !already_ran && !go_on {
+            state.admitted = Some(SeenHistory::new(&messages, NativeHistory::default()));
+            let Some(indices) = self
+                .claim_unread(&mut state, &messages, cancelled, &out)
+                .await
+            else {
+                return;
+            };
+            prior = indices;
+        }
+        let mut unread = (!prior.is_empty()).then_some(missing_start + new.history_len);
         let request = ChildRequest {
             tools: &tools,
             cwd,
@@ -148,7 +169,6 @@ impl ClaudeCodeProvider {
         let mut published: Option<String> = None;
         // One automatic restart, when `Exit::recovers` allows it.
         for attempt in 0..2 {
-            let mut state = self.state.lock().await;
             let previous = state.child.clone();
             let after_exit = previous.as_ref().is_some_and(|child| !child.is_alive());
             let child = match self
@@ -162,36 +182,14 @@ impl ClaudeCodeProvider {
                     }
                     return;
                 }
-                Err(err) => return report(&out, format!("{err:#}")).await,
-            };
-            if attempt == 0
-                && out
-                    .send(Ok(StreamEvent::ConnectionType {
-                        connection: "claude code cli (stream-json)".into(),
-                    }))
-                    .await
-                    .is_err()
-            {
-                return;
-            }
-            // Also when a new session took over: the next daemon resumes this id.
-            let stored = crate::lifecycle::stored_session_id(&child, child.session_id());
-            if published.as_ref() != Some(&stored) {
-                published = Some(stored.clone());
-                if out.send(Ok(StreamEvent::SessionId(stored))).await.is_err() {
-                    return;
+                Err(err) => {
+                    return self
+                        .launch_failed(&mut state, &messages, &prior, unread, err, &out)
+                        .await;
                 }
-            }
-
-            // Claim once, after launch and before either delivery attempt.
-            if attempt == 0 && !adopts && !already_ran {
-                let Some(indices) = self
-                    .claim_unread(&mut state, &messages, cancelled, &out)
-                    .await
-                else {
-                    return;
-                };
-                prior = indices;
+            };
+            if !crate::lifecycle::publish_child(&child, &mut published, &out).await {
+                return;
             }
             // Only unseen input is fresh. A replacement gets bounded context.
             let start = if already_ran || go_on {
@@ -384,8 +382,8 @@ impl ClaudeCodeProvider {
             .await;
             input_sent |= outcome.input_sent;
 
-            // Nothing reached the child, so the seen-history checkpoint must
-            // stay put: the next request resends the full history.
+            // Keep admission separate from delivery. A user Stop consumes the
+            // input, while an unsent wake can still collect the held turn.
             if outcome.end == TurnEnd::CancelledBeforeSend {
                 // The continuation was not sent either; its wakes ask again,
                 // unless their follow-up already ran when the user stopped it.
@@ -442,14 +440,12 @@ impl ClaudeCodeProvider {
 
             let mut said = outcome.native_history.clone();
             let retry = unsent && exited && exit.recovers();
-            let saved = unsent
-                && exited
-                && !retry
-                && own_prompt
-                && !already_ran
-                && !outcome.steered
-                && crate::history::Unread::record(&messages, &prior, start + input.history_len)
-                    .is_some_and(|proof| self.save_unread(&mut state, proof).is_ok());
+            unread = (unsent && exited && own_prompt && !already_ran && !outcome.steered)
+                .then_some(start + input.history_len);
+            let saved = !retry
+                && unread.is_some_and(|start| {
+                    self.preserve_unread(&mut state, &messages, &prior, start)
+                });
             if !retry {
                 state.seeded = true;
                 let mut native = outcome.native_history;
@@ -460,7 +456,11 @@ impl ClaudeCodeProvider {
                         retry_after_secs: None,
                     });
                 }
-                let mut history = SeenHistory::new(&messages, native);
+                let mut history = state
+                    .admitted
+                    .take()
+                    .unwrap_or_else(|| SeenHistory::new(&messages, NativeHistory::default()));
+                history.native = native;
                 history.cancelled = outcome.end == TurnEnd::Cancelled;
                 history.unanswered = unanswered;
                 if start < messages.len() {

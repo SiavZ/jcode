@@ -242,7 +242,30 @@ pub fn session_launch_context(session_id: &str) -> jcode_provider_core::SessionL
     jcode_provider_core::SessionLaunchContext {
         env: session_env(session_id).into_iter().collect(),
         mcp_servers,
+        retained_messages: 0,
     }
+}
+
+/// Match stored rows after compaction and reminder injection. Message IDs
+/// stay in storage; their timestamps survive the conversion to provider input.
+pub(crate) fn turn_launch_context(
+    session: &crate::session::Session,
+    messages: &[crate::message::Message],
+) -> jcode_provider_core::SessionLaunchContext {
+    let mut context = session_launch_context(&session.id);
+    if let Some(id) = &session.retained_through
+        && let Some(end) = session.messages.iter().position(|m| &m.id == id)
+    {
+        let retained: std::collections::HashSet<_> = session.messages[..=end]
+            .iter()
+            .filter_map(|m| m.timestamp)
+            .collect();
+        context.retained_messages = messages
+            .iter()
+            .rposition(|m| m.timestamp.is_some_and(|t| retained.contains(&t)))
+            .map_or(0, |i| i + 1);
+    }
+    context
 }
 
 /// Owned snapshot of a session's client-supplied MCP servers.

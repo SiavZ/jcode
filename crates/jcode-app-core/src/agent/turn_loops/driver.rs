@@ -308,8 +308,9 @@ impl Agent {
             self.provider.bind_tool_approval(binding);
             self.provider.bind_session(&self.session.id);
             self.provider
-                .bind_session_context(&crate::session_env::session_launch_context(
-                    &self.session.id,
+                .bind_session_context(&crate::session_env::turn_launch_context(
+                    &self.session,
+                    send_messages,
                 ));
             self.provider.set_session_id(&self.session.id);
             self.provider

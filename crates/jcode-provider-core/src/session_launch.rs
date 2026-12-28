@@ -17,6 +17,8 @@ use std::collections::BTreeMap;
 /// Both maps may hold credentials, so `Debug` prints no env keys or values.
 #[derive(Clone, Default, PartialEq)]
 pub struct SessionLaunchContext {
+    /// Prefix of this request retained as transcript, never newly submitted input.
+    pub retained_messages: usize,
     /// Env overlay for tool subprocesses (`set_session_env`, ACP host env).
     pub env: BTreeMap<String, String>,
     /// Client MCP servers as Claude Code `mcpServers` entries keyed by name.
