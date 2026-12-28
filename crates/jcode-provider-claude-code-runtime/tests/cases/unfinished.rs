@@ -339,10 +339,11 @@ async fn limited_follow_up_before_a_compaction_is_dropped_silently() {
 }
 
 /// The first follow-up ends well, the next one dies with the child. Only the
-/// newest end counts, so the next account reports it, once. Also when it only
-/// starts after the next prompt was sent (`late`).
+/// newest end counts, so it is not over: the wake still in jcode's queue goes on
+/// with it on the next account, once. Also when it only starts after the next
+/// prompt was sent (`late`).
 #[tokio::test]
-async fn follow_up_that_dies_after_a_finished_one_is_reported() {
+async fn follow_up_that_dies_after_a_finished_one_goes_on_with_the_queued_wake() {
     for command in [
         "selfexit twice quiet",
         "selfexit twice",
@@ -352,19 +353,31 @@ async fn follow_up_that_dies_after_a_finished_one_is_reported() {
         let fake = Fake::new();
         let provider = two_accounts(&fake);
         let mut messages = vec![Message::user(command)];
-        wake_and_turn(&provider, &format!("session-fake-{command}"), &messages).await;
+        let session = format!("session-fake-{command}");
+        let (wake, _) = wake_and_turn(&provider, &session, &messages).await;
         messages.extend([Message::assistant_text("started"), Message::user("text")]);
         play(&fake, "text", "limit");
         let events = run_turn(&provider, &messages, None).await;
         assert_eq!(errors(&events).len(), 1, "{command}: {events:?}");
         stop_playing(&fake, "text");
         replay::use_account(&provider, "b");
-        for expected in [1, 0] {
-            messages.push(Message::user("text"));
-            let events = run_turn(&provider, &messages, None).await;
-            assert_eq!(reported(&events), expected, "{command}: {events:?}");
-            messages.push(Message::assistant_text(&text(&events)));
-        }
+        assert_eq!(sent(&fake), [command, "text", "text"], "{command}");
+        messages.push(Message::user("text"));
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(text(&events), "Hello from fake claude", "{command}");
+        assert_eq!(notices(&events), 0, "{command}: {events:?}");
+        assert!(!provider.is_stale_wake(&wake), "{command}: lost");
+        messages.extend([
+            Message::assistant_text(&text(&events)),
+            Message::user(&wake),
+        ]);
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(notices(&events), 1, "{command}: {events:?}");
+        assert!(errors(&events).is_empty(), "{command}: {events:?}");
+        let prompts = sent(&fake);
+        assert_eq!(prompts.len(), 5, "{command}: {prompts:?}");
+        assert!(prompts[4].contains("was replaced by this new one"));
+        assert!(provider.is_stale_wake(&wake), "{command}: goes on once");
         provider.shutdown().await;
     }
 }

@@ -151,6 +151,7 @@
 // ├── crates/jcode-provider-anthropic-runtime/tests/tenant_wire.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/account_refresh.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/background.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/probe.rs

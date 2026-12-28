@@ -6,6 +6,7 @@
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/control.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/history.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/process.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
@@ -32,10 +33,10 @@ mod protocol;
 mod steer;
 pub use approval::TurnApproval;
 use protocol::{
-    HEARTBEAT_AFTER, LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, await_result,
-    handle_control, interrupt, names_turn, refuse_pending_tools, result_is_ours,
+    EXIT_WAIT, HEARTBEAT_AFTER, LIMIT_RESULT_WAIT, PendingTools, Written, answer_tool_call,
+    await_result, handle_control, interrupt, names_turn, refuse_pending_tools, result_is_ours,
+    write_prompt,
 };
-pub(crate) use protocol::{report, report_exit};
 use steer::Steers;
 
 use std::collections::HashMap;
@@ -48,6 +49,7 @@ use jcode_provider_core::NativeToolResult;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
+use crate::exit::{FollowUp, Prompt};
 use crate::history::NativeHistory;
 use crate::process::{self, ChildEvent, ChildHandle};
 use crate::translate::{ClaudeCodeRateLimits, Translator};
@@ -75,21 +77,16 @@ pub struct TurnOutcome {
     pub produced_output: bool,
     /// Whether the child is still usable for the next turn.
     pub child_usable: bool,
-    /// The prompt never started: unsent, or still queued or unacknowledged
-    /// when the turn ended.
-    pub prompt_unseen: bool,
+    pub prompt: Prompt,
+    /// Claude Code's own follow-up, as the turn left it.
+    pub follow_up: FollowUp,
     /// The prompt ended well by itself, whatever became of a steer that the CLI
     /// ran after it.
     pub prompt_done: bool,
     /// The user's words were written to the CLI: the prompt, or a steer.
     pub input_sent: bool,
-    /// It adopted a follow-up that did nothing but talk, and nothing was
-    /// written to the CLI beside it.
-    pub only_talked: bool,
     /// It may have done more than talk.
     pub acted: bool,
-    /// So may a follow-up of Claude Code's own that had not ended.
-    pub follow_up_acted: bool,
     /// A steer was written to the CLI.
     pub steered: bool,
     /// The CLI stopped reading in the middle of the prompt, or the user stopped
@@ -106,12 +103,11 @@ impl TurnOutcome {
         Self {
             end,
             produced_output: false,
-            prompt_unseen: false,
+            prompt: Prompt::None,
+            follow_up: FollowUp::None,
             prompt_done: false,
             input_sent: false,
-            only_talked: false,
             acted: false,
-            follow_up_acted: false,
             steered: false,
             child_usable: true,
             prompt_cut: false,
@@ -191,7 +187,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut reported_session: Option<String> = None;
     let mut native_history = shown;
     let mut acted = false;
-    let mut follow_up_acted = false;
+    let mut follow_up = FollowUp::None;
 
     // Nothing left to adopt (a prompt already showed it): end quietly, so the
     // wake counts as seen. A prompt cancelled while it waited is never sent.
@@ -211,34 +207,28 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         return TurnOutcome::unanswered(end, native_history);
     }
 
+    // Set when the CLI cannot read the prompt any more. What it still said is
+    // read, until its exit or this moment.
+    let mut unread_until = None;
+    let mut input_sent = false;
     if let Some(user_line) = &user_line {
-        let write = tokio::time::timeout(process::WRITE_LIMIT, child.write(user_line));
-        let failed = tokio::select! {
-            biased;
-            written = write => match written {
-                Ok(Ok(())) => None,
-                Ok(Err(err)) => {
-                    let tail = child.stderr_tail();
-                    let tail = if tail.is_empty() { err.to_string() } else { tail };
-                    Some((TurnEnd::Exited(tail), false))
-                }
-                Err(_) => Some((TurnEnd::Exited(process::UNREAD.into()), true)),
-            },
-            _ = out.closed() => Some((TurnEnd::Cancelled, true)),
-        };
-        if let Some((end, prompt_cut)) = failed {
-            if prompt_cut {
-                // Half a line may be in the pipe, and the next one would join it.
-                child.shutdown().await;
+        input_sent = child.is_alive();
+        match write_prompt(child, user_line, out).await {
+            Written::Whole => {}
+            Written::Unread => {
+                unread_until = Some(tokio::time::Instant::now() + EXIT_WAIT);
+                queued = true;
             }
-            process::detach_turn(child, &mut line_rx).await;
-            return TurnOutcome {
-                prompt_unseen: !prompt_cut,
-                prompt_cut,
-                input_sent: true,
-                child_usable: false,
-                ..TurnOutcome::unanswered(end, native_history)
-            };
+            Written::Cut(end) => {
+                process::detach_turn(child, &mut line_rx).await;
+                return TurnOutcome {
+                    prompt: Prompt::MayHaveRun,
+                    prompt_cut: true,
+                    input_sent,
+                    child_usable: false,
+                    ..TurnOutcome::unanswered(end, native_history)
+                };
+            }
         }
     }
 
@@ -297,14 +287,17 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     && !names_turn(&line, &turn_uuid);
                 if self_started_line || foreign {
                     follow_up_done = crate::self_turn::follow_up_done(&line).unwrap_or(follow_up_done);
-                    follow_up_acted |= !crate::self_turn::only_talks(&line);
-                    follow_up_acted &= line["type"] != "result";
+                    follow_up = follow_up.after(&line);
                 }
                 let owner = (!adopt_only).then_some(turn_uuid.as_str());
                 if line["type"] == "result" && (foreign || !result_is_ours(child, &line, owner)) {
                     continue;
                 }
                 if line.get("type").and_then(Value::as_str) == Some("control_request") {
+                    // A dead process reads no answer, so nobody is asked.
+                    if unread_until.is_some() || !child.is_alive() {
+                        continue;
+                    }
                     let events = handle_control(child, &line, tools, Some((&approval, out)), &mut pending_tools).await;
                     if !emit_all(out, events, &mut native_history).await {
                         break TurnEnd::Cancelled;
@@ -370,6 +363,12 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     break TurnEnd::Finished;
                 }
             }
+            () = async {
+                match unread_until {
+                    Some(limit) => tokio::time::sleep_until(limit).await,
+                    None => std::future::pending().await,
+                }
+            } => break TurnEnd::Exited(child.stderr_tail()),
             Some(result) = results.recv() => {
                 last_activity = Instant::now();
                 answer_tool_call(child, &mut pending_tools, result).await;
@@ -402,9 +401,10 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     if follow_up_done {
         child.wake_tokens().take_unfinished();
     }
-    let only_talked = adopt_only && !steers.sent && !child.self_turns().acted;
     // Lines of an abandoned one were dropped, so they do not tell.
-    follow_up_acted |= child.self_turns().running_acted();
+    if child.self_turns().running() == Some(true) {
+        follow_up = FollowUp::Acted;
+    }
     let mut child_usable = !matches!(end, TurnEnd::Exited(_));
     if !child_usable && held.is_some() {
         // The prompt had its result; only the steer's run died with the CLI.
@@ -461,12 +461,15 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         // Shown output of Claude Code's own turn counts: a retry would store
         // a checkpoint without it.
         produced_output: translator.produced_output() || foreign_translator.produced_output(),
-        prompt_unseen: waiting,
+        prompt: match (adopt_only, waiting) {
+            (true, _) => Prompt::None,
+            (false, true) => Prompt::Unsent,
+            (false, false) => Prompt::MayHaveRun,
+        },
+        follow_up,
         prompt_done,
-        input_sent: !adopt_only || steers.sent,
-        only_talked,
+        input_sent: input_sent || steers.sent,
         acted,
-        follow_up_acted,
         steered: steers.sent,
         child_usable,
         prompt_cut: false,
@@ -475,7 +478,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     }
 }
 
-async fn emit_all(
+pub(crate) async fn emit_all(
     out: &mpsc::Sender<Result<StreamEvent>>,
     events: Vec<StreamEvent>,
     native_history: &mut NativeHistory,

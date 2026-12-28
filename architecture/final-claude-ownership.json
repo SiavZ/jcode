@@ -1199,6 +1199,29 @@
         {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json!"}
       ]
     },
+    "crates/jcode-provider-claude-code-runtime/src/exit.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "decision after a process exit",
+      "build_identity": "jcode-provider-claude-code-runtime",
+      "reusable": true,
+      "purpose": "Decide in one place what follows when the Claude Code process of a turn died.",
+      "invariants": "Send a prompt again only when it is proven unread, and never go on with a follow-up that may have acted.",
+      "public_api": ["Prompt", "FollowUp"],
+      "tests": ["crates/jcode-provider-claude-code-runtime/tests/cases/prompt_exit.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/text_exit.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/crash.rs"],
+      "registrations": ["lib.rs mod exit"],
+      "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "ChildHandle"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/prompt.rs", "kind": "static", "usage": "runtime", "evidence": "FOLLOW_UP_DIED, PROMPT_UNREAD"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/self_turn.rs", "kind": "static", "usage": "runtime", "evidence": "follow_up_done, only_talks"},
+        {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::logging::debug, jcode_base::logging::warn"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::Value"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::sync::atomic::Ordering"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync::mpsc"}
+      ]
+    },
     "crates/jcode-provider-claude-code-runtime/src/file_tool_routing.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",
@@ -1266,6 +1289,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/src/account_refresh.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod account_refresh", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/background.rs", "kind": "static", "usage": "runtime", "evidence": "mod background and SessionSlot"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/control.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod control", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/exit.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod exit", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/file_tool_routing.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod file_tool_routing", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/history.rs", "kind": "static", "usage": "runtime", "evidence": "mod history and SeenHistory"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/lifecycle.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod lifecycle", "relation": "module-declaration"},
@@ -1303,6 +1327,7 @@
       "tests": ["crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs", "crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs"],
       "registrations": ["lib.rs mod lifecycle"],
       "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/src/exit.rs", "kind": "static", "usage": "runtime", "evidence": "left_unread"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "active_instance"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "ChildHandle"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/process/launch.rs", "kind": "static", "usage": "runtime", "evidence": "spawn"},
@@ -1525,6 +1550,7 @@
       "tests": ["crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs", "crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs"],
       "registrations": ["lib.rs mod session_turn"],
       "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/src/exit.rs", "kind": "static", "usage": "runtime", "evidence": "Exit, FollowUp, Prompt, report, report_exit"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "approval_permission_mode"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/settings.rs", "kind": "static", "usage": "runtime", "evidence": "SpawnSpec"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/settings/launch_args.rs", "kind": "static", "usage": "runtime", "evidence": "effective_permission_mode"},
@@ -1740,6 +1766,7 @@
       "tests": ["crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs"],
       "registrations": ["lib.rs mod turn"],
       "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/src/exit.rs", "kind": "static", "usage": "runtime", "evidence": "FollowUp, Prompt"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/turn/approval.rs", "kind": "static", "usage": "runtime", "evidence": "mod approval and TurnApproval"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "mod protocol and handle_control"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/turn/steer.rs", "kind": "static", "usage": "runtime", "evidence": "mod steer and Steers"},
@@ -2175,6 +2202,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs", "kind": "declaration", "usage": "test", "evidence": "mod rewind", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/crash.rs", "kind": "declaration", "usage": "test", "evidence": "mod crash", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/own_settings.rs", "kind": "declaration", "usage": "test", "evidence": "mod own_settings", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/prompt_exit.rs", "kind": "declaration", "usage": "test", "evidence": "mod prompt_exit", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/text_exit.rs", "kind": "declaration", "usage": "test", "evidence": "mod text_exit", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs", "kind": "declaration", "usage": "test", "evidence": "mod unfinished", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs", "kind": "declaration", "usage": "test", "evidence": "mod usage_lifecycle", "relation": "module-declaration"},

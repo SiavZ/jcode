@@ -242,6 +242,16 @@ pub(super) fn play(fake: &Fake, word: &str, command: &str) {
     std::fs::write(fake.root.join(format!("play-{word}")), command).unwrap();
 }
 
+/// The turn ended with one error, which says that the prompt was not read, after
+/// the follow-up of the first child was reported once.
+pub(super) fn assert_unread(events: &[StreamEvent]) {
+    let errors = errors(events);
+    assert_eq!(errors.len(), 1, "{events:?}");
+    let told = errors[0].0.contains("did not read your last message");
+    assert!(told, "{errors:?}");
+    assert_eq!(reported(events), 1, "{events:?}");
+}
+
 pub(super) fn reported(events: &[StreamEvent]) -> usize {
     let lost = |event: &&StreamEvent| {
         matches!(event,

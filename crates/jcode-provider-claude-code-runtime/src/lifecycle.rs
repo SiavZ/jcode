@@ -5,6 +5,7 @@
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/control.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/file_tool_routing.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/probe.rs
@@ -214,6 +215,12 @@ impl ClaudeCodeProvider {
             append_system_prompt,
             adopts,
         } = request;
+        if let Some(child) = &state.child
+            && child.left_unread(adopts && !state.went_on)
+        {
+            state.outdated = true;
+            return Ok(child.clone());
+        }
         let plain_instance = self.active_instance();
         let instance = settings::with_account_token(plain_instance.clone()).await?;
         let login = current_login(&instance)?;

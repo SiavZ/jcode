@@ -6,6 +6,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/account_refresh.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/background.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/control.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/file_tool_routing.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/history.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
@@ -74,6 +75,7 @@ pub use probe::{ClaudeCodeIdentity, probe_instance};
 mod account_refresh;
 mod background;
 pub mod control;
+mod exit;
 mod file_tool_routing;
 mod history;
 pub mod process;
@@ -131,6 +133,9 @@ struct SessionState {
     /// A setting changed, and the child was kept only to show its follow-up. It
     /// gets no new input.
     outdated: bool,
+    /// jcode went on by itself after a process died. Since then the user sent no
+    /// prompt and no follow-up reached its own end.
+    went_on: bool,
 }
 
 /// Claude via the local Claude Code CLI.

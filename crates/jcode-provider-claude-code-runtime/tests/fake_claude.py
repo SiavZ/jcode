@@ -446,7 +446,7 @@ def turn(msg):
         # The CLI starts its own turn, which wakes the session, then ends it or dies.
         for i in range(sum(int(word) for word in words[1:2] if word.isdigit())):
             read("toolu_many%d" % i)
-        if "twice" in words: lifecycle("started")
+        if "twice" in words or "acks" in words: lifecycle("started")
         send(limit) if cmd == "selfwork" else read("toolu_open", None) if cmd == "selfopen" else assistant_text("started")
         park_until_interrupt(user_uuid) if cmd in ("selfstop", "selfopen") else result(user_uuid)
         time.sleep(0.3)
@@ -455,7 +455,7 @@ def turn(msg):
         # `twice`: dies when the next prompt is in. `late`: the second follow-up starts only then, too.
         if "late" in words: next_prompt()
         if "twice" in words: result(None), lifecycle("started") if "quiet" in words else assistant_text("second")
-        before_exit(words, state_dir, next_prompt, read)
+        before_exit(words, state_dir, next_prompt, read, control_request)
         os._exit(0)
     elif cmd == "racefollow":
         assistant_text("follow")

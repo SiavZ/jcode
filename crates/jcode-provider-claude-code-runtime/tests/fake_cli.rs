@@ -21,6 +21,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/own_settings.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/prompt_exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/steer.rs
@@ -69,6 +70,8 @@ mod late_host;
 mod own_settings;
 #[path = "cases/profile_sources.rs"]
 mod profile_sources;
+#[path = "cases/prompt_exit.rs"]
+mod prompt_exit;
 #[path = "cases/replay.rs"]
 mod replay;
 #[path = "cases/rewind.rs"]
@@ -378,11 +381,11 @@ async fn wake_after_an_unseen_exchange_keeps_it_for_the_next_prompt() {
     provider.shutdown().await;
 }
 
-/// The CLI's own follow-up was shown before the child died, so the prompt is
-/// not retried: the retry's checkpoint would lack that output. The prompt,
-/// still queued, never started, so the next request carries it.
+/// The CLI showed its own follow-up and died with the prompt still queued. That
+/// prompt never started, so it is sent once more. When the next child dies the
+/// same way, the error says it was not read, and the next request carries it.
 #[tokio::test]
-async fn exit_after_shown_follow_up_is_not_retried() {
+async fn exit_after_shown_follow_up_sends_the_unread_prompt_once_more() {
     let fake = Fake::new();
     let provider = fake.provider();
     run_turn(&provider, &[Message::user("text")], None).await;

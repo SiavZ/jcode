@@ -318,8 +318,8 @@ pub(super) async fn queued_exit(provider: &ClaudeCodeProvider, fake: &Fake) -> V
     ];
     let events = run_turn(provider, &messages, None).await;
     assert!(text(&events).contains("follow-up"), "{events:?}");
-    assert!(!errors(&events).is_empty(), "{events:?}");
-    assert_eq!(fake.launches().len(), 1, "no retry");
+    replay::assert_unread(&events);
+    assert_eq!(replay::sent(fake), ["text", "queuedexit", "queuedexit"]);
     messages.push(Message::assistant_text("follow-up"));
     messages.push(Message::user("echo-prompt"));
     run_turn(provider, &messages, None).await

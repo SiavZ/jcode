@@ -276,6 +276,19 @@ impl NativeHistory {
         self.text.bytes > 0
     }
 
+    /// Results for the calls a dead process left open. Without one jcode later
+    /// saves its own, and the session that went on would not recognize that.
+    pub(crate) fn end_open_calls(&self) -> Vec<StreamEvent> {
+        let ended = |id: &String| StreamEvent::ToolResult {
+            tool_use_id: id.clone(),
+            content:
+                "Claude Code exited before this tool reported a result. It may have taken effect."
+                    .into(),
+            is_error: true,
+        };
+        self.open_calls.iter().map(ended).collect()
+    }
+
     /// Whether an error ended the turn.
     pub(crate) fn errored(&self) -> bool {
         self.errored

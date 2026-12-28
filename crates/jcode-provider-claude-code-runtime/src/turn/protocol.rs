@@ -22,27 +22,47 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
+use super::TurnEnd;
 use super::approval::{Approval, TurnApproval};
 use crate::control::{self, McpAction};
-use crate::process::{ChildEvent, ChildHandle, INTERRUPT_GRACE};
+use crate::process::{self, ChildEvent, ChildHandle, INTERRUPT_GRACE};
 
-pub(crate) async fn report_exit(out: &mpsc::Sender<Result<StreamEvent>>, tail: &str) {
-    let detail = if tail.trim().is_empty() {
-        String::new()
-    } else {
-        format!(": {}", tail.trim())
-    };
-    report(out, format!("Claude Code exited unexpectedly{detail}")).await;
+/// How long the last output of a CLI that cannot read any more is waited for.
+pub(super) const EXIT_WAIT: Duration = Duration::from_secs(2);
+
+/// What became of writing a prompt.
+pub(super) enum Written {
+    Whole,
+    /// The CLI is gone, or closed its input, and did not read it.
+    Unread,
+    /// It stopped reading in the middle, or the user stopped the turn there.
+    Cut(TurnEnd),
 }
 
-pub(crate) async fn report(out: &mpsc::Sender<Result<StreamEvent>>, message: String) {
-    let error = StreamEvent::Error {
-        message,
-        retry_after_secs: None,
-    };
-    if out.send(Ok(error)).await.is_err() {
-        jcode_base::logging::debug("Claude Code error receiver closed");
+pub(super) async fn write_prompt(
+    child: &ChildHandle,
+    line: &Value,
+    out: &mpsc::Sender<Result<StreamEvent>>,
+) -> Written {
+    if !child.is_alive() {
+        return Written::Unread;
     }
+    let write = tokio::time::timeout(process::WRITE_LIMIT, child.write(line));
+    let end = tokio::select! {
+        biased;
+        written = write => match written {
+            Ok(Ok(())) => return Written::Whole,
+            Ok(Err(err)) => {
+                jcode_base::logging::warn(&format!("Claude Code: prompt not sent: {err:#}"));
+                return Written::Unread;
+            }
+            Err(_) => TurnEnd::Exited(process::UNREAD.into()),
+        },
+        _ = out.closed() => TurnEnd::Cancelled,
+    };
+    // Half a line may be in the pipe, and the next one would join it.
+    child.shutdown().await;
+    Written::Cut(end)
 }
 
 /// Bridged jcode tool calls awaiting results: call id -> (control request id, MCP JSON-RPC id).

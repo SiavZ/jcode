@@ -210,8 +210,8 @@
 // ├── ./src/cli/{dispatch_tests.rs, hot_exec.rs, provider_init.rs, provider_init_tests.rs, startup.rs, terminal.rs}
 // ├── ./src/cli/dispatch/{api_bridge.rs, default_launch.rs, server_commands.rs} ./src/cli/dispatch/tests/{server_lifecycle.rs}
 // ├── ./src/cli/hot_exec/{install_update.rs, restart.rs} ./src/cli/login/google/{transactional_tests.rs}
-// ├── ./src/cli/login/{tests.rs} ./src/cli/login/tests/{claude_code_reuse.rs, muse_login.rs, pending_login.rs}
-// ├── ./src/cli/provider_init/{auto_detection.rs, login_bootstrap.rs} ./src/cli/provider_init/tests/{explicit_credentials.rs}
-// ├── ./src/cli/provider_init/tests/{external_auth_consent.rs, profile_env.rs, runtime_init.rs}
+// ├── ./src/cli/login/{tests.rs} ./src/cli/login/tests/{claude_code_reuse.rs, claude_identity.rs, muse_login.rs}
+// ├── ./src/cli/login/tests/{pending_login.rs} ./src/cli/provider_init/{auto_detection.rs, login_bootstrap.rs}
+// ├── ./src/cli/provider_init/tests/{explicit_credentials.rs, external_auth_consent.rs, profile_env.rs, runtime_init.rs}
 // └── ./src/cli/tui_launch/{cloud_resume.rs}
 pub use jcode_core::env::*;

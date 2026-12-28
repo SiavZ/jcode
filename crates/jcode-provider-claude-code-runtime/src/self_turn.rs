@@ -8,6 +8,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-claude-code-runtime/src/self_turn.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/process.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
@@ -194,9 +195,10 @@ impl SelfTurns {
         self.partials_off && self.active && is(line, "stream_event")
     }
 
-    /// Whether a self-started turn still runs that may have done more than talk.
-    pub fn running_acted(&self) -> bool {
-        self.active && self.acted
+    /// Whether a self-started turn that has not ended may have done more than
+    /// talk. `None`: there is no such turn.
+    pub fn running(&self) -> Option<bool> {
+        self.active.then_some(self.acted)
     }
 
     /// Whether a self-started turn is held or still running.
@@ -307,6 +309,18 @@ impl WakeTokens {
     /// A turn took these up; their follow-up has not ended well (yet).
     pub fn leave_unfinished(&mut self, wakes: Vec<String>) {
         keep(&mut self.unfinished, wakes);
+    }
+
+    /// Their follow-up only talked and died beside a prompt. They are still in
+    /// jcode's queue, and their own turn goes on with it.
+    pub fn lose(&mut self, wakes: Vec<String>) {
+        self.unfinished.retain(|token| !wakes.contains(token));
+        keep(&mut self.lost, wakes);
+    }
+
+    /// Wakes in jcode's queue that no turn took up yet.
+    pub fn queued(&self) -> Vec<String> {
+        self.live.clone()
     }
 
     /// Take what is unfinished: it is finished, stopped, or its session gone.

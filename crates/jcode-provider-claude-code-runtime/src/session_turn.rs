@@ -4,6 +4,7 @@
 // crates/jcode-provider-claude-code-runtime/src/session_turn.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/history.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
@@ -34,6 +35,7 @@ use jcode_message_types::{Message, StreamEvent, ToolDefinition};
 use tokio::sync::mpsc;
 
 use super::{ClaudeCodeProvider, ClaudeCodeRateLimits};
+use crate::exit::{Exit, FollowUp, Prompt, report, report_exit};
 use crate::history::{NativeHistory, SeenHistory, after_earlier_prompts, newest_input_ran};
 use crate::lifecycle::ChildRequest;
 use crate::prompt::{
@@ -42,7 +44,7 @@ use crate::prompt::{
 };
 use crate::self_turn::only_wakes;
 use crate::settings::SessionStart;
-use crate::turn::{self, TurnEnd, TurnRequest, report, report_exit};
+use crate::turn::{self, TurnEnd, TurnRequest};
 
 impl ClaudeCodeProvider {
     #[allow(clippy::too_many_arguments)]
@@ -147,11 +149,11 @@ impl ClaudeCodeProvider {
         let mut shown = NativeHistory::default();
         let mut died_talking: Option<String> = None;
         let mut published: Option<String> = None;
-        // One automatic restart when the child died before producing output,
-        // or in a follow-up that had only talked.
+        // One automatic restart, when `Exit::recovers` allows it.
         for attempt in 0..2 {
             let mut state = self.state.lock().await;
             let previous = state.child.clone();
+            let after_exit = previous.as_ref().is_some_and(|child| !child.is_alive());
             let child = match self
                 .launch_child(&mut state, &request, input_sent, &out)
                 .await
@@ -283,6 +285,7 @@ impl ClaudeCodeProvider {
             }
             if let Some(text) = continue_lost {
                 adopt = false;
+                state.went_on |= after_exit;
                 input.texts = vec![text.into()];
             } else if !wakes.lost.is_empty() {
                 // A prompt or a live wake still runs. Alone, the follow-up
@@ -338,6 +341,7 @@ impl ClaudeCodeProvider {
             }
             // Not one of jcode's own messages: those only ask to go on.
             let own_prompt = !adopt && continue_lost.is_none() && start < messages.len();
+            state.went_on &= attempt > 0 || !own_prompt;
             let user_line =
                 (!adopt).then(|| prompt::user_line(&input, transcript.as_deref(), &turn_uuid));
 
@@ -361,6 +365,7 @@ impl ClaudeCodeProvider {
             };
             // This turn shows their follow-up, whose own end finishes them.
             child.wake_tokens().leave_unfinished(wakes.live.clone());
+            let queued = child.wake_tokens().queued();
             let outcome = turn::drive_turn(TurnRequest {
                 child: &child,
                 user_line,
@@ -403,28 +408,42 @@ impl ClaudeCodeProvider {
                 child.wake_tokens().leave_unfinished(wakes.lost);
             }
 
-            // Its session has the notification and all it did, so it can go on.
-            // Not on a branch the user may have left or after their Stop.
-            let can_go_on =
-                outcome.only_talked && continuous && !cancelled && outcome.session_id.is_none();
-            let spoken = can_go_on.then(|| outcome.native_history.clone());
+            // jcode's request to go on with a follow-up is part of that one.
+            let (sent, follow_up) = match continue_lost {
+                Some(_) if outcome.acted => (Prompt::None, FollowUp::Acted),
+                Some(_) => (Prompt::None, FollowUp::Talked),
+                None => (outcome.prompt, outcome.follow_up),
+            };
+            let cannot_ask = child.cannot_ask.load(Ordering::SeqCst);
+            let exit = Exit {
+                prompt: sent,
+                follow_up,
+                shown: outcome.produced_output,
+                acted: outcome.acted,
+                nameable: prompt::can_be_named(&input),
+                // Not on a branch the user may have left or after their Stop.
+                continuous: adopt && continuous && !cancelled && outcome.session_id.is_none(),
+                went_on: state.went_on,
+                replaceable: attempt == 0 && !cannot_ask && !outcome.steered,
+            };
+            state.went_on &= !(adopt && ended);
 
-            // The CLI names a prompt it starts. Any other that was written may
-            // have run, so it is not sent again when its child died in silence.
-            let silent = matches!(outcome.end, TurnEnd::Exited(_))
-                && !outcome.produced_output
-                && !outcome.prompt_done;
-            let may_have_run =
-                (silent || outcome.prompt_cut) && (own_prompt || go_on) && !outcome.prompt_unseen;
+            // A prompt that may have run is not sent again when its child died
+            // in silence. The next one is only told about it.
+            let exited = matches!(outcome.end, TurnEnd::Exited(_));
+            let unsent = outcome.prompt == Prompt::Unsent;
+            let silent = exited && !outcome.produced_output && !outcome.prompt_done;
+            let may_have_run = (silent || outcome.prompt_cut) && (own_prompt || go_on) && !unsent;
             if may_have_run {
                 unanswered = Some(from);
-            } else if ended || !go_on && !outcome.prompt_unseen {
+            } else if ended || !go_on && !unsent {
                 unanswered = None;
             }
 
-            // A prompt still queued when the child died never reached its
-            // transcript; the next request carries it again.
-            if !(outcome.prompt_unseen && matches!(outcome.end, TurnEnd::Exited(_))) {
+            let mut said = outcome.native_history.clone();
+            // An unsent prompt never reached the child's transcript; the next
+            // request carries it again.
+            if !(unsent && exited) {
                 state.seeded = true;
                 let mut native = outcome.native_history;
                 if let TurnEnd::Exited(tail) = &outcome.end {
@@ -454,45 +473,19 @@ impl ClaudeCodeProvider {
                 // another account cannot resume.
                 self.retire_child(dead).await;
             }
-            // A follow-up that may have acted ends with the error below: its
-            // wakes still in jcode's queue ask for nothing. One that only
-            // talked still goes on, also beside a prompt that acted.
-            let acted = outcome.follow_up_acted || continue_lost.is_some() && outcome.acted;
-            let spend_wakes = || acted.then(|| child.wake_tokens().take_unfinished());
-            match outcome.end {
-                TurnEnd::Finished
-                | TurnEnd::Cancelled
-                | TurnEnd::CancelledBeforeSend
-                | TurnEnd::RateLimited => return,
-                // The prompt may have run commands: it is never sent again.
-                TurnEnd::Exited(_) if child.cannot_ask.load(Ordering::SeqCst) => {
-                    spend_wakes();
-                    let message = "Claude Code was stopped: an app that approves its tool calls attached, and it could not be told to ask for approval. Send a message to continue.";
-                    return report(&out, message.into()).await;
-                }
-                TurnEnd::Exited(tail) => {
-                    let safe = !outcome.acted && !outcome.steered && prompt::can_be_named(&input);
-                    if attempt == 0 && silent && (!may_have_run || safe) {
-                        go_on |= may_have_run;
-                        jcode_base::logging::warn(&format!(
-                            "Claude Code exited mid-turn, restarting with --resume: {tail}"
-                        ));
-                        continue;
-                    }
-                    if attempt == 0
-                        && let Some(history) = spoken
-                    {
-                        jcode_base::logging::warn(&format!(
-                            "Claude Code exited while its own follow-up talked, going on with it: {tail}"
-                        ));
-                        shown = history;
-                        died_talking = Some(tail);
-                        continue;
-                    }
-                    spend_wakes();
-                    report_exit(&out, &tail).await;
-                    return;
-                }
+            let TurnEnd::Exited(tail) = outcome.end else {
+                return;
+            };
+            let settled = exit.settle(&child, queued, &tail, &mut state.went_on, &out);
+            if !settled.await {
+                return;
+            }
+            go_on |= may_have_run;
+            // A closed stream is seen before anything is sent.
+            turn::emit_all(&out, said.end_open_calls(), &mut said).await;
+            shown = said;
+            if sent == Prompt::None && exit.shown {
+                died_talking = Some(tail);
             }
         }
     }

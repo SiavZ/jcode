@@ -99,15 +99,21 @@ def start(argv, log_path, state_dir):
     return session_id, resume, model, "--mcp-config" in argv
 
 
-def before_exit(words, state_dir, next_prompt, read):
-    # What it did besides talking: a finished tool, an open one, or one whose
-    # input it was still writing.
+def before_exit(words, state_dir, next_prompt, read, control_request):
+    # What it did besides talking: a finished tool, an open one, one whose
+    # input it was still writing, a permission it asked for or a jcode tool.
     if "tool" in words: read("toolu_last")
     if "open" in words: read("toolu_last", None)
     if "writing" in words:
         send({"type": "stream_event", "parent_tool_use_id": None, "event": {
             "type": "content_block_start", "index": 1,
             "content_block": {"type": "tool_use", "id": "toolu_last", "name": "Bash", "input": {}}}})
+    if "asks" in words:
+        control_request({"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "true"},
+                         "tool_use_id": "toolu_last"})
+    if "calls" in words:
+        control_request({"subtype": "mcp_message", "server_name": "jcode", "message": {
+            "method": "tools/call", "jsonrpc": "2.0", "id": 9, "params": {"name": "echo", "arguments": {"text": "x"}}}})
     # `gated`: dies once `<state>/exit` exists.
     if "gated" in words:
         while not os.path.exists(os.path.join(state_dir, "exit")):

@@ -86,9 +86,10 @@
 // ├── ./src/cli/{dispatch.rs, login.rs, provider_init.rs, startup.rs} ./src/cli/dispatch/{server_lifecycle.rs}
 // ├── ./src/cli/login/{after_login.rs, azure.rs, openai_compatible.rs, scriptable.rs, tests.rs}
 // ├── ./src/cli/login/google/{transactional_tests.rs} ./src/cli/login/scriptable/{start.rs}
-// ├── ./src/cli/login/tests/{pending_login.rs} ./src/cli/provider_init/{api_key_consent.rs, auto_detection.rs}
-// ├── ./src/cli/provider_init/{login_bootstrap.rs, login_mapping.rs} ./src/cli/provider_init/tests/{choice_mapping.rs}
-// └── ./src/cli/provider_init/tests/{explicit_credentials.rs, external_auth_consent.rs, login_menu.rs, profile_env.rs}
+// ├── ./src/cli/login/tests/{claude_identity.rs, pending_login.rs} ./src/cli/provider_init/{api_key_consent.rs}
+// ├── ./src/cli/provider_init/{auto_detection.rs, login_bootstrap.rs, login_mapping.rs}
+// ├── ./src/cli/provider_init/tests/{choice_mapping.rs, explicit_credentials.rs, external_auth_consent.rs, login_menu.rs}
+// └── ./src/cli/provider_init/tests/{profile_env.rs}
 pub use jcode_provider_env::{
     load_api_key_from_env_or_config, load_env_value_from_config_file,
     load_env_value_from_env_or_config, register_api_key_fallback_resolver,

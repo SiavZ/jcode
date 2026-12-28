@@ -8,6 +8,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-claude-code-runtime/src/prompt.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/history_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
@@ -55,6 +56,13 @@ First check the actual current state (files, git, running processes, task output
 Then continue the unfinished work, or say briefly that nothing is left to do.";
 
 pub(crate) const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
+
+/// Shown when a follow-up died with its process and nothing goes on with it.
+pub(crate) const FOLLOW_UP_DIED: &str = "Claude Code exited while its own follow-up ran, and was restarted. The follow-up was not continued.";
+
+/// Said with an exit after which the prompt is not sent once more.
+pub(crate) const PROMPT_UNREAD: &str =
+    "It did not read your last message, which goes along with your next one.";
 
 /// Sent to a resumed session whose own follow-up was lost with its old child.
 pub(crate) const CONTINUE_LOST_FOLLOW_UP: &str = "A background task you started has finished; its notification is above. Continue from where you left off.";

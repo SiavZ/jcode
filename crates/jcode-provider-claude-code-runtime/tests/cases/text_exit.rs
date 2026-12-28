@@ -49,17 +49,18 @@ pub(super) async fn dies_having_acted(command: &str) {
 }
 
 /// The child dies in its own follow-up while a prompt that overtook the wake
-/// shows it. The exit is reported either way. The wake, still in jcode's queue,
-/// starts a turn only for a follow-up that did nothing but talk.
+/// shows it. A child that names its prompts proves that it did not start this
+/// one, which is then answered. Otherwise the exit is reported. The wake, still
+/// in jcode's queue, starts a turn only for a follow-up that did nothing but talk.
 #[tokio::test]
 async fn a_queued_wake_is_spent_by_a_follow_up_that_acted_and_died() {
-    for (command, acted) in [
-        ("selfexit gated", false),
-        ("selfexit tool gated", true),
-        ("selfexit open gated", true),
+    for (command, acted, answered) in [
+        ("selfexit gated", false, false),
+        ("selfexit tool gated", true, false),
+        ("selfexit open gated", true, false),
         // The first one ends well. The next starts, and dies, beside the prompt.
-        ("selfexit twice late", false),
-        ("selfexit twice late tool", true),
+        ("selfexit twice late", false, true),
+        ("selfexit twice late tool", true, true),
     ] {
         let fake = Fake::new();
         let provider = fake.provider();
@@ -78,17 +79,26 @@ async fn a_queued_wake_is_spent_by_a_follow_up_that_acted_and_died() {
                 std::fs::write(fake.root.join("exit"), "").unwrap();
             }
         }
-        assert_eq!(errors(&events).len(), 1, "{command}: {events:?}");
+        let failed = usize::from(!answered);
+        assert_eq!(errors(&events).len(), failed, "{command}: {events:?}");
+        let reply = text(&events);
+        assert_eq!(reply.contains("Hello from fake claude"), answered);
+        // A `gated` child dies without reading the prompt, a `late` one reads it.
+        let prompts = [command, "text", "text"];
+        let read = if answered { 3 } else { 1 };
+        assert_eq!(sent(&fake), prompts[..read], "{command}");
+        let told = usize::from(answered && acted);
+        assert_eq!(reported(&events), told, "{command}: {events:?}");
         assert_eq!(provider.is_stale_wake(&wake), acted, "{command}");
         provider.shutdown().await;
     }
 }
 
-/// The same for the turn that goes on with a lost follow-up: once it asked for
-/// a tool and died, no other wake of that follow-up asks again.
+/// A follow-up goes on by itself once. When that dies too, whether or not it
+/// asked for a tool, the exit is reported and no other wake of it asks again.
 #[tokio::test]
-async fn a_queued_wake_is_spent_by_a_continuation_that_acted_and_died() {
-    for (command, acted) in [("crash started", false), ("crash started asks", true)] {
+async fn a_queued_wake_is_spent_by_a_continuation_that_died() {
+    for command in ["crash started", "crash started asks"] {
         let fake = Fake::new();
         let provider = fake.provider();
         let session = format!("session-fake-continued-{command}");
@@ -99,7 +109,7 @@ async fn a_queued_wake_is_spent_by_a_continuation_that_acted_and_died() {
         let events = run_turn(&provider, &messages, None).await;
         assert_eq!(errors(&events).len(), 1, "{command}: {events:?}");
         assert_eq!(sent(&fake).len(), 2, "{command}: {events:?}");
-        assert_eq!(provider.is_stale_wake(&wake), acted, "{command}");
+        assert!(provider.is_stale_wake(&wake), "{command}");
         provider.shutdown().await;
     }
 }

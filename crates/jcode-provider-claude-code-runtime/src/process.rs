@@ -20,6 +20,7 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-claude-code-runtime/src/process.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/account_refresh.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/exit.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/probe.rs
@@ -206,7 +207,7 @@ pub struct ChildHandle {
     acknowledges_prompts: std::sync::atomic::AtomicBool,
     /// Being replaced: wakes it sends from now on cannot be shown. Set and
     /// read under the `wake_tokens` lock.
-    retired: std::sync::atomic::AtomicBool,
+    pub(crate) retired: std::sync::atomic::AtomicBool,
     /// Stops this child before a daemon reload execs.
     _reload_stop: Option<jcode_base::inherited_children::ReloadStopGuard>,
 }

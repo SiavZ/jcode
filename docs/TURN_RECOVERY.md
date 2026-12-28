@@ -55,20 +55,28 @@ finishes. Jcode calls this a follow-up.
   that comes meanwhile runs with the new setting in the resumed session. The
   follow-up stays in that session, and a message sent while it is shown waits
   for the end of the turn.
-- A second follow-up that dies with its process is reported as not continued,
-  also when an earlier one ended well.
-- A follow-up that used a tool, or may have, and then dies with its process while
-  a turn shows it ends with that error, once. No further turn is started for it,
-  also not by a wake that was already queued. The next prompt goes on in the same
-  session. If the process died before any turn showed the follow-up, no error was
-  reported, and its wake still asks the resumed session to go on.
+- When the process dies, the state of the follow-up decides, not whether a turn
+  had already shown it. One that only talked goes on in its own session. One that
+  used a tool or asked jcode for something, or may have, ends with one error, and
+  no wake that is still queued starts it again. Nothing it still asked for is put
+  to the user or run. The next prompt goes on in the same session.
+- A follow-up goes on by itself once in a row. If its process dies again, that is
+  reported and nothing goes on. A prompt of the user, or a follow-up that reaches
+  its own end, starts the count again.
+- A prompt beside a follow-up whose process dies is sent once more if the CLI
+  provably did not read it: it could not be written, or the CLI names the prompts
+  it starts and did not name this one. A follow-up that only talked goes on after
+  it with its own queued wake. If it may have acted, or no wake is left, jcode
+  says that it was not continued. If the next process dies too, the error says
+  that the message was not read, and it goes along with the next one. A prompt
+  that may have run beside a follow-up is not sent again: the exit is reported.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input.
 - A tool result that Jcode saved cut, because it is over 512 KiB, keeps the
   session and its follow-up. Results are compared by their first 256 KiB.
-- If the CLI dies before it shows anything, a prompt it never reported as
-  started is sent again, once. Any other prompt may have run. The next child is
+- Without a follow-up, the same proof decides about a prompt whose CLI died. Any
+  other prompt may have run. If nothing of it was shown, the next child is
   given it as context and told to check the current state and go on. If the CLI
   had asked for a tool, or the prompt cannot be passed on as context (an image, a
   slash command, a very long text), the exit is reported and nothing is sent.
