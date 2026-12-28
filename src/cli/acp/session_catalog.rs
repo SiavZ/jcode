@@ -113,7 +113,20 @@ impl AcpRuntime {
         );
         // Like session/new and load: a prompt of ours, or a T3 host between prompts, takes the copy's approvals.
         let planning = permission::set_tool_approval(&session, self.routes_idle_approvals()).await;
-        session.ui_state.lock().await.planning_mode = planning;
+        let confirmed = source.ui_state.lock().await.selected_route.clone();
+        let mut state = session.ui_state.lock().await;
+        state.planning_mode = planning;
+        // A fork can attach after discovery dropped the selected model. Keep
+        // only a confirmed selection the copy independently identifies.
+        if let Some(route) = confirmed
+            && state.on_claude_code()
+            && state.model.as_ref() == Some(&route.model)
+            && state.claude_code_method.as_ref() == Some(&route.api_method)
+            && state.selected_route.is_none()
+        {
+            state.select_route(Some(route));
+        }
+        drop(state);
         Ok(session)
     }
 }

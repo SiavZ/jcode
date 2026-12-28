@@ -140,6 +140,7 @@ const FAKE_FORK_CHILD: &str = "session_fake_fork_child";
 #[cfg(unix)]
 fn spawn_fake_acp_daemon(
     listener: tokio::net::UnixListener,
+    account: Option<&'static str>,
 ) -> tokio::sync::oneshot::Receiver<Value> {
     let (prompt_tx, prompt_rx) = tokio::sync::oneshot::channel::<Value>();
     let prompt_tx = Arc::new(std::sync::Mutex::new(Some(prompt_tx)));
@@ -169,6 +170,11 @@ fn spawn_fake_acp_daemon(
                         continue;
                     };
                     let response = match request["type"].as_str() {
+                        Some("get_model_catalog") if account.is_some() => json!({
+                            "type":"history", "id":id, "session_id":"fake", "messages":[],
+                            "provider_name":"Claude Code", "provider_model":"claude-opus-5-6",
+                            "account_labels":[{"provider":"claude-code","label":account,"pinned":true}]
+                        }),
                         Some("get_model_catalog") => json!({
                             "type": "history",
                             "id": id,
@@ -216,7 +222,7 @@ async fn forked_session_accepts_a_prompt_on_the_requesting_connection() {
     let socket = crate::server::socket_path();
     std::fs::create_dir_all(socket.parent().expect("socket parent")).expect("runtime dir");
     let listener = tokio::net::UnixListener::bind(&socket).expect("bind fake daemon");
-    let prompt_rx = spawn_fake_acp_daemon(listener);
+    let prompt_rx = spawn_fake_acp_daemon(listener, None);
 
     let runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
     runtime
@@ -419,5 +425,59 @@ async fn an_attach_names_its_route_and_keeps_the_questions_that_come_first() {
         }
         drop(session);
         assert_eq!(daemon.await.unwrap(), host || prompting);
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn fork_keeps_a_confirmed_route_missing_from_the_catalog() {
+    let _guard = crate::storage::lock_test_env();
+    for account in ["b", "a"] {
+        let _home = AcpTestHome::new();
+        let socket = crate::server::socket_path();
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        let _rx = spawn_fake_acp_daemon(listener, Some(account));
+        let runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
+        let source = runtime
+            .attach_to_copy("source".into(), "/tmp".into())
+            .await
+            .unwrap();
+        let route = serde_json::from_value(json!({
+            "model":"claude-opus-5-6","provider":"Claude Code (b)",
+            "api_method":"claude-code:b","available":true,"detail":""
+        }))
+        .unwrap();
+        let expected = {
+            let mut state = source.ui_state.lock().await;
+            state.select_route(Some(crate::provider::RouteSelection::from_model_route(
+                &route,
+            )));
+            state.current_model_id().unwrap()
+        };
+        runtime
+            .sessions
+            .lock()
+            .await
+            .insert("source".into(), Arc::new(source));
+        runtime
+            .handle_session_fork(JsonRpcMessage {
+                id: Some(json!(1)),
+                method: Some("session/fork".into()),
+                params: json!({"sessionId":"source"}),
+            })
+            .await
+            .unwrap();
+        let sessions = runtime.sessions.lock().await;
+        let child = sessions[FAKE_FORK_CHILD].ui_state.lock().await;
+        let mut response = json!({});
+        insert_session_configuration(&mut response, &child);
+        if account == "b" {
+            assert_eq!(response["models"]["currentModelId"], expected);
+            assert_eq!(response["configOptions"][0]["currentValue"], expected);
+        } else {
+            assert_ne!(child.current_model_id().unwrap(), expected);
+            assert_eq!(child.claude_code_method.as_deref(), Some("claude-code:a"));
+        }
     }
 }
