@@ -60,10 +60,8 @@ impl Provider for MultiProvider {
     }
 
     fn set_session_id(&self, session_id: &str) {
-        *self
-            .session_id
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(session_id.to_owned());
+        let mut id = self.session_id.write().unwrap_or_else(|p| p.into_inner());
+        *id = Some(session_id.to_owned());
     }
 
     fn catalog_sharing_identity(&self) -> Option<String> {
@@ -481,13 +479,15 @@ impl Provider for MultiProvider {
     }
 
     async fn reset_conversation_state(&self) -> Result<()> {
-        self.reset_existing_conversation_state().await
+        self.reset_existing_conversation_state(true).await
+    }
+
+    async fn reset_native_session(&self) -> Result<()> {
+        self.reset_existing_conversation_state(false).await
     }
 
     fn set_host_tool_executor_available(&self, available: bool) {
-        if let Some(provider) = self.claude_code_provider() {
-            provider.set_host_tool_executor_available(available);
-        }
+        self.with_claude_code(|p| p.set_host_tool_executor_available(available));
     }
 
     fn native_result_sender(&self) -> Option<NativeToolResultSender> {

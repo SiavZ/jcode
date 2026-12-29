@@ -162,7 +162,10 @@ impl Agent {
                 manager.set_budget(self.provider.input_token_limit());
                 manager.seed_restored_stored_messages_with(&self.session.messages);
             }
-            self.provider.reset_conversation_state().await?;
+            // The session owns transcript replacement. Clear and fork bind
+            // another id, rewind and undo invalidate proof in save_rewind.
+            // A deferred account or profile reset replaces only the CLI.
+            self.provider.reset_native_session().await?;
             self.provider_conversation_reset_pending = false;
             self.preserve_compaction_on_provider_reset = false;
         }

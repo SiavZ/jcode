@@ -2,9 +2,7 @@
 // Invariants: Whatever changed, the follow-up goes on once and the user sees no error. Its own prompt never runs again.
 use super::*;
 
-fn restored_beside(change: &str) {
-    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
-    let (cli, id) = (FakeCli::new(), idle_session());
+fn configure_accounts(cli: &FakeCli) {
     let other = cli.root.path().join("personal");
     let path = crate::storage::jcode_dir().unwrap().join("config.toml");
     let accounts = format!(
@@ -15,6 +13,12 @@ fn restored_beside(change: &str) {
     let config = std::fs::read_to_string(&path).unwrap() + &accounts;
     std::fs::write(path, config).unwrap();
     crate::config::Config::invalidate_cache();
+}
+
+fn restored_beside(change: &str) {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let (cli, id) = (FakeCli::new(), idle_session());
+    configure_accounts(&cli);
     if change == "profile" {
         let mut session = Session::load(&id).unwrap();
         session.agent_profile = Some(crate::agent_profile::AgentProfile {
@@ -69,4 +73,73 @@ fn a_restored_follow_up_goes_on_after_an_account_change() {
 #[test]
 fn a_restored_follow_up_goes_on_in_a_session_with_a_profile() {
     restored_beside("profile");
+}
+
+/// Only the native session changes. The first request is longer than the
+/// transcript budget, so a context copy cannot satisfy the delivery check.
+fn unread_after_switch(structured: bool) {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let (cli, id) = (FakeCli::new(), idle_session());
+    configure_accounts(&cli);
+    let fake = cli.clone();
+    let request = format!("text MOVE {} END", "x".repeat(30333));
+    let input = request.clone();
+    clocked_daemon(move |server| async move {
+        let mut client = idle(&server, &fake, &id).await;
+        fake.hang(ALL);
+        start_turn(&server, &id, &input).await;
+        fake.time_out(ALL).await;
+        client
+            .until(|e| {
+                matches!(
+                    e,
+                    ServerEvent::TurnStopped { .. } | ServerEvent::Error { .. }
+                )
+            })
+            .await;
+        assert!(Session::claude_unread_path(&id).unwrap().exists());
+        if structured {
+            client.send(&json!({"type":"set_route","id":9,"selection":{
+                "model":"claude-sonnet-5@20270708","runtime_key":{"kind":"claude-code","instance":"personal"},
+                "api_method":"claude-code:personal","provider_label":"Claude Code"}}).to_string()).await;
+            client
+                .until(|e| matches!(e, ServerEvent::ModelChanged { error: None, .. }))
+                .await;
+        } else {
+            client
+                .send(
+                    &json!({"type":"set_session_account","id":9,
+                "provider":"claude-code","label":"personal"})
+                    .to_string(),
+                )
+                .await;
+            client
+                .until(|e| matches!(e, ServerEvent::Done { id: 9 }))
+                .await;
+        }
+        for prompt in ["text unrelated", "text last"] {
+            start_turn(&server, &id, prompt).await;
+            client.until(done).await;
+        }
+    });
+    let sent = cli.prompts();
+    assert_eq!(sent.len(), 3);
+    assert_eq!(cli.delivered(&request), 1);
+    assert!(sent[1].1.contains(&format!(r"{request}\n\ntext unrelated")));
+    let argv = cli.read("argv.log");
+    let last = argv
+        .lines()
+        .rfind(|row| row.contains("--session-id=") || row.contains("--resume="))
+        .unwrap();
+    assert!(last.contains("--session-id="), "{last}");
+}
+
+#[test]
+fn unread_survives_manual_account_change() {
+    unread_after_switch(false);
+}
+
+#[test]
+fn unread_survives_structured_account_change() {
+    unread_after_switch(true);
 }

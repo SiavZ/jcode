@@ -310,6 +310,10 @@ impl Provider for JcodeProvider {
         self.inner.native_result_sender()
     }
 
+    async fn reset_native_session(&self) -> Result<()> {
+        self.inner.reset_native_session().await
+    }
+
     async fn reset_conversation_state(&self) -> Result<()> {
         self.inner.reset_conversation_state().await
     }

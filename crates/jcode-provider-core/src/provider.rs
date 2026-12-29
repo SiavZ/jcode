@@ -190,6 +190,12 @@ pub trait Provider: Send + Sync {
         Ok(())
     }
 
+    /// Replace the upstream session on the same transcript. A provider with
+    /// verified, undelivered input must leave it for the next turn to claim.
+    async fn reset_native_session(&self) -> Result<()> {
+        self.reset_conversation_state().await
+    }
+
     /// Discard continuation state after the caller replaces conversation history.
     ///
     /// The caller must first finish or cancel the foreground stream, then await

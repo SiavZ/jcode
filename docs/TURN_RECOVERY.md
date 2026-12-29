@@ -77,9 +77,11 @@ finishes. Jcode calls this a follow-up.
   Jcode saves the proven unread positions again, including earlier requests
   in that batch. The full input goes with the next request, even across a
   restart or intervening tool output. Transcript limits apply to context only.
-  A reset, cancellation or changed branch invalidates the record. If Jcode
-  cannot save or verify it, it asks the user to resend. A prompt that may have
-  run beside a follow-up is never sent again.
+  Changing the account on the same transcript retires the CLI and its resume
+  ID. The next turn still verifies and claims the saved input. Cancellation
+  or a changed branch invalidates the record. If Jcode cannot save or verify
+  it, it asks the user to resend. A prompt that may have run beside a
+  follow-up is never sent again.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input. A fork, rewind,

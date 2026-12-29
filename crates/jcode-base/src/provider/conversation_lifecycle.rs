@@ -28,7 +28,10 @@ impl MultiProvider {
         }
     }
 
-    pub(super) async fn reset_existing_conversation_state(&self) -> Result<()> {
+    pub(super) async fn reset_existing_conversation_state(
+        &self,
+        replace_history: bool,
+    ) -> Result<()> {
         // Do not create lazy providers or hold synchronous locks across awaits.
         let mut providers = Vec::new();
         for slot in [
@@ -64,7 +67,12 @@ impl MultiProvider {
         // discarded future alive until the user switches back to that provider.
         let mut errors = Vec::new();
         for provider in providers {
-            if let Err(error) = provider.reset_conversation_state().await {
+            let reset = if replace_history {
+                provider.reset_conversation_state()
+            } else {
+                provider.reset_native_session()
+            };
+            if let Err(error) = reset.await {
                 errors.push(format!("{}: {error:#}", provider.name()));
             }
         }

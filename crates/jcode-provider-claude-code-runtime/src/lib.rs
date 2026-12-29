@@ -230,6 +230,29 @@ impl ClaudeCodeProvider {
             .min(len)
     }
 
+    async fn reset_cli(&self, replace_history: bool) -> Result<()> {
+        let _turn_guard = self.turn_lock.lock().await;
+        let mut state = self.state.lock().await;
+        let child = state.child.take();
+        state.resume_id = None;
+        state.seeded = false;
+        // Proof belongs to the transcript. Only a branch change discards
+        // it. Claim and verify it under this same lock at the next launch.
+        if replace_history {
+            self.take_unread(&mut state)?;
+        }
+        state.hint_spent = true;
+        let tokens = self.wake_tokens.lock();
+        tokens.unwrap_or_else(|p| p.into_inner()).take_restored();
+        if let Some(child) = child {
+            jcode_base::logging::info("Claude Code: conversation reset, stopping the CLI");
+            self.retire_child(&child).await;
+        }
+        let mut results = self.result_rx.lock().await;
+        while results.try_recv().is_ok() {}
+        Ok(())
+    }
+
     fn unread_path(&self) -> Result<Option<PathBuf>> {
         let session = self.jcode_session.lock().unwrap_or_else(|p| p.into_inner());
         let Some(id) = session.as_ref() else {
