@@ -48,6 +48,10 @@ async fn daemon_metadata_committed_warning_is_visible_and_does_not_report_reject
         }],
     );
     source.save().unwrap();
+    let journal = crate::session::session_journal_path(&source.id).unwrap();
+    let mut padding = vec![b' '; 530_000];
+    padding.push(b'\n');
+    std::fs::write(journal, padding).unwrap();
     let stub = Session::load_startup_stub(&source.id).unwrap();
     let agent = Arc::new(Mutex::new(Agent::new_with_session(
         Arc::new(MetadataProvider),
@@ -55,10 +59,6 @@ async fn daemon_metadata_committed_warning_is_visible_and_does_not_report_reject
         stub,
         None,
     )));
-    let journal = crate::session::session_journal_path(&source.id).unwrap();
-    let mut padding = vec![b' '; 530_000];
-    padding.push(b'\n');
-    std::fs::write(journal, padding).unwrap();
     let members = Arc::new(RwLock::new(HashMap::new()));
     let (tx, mut rx) = mpsc::unbounded_channel();
     handle_rename_session(

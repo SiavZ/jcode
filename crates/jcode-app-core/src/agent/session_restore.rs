@@ -124,7 +124,11 @@ impl Agent {
         let assign_start = Instant::now();
         // A failed load must leave the current Agent and its concurrency lease
         // alive. Close it only after the replacement is ready to install.
-        self.mark_closed_for_replacement();
+        // Reopening our own id keeps its execution owner. Saving a Closed
+        // copy now would immediately invalidate the revision we just read.
+        if self.session.id != session_id {
+            self.mark_closed_for_replacement();
+        }
         if let Some(provider) = candidate {
             self.provider = provider;
         }

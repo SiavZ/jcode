@@ -196,7 +196,8 @@ async fn pins_restored_on_resume() {
     );
     assert_eq!(*provider.failover.lock().unwrap(), Some(false));
 
-    // Attaching a live Agent to the persisted session restores it too.
+    // A replacement may attach once the previous owner releases the session.
+    drop(agent);
     let provider2 = PinProvider::new(None);
     let provider2_dyn: Arc<dyn Provider> = Arc::new(provider2.clone());
     let registry2 = Registry::new(provider2_dyn.clone()).await;

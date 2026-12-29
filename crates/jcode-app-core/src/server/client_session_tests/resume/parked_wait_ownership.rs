@@ -304,8 +304,9 @@ fn a_stop_the_disk_refuses_is_told_and_works_when_repeated() {
             let failed = std::cell::Cell::new(false);
             client
                 .until(|event| {
-                    if let ServerEvent::Notification { message, .. } = event {
-                        failed.set(failed.get() || message.contains("Stop it again"));
+                    if let ServerEvent::Error { id: 2, message, .. } = event {
+                        failed.set(message.contains("Retry Stop"));
+                        return true;
                     }
                     matches!(event, ServerEvent::Interrupted)
                 })
@@ -341,7 +342,7 @@ fn closing_an_unloaded_session_fails_while_the_disk_keeps_its_wait() {
             std::fs::set_permissions(&waits, std::fs::Permissions::from_mode(mode)).unwrap();
             let answer = |event: &ServerEvent| match event {
                 ServerEvent::Error { id: 9, .. } => !closes,
-                ServerEvent::Done { id: 9 } => closes,
+                ServerEvent::SessionRetired { id: 9 } => closes,
                 _ => false,
             };
             Client::open(&server, &close).await.until(answer).await;

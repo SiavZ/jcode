@@ -71,8 +71,9 @@ fn agent_metadata_failure_restores_fields_and_environment_then_retry_succeeds() 
     );
     agent.session.save().unwrap();
     let path = crate::session::session_path(agent.session_id()).unwrap();
-    let bytes = std::fs::read(&path).unwrap();
-    std::fs::remove_file(&path).unwrap();
+    // Restore the original revision after simulating an unwritable path.
+    let original = path.with_extension("original");
+    std::fs::rename(&path, &original).unwrap();
     std::fs::create_dir(&path).unwrap();
     let env = serde_json::to_value(&agent.session.env_snapshots).unwrap();
     assert!(
@@ -88,7 +89,7 @@ fn agent_metadata_failure_restores_fields_and_environment_then_retry_succeeds() 
         env
     );
     std::fs::remove_dir(&path).unwrap();
-    std::fs::write(&path, bytes).unwrap();
+    std::fs::rename(original, &path).unwrap();
     agent.rename_session_title(Some("real".into())).unwrap();
     assert_eq!(
         crate::session::Session::load(agent.session_id())

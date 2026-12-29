@@ -191,6 +191,7 @@ async fn resumed_session_keeps_turn_identity_until_new_input() {
     original.run_turn(false).await.unwrap();
     let session_id = original.session.id.clone();
     let anchor = original.session.model_usage_turn_id.clone();
+    drop(original);
     let mut resumed = usage_agent(false).await;
     resumed.session = crate::session::Session::load(&session_id).unwrap();
     assert_eq!(resumed.session.model_usage_turn_id, anchor);

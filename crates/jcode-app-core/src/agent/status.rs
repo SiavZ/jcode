@@ -122,29 +122,49 @@ impl Agent {
 
     /// The input after the last assistant message, newest first and reminders
     /// aside. `None` stands for a block that is not text.
-    fn pending_input(&self) -> impl Iterator<Item = Option<&str>> {
+    fn pending_input(&self) -> impl Iterator<Item = (&str, Option<&str>)> {
         self.session
             .messages
             .iter()
             .rev()
             .take_while(|message| message.role == Role::User)
-            .flat_map(|message| message.content.iter().rev())
-            .map(|block| match block {
-                ContentBlock::Text { text, .. } => Some(text.as_str()),
-                _ => None,
+            .flat_map(|message| {
+                message.content.iter().rev().map(move |block| {
+                    let text = match block {
+                        ContentBlock::Text { text, .. } => Some(text.as_str()),
+                        _ => None,
+                    };
+                    (message.id.as_str(), text)
+                })
             })
-            .filter(|text| {
+            .filter(|(_, text)| {
                 !text.is_some_and(|text| text.trim_start().starts_with("<system-reminder>"))
             })
     }
 
     /// The provider wakes the pending turn shows, if it has no prompt of its
     /// own. Any other block (an image, a tool result) is real input.
-    pub fn pending_wakes(&self) -> Vec<&str> {
+    fn pending_wakes(&self) -> Vec<(&str, &str)> {
         self.pending_input()
-            .map(|text| text.filter(|text| jcode_message_types::is_provider_wake(text)))
+            .map(|(id, text)| {
+                text.filter(|text| jcode_message_types::is_provider_wake(text))
+                    .map(|wake| (id, wake))
+            })
             .collect::<Option<_>>()
             .unwrap_or(vec![])
+    }
+
+    /// Only a validated parked wait may recover the wake after restart.
+    /// Restore both the provider token and its original transient row.
+    pub(crate) fn restore_wait_wakes(&mut self) {
+        let mut rows = Vec::new();
+        for (id, wake) in self.pending_wakes() {
+            self.provider.take_back_wake(wake);
+            if rows.last().map(String::as_str) != Some(id) {
+                rows.push(id.to_owned());
+            }
+        }
+        self.claude_transient = rows;
     }
 
     pub fn pending_input_has_wake(&self) -> bool {
@@ -153,7 +173,7 @@ impl Agent {
 
     /// Whether the pending turn collects what the provider's process holds.
     pub fn newest_input_is_wake(&self) -> bool {
-        let newest = self.pending_input().next().flatten();
+        let newest = self.pending_input().next().and_then(|(_, text)| text);
         newest.is_some_and(jcode_message_types::is_provider_wake)
     }
 

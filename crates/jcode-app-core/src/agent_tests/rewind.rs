@@ -334,27 +334,9 @@ fn turn_start_behind_a_stalled_save_leaves_the_runtime_responsive() {
         );
         agent.append_user_context_message("first", vec![]).unwrap();
         agent.session.save().unwrap();
-        let mut copy = agent.session.clone();
-        copy.add_message(Role::User, vec![rewind_text("stalled")]);
-        // Opening a FIFO for append blocks until a reader arrives.
-        let journal = crate::session::session_journal_path(agent.session_id()).unwrap();
-        let _ = std::fs::remove_file(&journal);
-        assert!(
-            jcode_env::command("mkfifo")
-                .arg(&journal)
-                .status()
-                .unwrap()
-                .success()
-        );
-        let ownership = crate::storage::jcode_dir()
-            .unwrap()
-            .join("session_write_locks")
-            .join(format!("{}.lock", agent.session_id()));
-        let stalled_save = std::thread::spawn(move || copy.save());
-        let save_stalled = (0..100).any(|_| {
-            std::thread::sleep(Duration::from_millis(50));
-            std::fs::File::open(&ownership).is_ok_and(|file| file.try_lock().is_err())
-        });
+        // A writer holding this real save lock need not alter the files.
+        // Replacing a journal with a FIFO would invalidate the revision.
+        let writer = crate::session::Session::lock_persistence(agent.session_id()).unwrap();
 
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -380,21 +362,12 @@ fn turn_start_behind_a_stalled_save_leaves_the_runtime_responsive() {
         let turn_waited =
             !turn.is_finished() && calls.load(std::sync::atomic::Ordering::SeqCst) == 0;
 
-        // Release the save before anything can fail. Moving the FIFO away
-        // first gives the turn a normal journal.
-        let released = journal.with_extension("released");
-        std::fs::rename(&journal, &released).unwrap();
-        let (line_tx, line) = channel();
-        std::thread::spawn(move || line_tx.send(std::fs::read_to_string(released)));
-        let line = line.recv_timeout(wait);
+        drop(writer);
         let turn = runtime.block_on(async { tokio::time::timeout(wait, turn).await });
         runtime.shutdown_timeout(wait);
 
-        assert!(save_stalled, "the journal open did not stall");
         assert!(timer_ran, "turn start stopped the timer: {streaming}");
         assert!(turn_waited, "the turn did not wait for the save");
-        line.unwrap().unwrap();
-        stalled_save.join().unwrap().unwrap();
         turn.unwrap().unwrap().unwrap();
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }

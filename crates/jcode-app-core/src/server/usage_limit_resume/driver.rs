@@ -340,9 +340,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
                 held = Some(guard);
                 continue;
             }
-            for wake in guard.pending_wakes() {
-                guard.provider_handle().take_back_wake(wake);
-            }
+            guard.restore_wait_wakes();
         }
         match plan.kind {
             ResumeKind::UsageLimit => quota_used += 1,

@@ -190,6 +190,7 @@ fn api_route_with_saved_pin_stays_api_through_sync_model_and_resume() {
     let fresh = Agent::new(Arc::clone(&provider), Registry::empty());
     assert_eq!(fresh.session.provider_key.as_deref(), Some("claude-api"));
     let resumed_provider: Arc<dyn Provider> = Arc::new(crate::provider::MultiProvider::new_fast());
+    drop(agent);
     let mut resumed = Agent::new_with_session(
         Arc::clone(&resumed_provider),
         Registry::empty(),
@@ -269,6 +270,7 @@ fn api_route_with_saved_pin_stays_api_through_sync_model_and_resume() {
     let api_saved = Session::load(&resumed.session.id).unwrap();
     let api_resumed_provider: Arc<dyn Provider> =
         Arc::new(crate::provider::MultiProvider::new_fast());
+    drop(resumed);
     let api_resumed = Agent::new_with_session(
         Arc::clone(&api_resumed_provider),
         Registry::empty(),

@@ -24,7 +24,32 @@ fn daemon_children_preserve_full_configuration_and_reset_source_ownership() {
     let home = tempfile::tempdir().unwrap();
     let previous = jcode_env::var_os("JCODE_HOME");
     crate::env::set_var("JCODE_HOME", home.path());
+    use crate::provider::external::{OpenRouterRuntimeSpec, register_openrouter_factory};
+    register_openrouter_factory(|spec| match spec {
+        OpenRouterRuntimeSpec::NamedProfile { name, config } => Ok(std::sync::Arc::new(
+            jcode_provider_openrouter_runtime::OpenRouterProvider::new_named_openai_compatible(
+                &name, &config,
+            )?,
+        )),
+        _ => anyhow::bail!("only named profiles here"),
+    });
     let result = std::panic::catch_unwind(|| {
+        std::fs::write(
+            home.path().join("config.toml"),
+            r#"
+[providers.custom-provider]
+type = "openai-compatible"
+auth = "bearer"
+api_key = "fixture"
+base_url = "http://127.0.0.1:1/local"
+default_model = "future-model"
+model_catalog = false
+[[providers.custom-provider.models]]
+id = "future-model"
+"#,
+        )
+        .unwrap();
+        crate::config::Config::invalidate_cache();
         let mut parent = Session::create(None, None);
         parent.model = Some("future-model".into());
         parent.provider_key = Some("custom-provider".into());
@@ -51,6 +76,12 @@ fn daemon_children_preserve_full_configuration_and_reset_source_ownership() {
             }],
         );
         parent.save().unwrap();
+        assert!(clone_split_session(&parent.id, None).is_err());
+        let config = crate::config::config();
+        parent.gateway_binding = crate::provider_catalog::configured_gateway_binding(
+            &config.providers["custom-provider"],
+        );
+        parent.save().unwrap();
         let mut unsaved = parent.clone();
         unsaved.reasoning_effort = Some("low".into());
         unsaved.context_cap = Some(1000);
@@ -64,6 +95,7 @@ fn daemon_children_preserve_full_configuration_and_reset_source_ownership() {
                 "model",
                 "provider_key",
                 "route_api_method",
+                "gateway_binding",
                 "reasoning_effort",
                 "context_cap",
                 "account_pins",
@@ -88,6 +120,8 @@ fn daemon_children_preserve_full_configuration_and_reset_source_ownership() {
             crate::session_env::remove_session_env(id);
         }
     });
+    register_openrouter_factory(|_| anyhow::bail!("no OpenRouter runtime in this test binary"));
+    crate::config::Config::invalidate_cache();
     match previous {
         Some(value) => crate::env::set_var("JCODE_HOME", value),
         None => crate::env::remove_var("JCODE_HOME"),
