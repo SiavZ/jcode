@@ -381,7 +381,14 @@ pub fn configured_gateway_binding(profile: &crate::config::NamedProviderConfig) 
 /// Compare actual request destinations without retaining a URL or any key.
 /// Reject ambiguous bases instead of ignoring potentially significant fields.
 pub fn gateway_binding(protocol: &str, endpoint: &str) -> Option<String> {
-    let url = url::Url::parse(endpoint).ok()?;
+    let url = match url::Url::parse(endpoint) {
+        Ok(url) => url,
+        Err(error) => {
+            // The URL may contain a credential. ParseError only describes the failure.
+            crate::logging::warn(&format!("Cannot identify gateway endpoint ({error})"));
+            return None;
+        }
+    };
     if !matches!(url.scheme(), "http" | "https")
         || !url.username().is_empty()
         || url.password().is_some()
