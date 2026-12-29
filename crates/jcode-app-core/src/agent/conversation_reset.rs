@@ -172,17 +172,9 @@ impl Agent {
         Ok(())
     }
 
-    pub(crate) fn has_unread_input(id: &str) -> Result<bool> {
-        Ok(Session::claude_unread_path(id)?.try_exists()?)
-    }
-
-    /// The launch failed before a write and the turn has already unwound.
-    /// No later prompt may treat the abandoned batch as fresh after restart.
-    pub(crate) fn stop_unread_input(&mut self) -> Result<()> {
-        if Self::has_unread_input(&self.session.id)? {
-            self.session.commit_input_boundary()?;
-        }
-        Ok(())
+    pub(crate) fn retirement_session(&mut self) -> Result<&mut Session> {
+        self.ensure_execution_owner()?;
+        Ok(&mut self.session)
     }
 
     /// Clear conversation history

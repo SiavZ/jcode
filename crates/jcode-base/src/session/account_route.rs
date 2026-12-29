@@ -24,10 +24,10 @@ impl Session {
                     || k.starts_with("openai-compatible:")
                     || (!self.externally_stored
                         && !self.has_serverless_route()
-                        && !matches!(
-                            k,
-                            "serverless" | "acp" | "auto" | "unknown" | "mock" | "test"
-                        )
+                        && !matches!(k, "serverless" | "acp" | "auto" | "unknown" | "jcode")
+                        // A provider with its own runtime key has no gateway
+                        // alias. Named transports have Claude/OpenRouter here.
+                        && !self.env_snapshots.last().is_some_and(|s|s.provider.eq_ignore_ascii_case(k))
                         && jcode_provider_core::oauth_account_label(k).is_none()
                         && !k.starts_with("claude-code:")
                         && jcode_provider_core::parse_provider_hint(k).is_none()

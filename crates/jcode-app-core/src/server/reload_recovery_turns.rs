@@ -178,8 +178,13 @@ pub(in crate::server) fn stopped(session_id: &str, retry: bool) {
 
 /// The session was closed and no client shows it. That ends its continuation
 /// like a stop, also one that is still owed and that no turn runs yet.
+#[cfg(test)]
 pub fn session_closed(session_id: &str) {
-    let result = locked(|turns| {
+    warn_failed(session_id, "close", try_session_closed(session_id));
+}
+
+pub(in crate::server) fn try_session_closed(session_id: &str) -> Result<()> {
+    locked(|turns| {
         if let Some(turn) = turns.get_mut(session_id) {
             (turn.settles, turn.continues) = (None, false);
         }
@@ -187,8 +192,7 @@ pub fn session_closed(session_id: &str) {
             Some(record) if !record.finished => deliver(session_id, Some(SESSION_CLOSED), true),
             _ => Ok(()),
         }
-    });
-    warn_failed(session_id, "close", result);
+    })
 }
 
 fn settle(session_id: &str, turn: &mut RecoveryTurn, ended: bool) -> Result<()> {

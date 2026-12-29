@@ -386,13 +386,6 @@ impl Agent {
         let start_message_index = self.message_count();
         self.fire_turn_start_hook("chat");
         let result = Box::pin(self.run_reserved_turn_streaming_mpsc(lease, event_tx)).await;
-        if self.on_claude_code()
-            && !continues_turn
-            && !jcode_message_types::is_provider_wake(&user_message)
-            && lease.was_interrupted(&self.graceful_shutdown)
-        {
-            self.session.commit_input_boundary()?;
-        }
         self.fire_turn_end_hook(&result, turn_started_at, start_message_index);
         result
     }

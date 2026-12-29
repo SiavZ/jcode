@@ -125,7 +125,13 @@ pub(in crate::server) fn fork_mobile_session(
 /// `clone_for_fork` already appended the fork notice, so this is `Session::save_fork`
 /// without a second notice: every user fork keeps its independent plan and env.
 fn save_fork_child(parent: &Session, child: &mut Session) -> anyhow::Result<()> {
-    if child.needs_gateway_check() {
+    // A copy has no environment snapshots yet. Check the original runtime
+    // identity for an unchanged route, including removed legacy profiles.
+    if child.needs_gateway_check()
+        && (parent.needs_gateway_check()
+            || child.provider_key != parent.provider_key
+            || child.gateway_binding.is_some())
+    {
         child.restore_gateway(&crate::provider::MultiProvider::new_fast())?;
     }
     child.save()?;

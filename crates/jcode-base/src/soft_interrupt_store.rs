@@ -428,7 +428,12 @@ pub fn holds_completion(queued: &[SoftInterruptMessage], task_id: &str) -> bool 
 
 pub fn clear(session_id: &str) -> Result<()> {
     let _guard = LOCK.lock().unwrap_or_else(|error| error.into_inner());
-    write(session_id, &[])
+    write(session_id, &[])?;
+    #[cfg(unix)]
+    if dir_path()?.try_exists()? {
+        std::fs::File::open(dir_path()?)?.sync_all()?;
+    }
+    Ok(())
 }
 
 /// Drop persisted interrupts whose caller id is in `client_ids`, returning the

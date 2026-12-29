@@ -99,9 +99,7 @@ impl Agent {
         let mut session = Session::load_for_resume(session_id)?;
         let restores_default_model = session.model.is_none();
         let checked = session.needs_gateway_check()
-            || session.parent_id.is_some()
-                && session.model.is_some()
-                && session.provider_key.is_some();
+            || session.parent_id.is_some() && session.retained_through.is_some();
         let candidate = if checked {
             let provider = self.provider_fork();
             crate::server::restore_fork_route(&mut session, provider.as_ref())?;

@@ -12,9 +12,6 @@
 use super::session_wire::not_sent;
 use super::*;
 
-/// Each waits up to the control timeout for the wire.
-const CLOSE_RETRIES: usize = 3;
-
 impl AcpRuntime {
     pub(super) async fn handle_session_new(&self, message: JsonRpcMessage) -> Result<()> {
         let Some(id) = message.id else {
@@ -366,82 +363,64 @@ impl AcpRuntime {
                 return Ok(());
             }
         };
-        if let Some(session) = self.sessions.lock().await.remove(&session_id) {
-            session.cancel_requested.store(true, Ordering::SeqCst);
-            session.cancel_notify.notify_waiters();
-            let cancel = session_close::close_request(session.next_id(), &session_id);
-            if let Err(error) = session.send(&cancel).await {
-                self.client.cancel_session(&session_id);
-                // Beside the dispatcher: the other sessions must not wait.
-                let runtime = self.clone();
-                tokio::spawn(async move {
-                    if let Err(error) = runtime
-                        .finish_close(id, session_id, session, cancel, error)
-                        .await
-                    {
-                        crate::logging::warn(&format!("ACP close was not answered: {error:#}"));
-                    }
-                });
-                return Ok(());
-            }
-        } else if let Err(error) = session_close::close_unattached(&session_id).await {
-            crate::logging::warn(&format!("ACP close of {session_id} failed: {error:#}"));
-            // A kept wait would send the closed session's request again.
-            if let Err(error) = crate::server::stop_pending_resume(&session_id) {
-                self.client.cancel_session(&session_id);
-                let message = format!("Failed to stop the session's turn: {error:#}");
+        let session = self.sessions.lock().await.get(&session_id).cloned();
+        if let Some(session) = session {
+            if session.closing.swap(true, Ordering::SeqCst) {
                 return self
-                    .write_error_value(id, JSONRPC_SERVER_ERROR, message)
+                    .write_error_value(
+                        id,
+                        JSONRPC_SERVER_ERROR,
+                        "Session is already closing".into(),
+                    )
                     .await;
             }
-        }
-        self.client.cancel_session(&session_id);
-        self.write_result(id, json!({})).await?;
-        Ok(())
-    }
-
-    /// Deliver a close's cancel the busy wire refused. If that fails the turn
-    /// still runs: say so, and keep the session so that it can be closed again.
-    async fn finish_close(
-        &self,
-        id: Value,
-        session_id: String,
-        session: Arc<DaemonSession>,
-        cancel: Request,
-        error: anyhow::Error,
-    ) -> Result<()> {
-        let mut result = Err(error);
-        for _ in 0..CLOSE_RETRIES {
-            // Opened again: this cancel could hit the new prompt.
-            if !matches!(&result, Err(error) if not_sent(error))
-                || self.sessions.lock().await.contains_key(&session_id)
-            {
-                break;
+            session.cancel_requested.store(true, Ordering::SeqCst);
+            session.cancel_notify.notify_waiters();
+            self.client.cancel_session(&session_id);
+            let runtime = self.clone();
+            tokio::spawn(async move {
+                let result = session.close_attached().await;
+                let reply = match result {
+                    Ok(()) => {
+                        let mut sessions = runtime.sessions.lock().await;
+                        if sessions
+                            .get(&session_id)
+                            .is_some_and(|s| Arc::ptr_eq(s, &session))
+                        {
+                            sessions.remove(&session_id);
+                        }
+                        drop(sessions);
+                        runtime.write_result(id, json!({})).await
+                    }
+                    Err(error) => {
+                        session.closing.store(false, Ordering::SeqCst);
+                        runtime
+                            .write_error_value(
+                                id,
+                                JSONRPC_SERVER_ERROR,
+                                format!("Failed to close session: {error:#}"),
+                            )
+                            .await
+                    }
+                };
+                if let Err(error) = reply {
+                    crate::logging::warn(&format!("ACP close reply failed: {error:#}"));
+                }
+            });
+            Ok(())
+        } else {
+            match session_close::close_unattached(&session_id).await {
+                Ok(()) => self.write_result(id, json!({})).await,
+                Err(error) => {
+                    self.write_error_value(
+                        id,
+                        JSONRPC_SERVER_ERROR,
+                        format!("Failed to close session: {error:#}"),
+                    )
+                    .await
+                }
             }
-            result = session.send(&cancel).await;
         }
-        // That daemon is gone. The next one, or its files, may still have the turn.
-        if let Err(error) = &result
-            && daemon_events::daemon_connection_lost(error)
-            && !self.sessions.lock().await.contains_key(&session_id)
-        {
-            result = session_close::close_unattached(&session_id).await;
-        }
-        let Err(error) = result else {
-            return self.write_result(id, json!({})).await;
-        };
-        crate::logging::warn(&format!(
-            "ACP close did not stop the turn of session {session_id}: {error:#}"
-        ));
-        let mut sessions = self.sessions.lock().await;
-        sessions.entry(session_id).or_insert(session);
-        drop(sessions);
-        self.write_error_value(
-            id,
-            JSONRPC_SERVER_ERROR,
-            format!("Failed to stop the session's turn: {error:#}"),
-        )
-        .await
     }
 }
 

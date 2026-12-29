@@ -177,6 +177,7 @@ pub(super) fn swarm_descendants(
 /// `swarm stop` removes the worker's session entry and swarm membership. A
 /// worker that was mid-turn kept its own `Arc<Agent>` and went on generating
 /// and writing files for minutes, with no handle left to stop it by.
+#[cfg(test)]
 pub(super) fn cancel_active_turns(session_id: &str) -> usize {
     let signals = crate::turn_cancel_registry::active_turn_signals(session_id);
     for signal in &signals {

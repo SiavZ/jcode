@@ -29,6 +29,8 @@ impl DaemonSession {
             writer: Mutex::new(writer),
             next_request_id: AtomicU64::new(next_request_id),
             active_prompt_id: std::sync::Mutex::new(None),
+            close_reply: Default::default(),
+            closing: AtomicBool::new(false),
             deferred: Default::default(),
             control_owner: Mutex::new(()),
             cancel_notify: tokio::sync::Notify::new(),
@@ -197,7 +199,8 @@ impl DaemonSession {
                     | Request::SetToolApproval { enabled: false, .. }
                     // Restore the ordinary idle route even after a cancelled full-access prompt.
                     | Request::SetToolApproval { id: 0, full_access: false, .. }
-            ) && self.cancel_requested.load(Ordering::SeqCst)
+            ) && (self.cancel_requested.load(Ordering::SeqCst)
+                || self.closing.load(Ordering::SeqCst))
             {
                 anyhow::bail!("ACP request cancelled before send");
             }
@@ -215,7 +218,14 @@ impl DaemonSession {
         let line = json.as_bytes();
         let first = tokio::time::timeout_at(deadline, writer.write(line))
             .await
-            .map_err(|_| anyhow::Error::new(NotSent))??;
+            .map_err(|_| anyhow::Error::new(NotSent))?
+            .map_err(|e| {
+                if matches!(request, Request::Cancel { close: Some(_), .. }) {
+                    anyhow::Error::new(e).context(session_close::WriteFailed)
+                } else {
+                    e.into()
+                }
+            })?;
         if first == 0 {
             return Err(std::io::Error::from(std::io::ErrorKind::WriteZero).into());
         }
@@ -307,7 +317,7 @@ impl DaemonSession {
     /// Read one frame to the back of the deferred queue, with its turn signals.
     /// `only_if_empty`: a reader that waited behind a draining write takes what
     /// that write queued first.
-    async fn queue_wire_frame(&self, only_if_empty: bool) -> Result<()> {
+    pub(super) async fn queue_wire_frame(&self, only_if_empty: bool) -> Result<()> {
         let mut line = self.wire_frame.lock().await;
         if only_if_empty
             && !self
@@ -328,6 +338,9 @@ impl DaemonSession {
         let line = String::from_utf8(std::mem::take(&mut *line))?;
         let event = serde_json::from_str(&line)
             .with_context(|| format!("failed to decode Jcode daemon event: {}", line.trim_end()))?;
+        if self.accept_close_reply(&event) {
+            return Ok(());
+        }
         let events = {
             let mut turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
             // The daemon tells the other attached clients when one starts a turn.

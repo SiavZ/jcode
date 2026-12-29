@@ -54,7 +54,7 @@ pub(in crate::server) async fn handle_comm_stop(
     event_counter: &Arc<std::sync::atomic::AtomicU64>,
     swarm_event_tx: &broadcast::Sender<SwarmEvent>,
     soft_interrupt_queues: &SessionInterruptQueues,
-    swarm_mutation_runtime: &SwarmMutationRuntime,
+    _swarm_mutation_runtime: &SwarmMutationRuntime,
 ) {
     // Stopping is authorized per-target by ownership (the requester is the
     // target's spawner or a transitive ancestor) rather than by the swarm-level
@@ -128,6 +128,29 @@ pub(in crate::server) async fn handle_comm_stop(
         return;
     }
 
+    let slot = sessions.reserve_vacant(&target_session).await;
+    let result = async {
+        if slot.existing().await.is_none() {
+            slot.ensure_vacant()?;
+        }
+        crate::server::closed_session::reserved(
+            &target_session,
+            sessions,
+            soft_interrupt_queues,
+            true,
+        )
+        .await
+    }
+    .await;
+    if let Err(error) = result {
+        if client_event_tx
+            .send(crate::server::closed_session::response(id, Err(error)))
+            .is_err()
+        {
+            crate::logging::debug("Swarm stop response receiver disconnected");
+        }
+        return;
+    }
     let attached_clients = fanout_session_event(
         swarm_members,
         &target_session,
@@ -139,20 +162,6 @@ pub(in crate::server) async fn handle_comm_stop(
     if attached_clients == 0 {
         crate::logging::debug("Swarm stop target has no attached client to notify");
     }
-
-    let mutation_key = request_key(&req_session_id, "stop", &[swarm_id, target_session.clone()]);
-    let Some(mutation_state) = begin_or_replay(
-        swarm_mutation_runtime,
-        &mutation_key,
-        "stop",
-        &req_session_id,
-        id,
-        client_event_tx,
-    )
-    .await
-    else {
-        return;
-    };
 
     // Capture the closing observer before lifecycle cleanup forgets its identity.
     // Stopping publishes no status update of its own.
@@ -185,20 +194,13 @@ pub(in crate::server) async fn handle_comm_stop(
             },
         );
     }
-    // Whoever opens the stopped worker later must not run its cut turn again.
-    crate::server::end_closed_session(&target_session).await;
-    // Cancel the worker's in-flight turn before its handles are removed, or it
-    // keeps generating and editing files with nothing left to stop it by.
-    crate::server::swarm::cancel_active_turns(&target_session);
-
     let removed_agent = crate::server::remove_session_entry(sessions, &target_session).await;
     let removed_live_agent = removed_agent.is_some();
-    let mut deferred_identity_cleanup = false;
     if let Some(agent_arc) = removed_agent {
-        crate::server::closed_session::end_loaded(&target_session, soft_interrupt_queues).await;
         remove_session_interrupt_queue(soft_interrupt_queues, &target_session).await;
         remove_background_tool_signal(&target_session);
-        if let Ok(mut agent) = agent_arc.try_lock() {
+        {
+            let mut agent = agent_arc.lock().await;
             agent.mark_closed();
             let memory_enabled = agent.memory_enabled();
             let transcript = if memory_enabled {
@@ -216,38 +218,9 @@ pub(in crate::server) async fn handle_comm_stop(
                     working_dir,
                 );
             }
-        } else {
-            // The agent was mid-turn so its lock was busy; still record that
-            // the session is closed, or it looks alive on disk forever (and
-            // reload keeps re-announcing awaits on it).
-            if let Ok(mut session) =
-                crate::server::run_blocking_io(|| crate::session::Session::load(&target_session))
-            {
-                session.mark_closed();
-                // save_prepared: a worker stopped before it wrote any message
-                // must still persist Closed (plain save skips empty sessions).
-                if let Err(error) = session.save_prepared() {
-                    crate::logging::warn(&format!(
-                        "stop {target_session}: failed to persist closed status: {error}"
-                    ));
-                }
-            }
-            deferred_identity_cleanup = true;
-            let stopped_session = target_session.clone();
-            let stopped_agent = Arc::clone(&agent_arc);
-            crate::runtime_activity::spawn(async move {
-                let mut agent = stopped_agent.lock().await;
-                if agent.session_id() == stopped_session {
-                    agent.mark_closed();
-                }
-                crate::hooks::forget_swarm_identity(&stopped_session);
-            });
         }
     }
-    if !deferred_identity_cleanup {
-        crate::hooks::forget_swarm_identity(&target_session);
-    }
-
+    crate::hooks::forget_swarm_identity(&target_session);
     let (removed_swarm_id, removed_name) = {
         let mut members = swarm_members.write().await;
         if let Some(member) = members.remove(&target_session) {
@@ -294,12 +267,16 @@ pub(in crate::server) async fn handle_comm_stop(
     .await;
 
     let response = if removed_live_agent || removed_swarm_id.is_some() {
-        PersistedSwarmMutationResponse::Done
+        ServerEvent::Done { id }
     } else {
-        PersistedSwarmMutationResponse::Error {
+        ServerEvent::Error {
+            id,
             message: format!("Unknown session '{target_session}'"),
             retry_after_secs: None,
+            server_resumes: false,
         }
     };
-    finish_request(swarm_mutation_runtime, &mutation_state, response).await;
+    if client_event_tx.send(response).is_err() {
+        crate::logging::debug("Swarm stop response receiver disconnected");
+    }
 }

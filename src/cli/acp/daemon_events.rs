@@ -319,20 +319,10 @@ impl AcpRuntime {
                     {
                         let mut sessions = self.sessions.lock().await;
                         let current = sessions.get(&old.session_id);
-                        if !current.is_some_and(|current| Arc::ptr_eq(current, old)) {
-                            let closed = current.is_none();
-                            drop(sessions);
-                            // The daemon took this connection for another client
-                            // and let the session live on when it was closed.
-                            if closed {
-                                let id = session.next_id();
-                                let close = session_close::close_request(id, &old.session_id);
-                                if let Err(error) = session.send(&close).await {
-                                    crate::logging::warn(&format!(
-                                        "ACP close was not delivered: {error:#}"
-                                    ));
-                                }
-                            }
+                        if old.closing.load(Ordering::SeqCst)
+                            || old.cancel_requested.load(Ordering::SeqCst)
+                            || !current.is_some_and(|current| Arc::ptr_eq(current, old))
+                        {
                             return None;
                         }
                         sessions.insert(session.session_id.clone(), Arc::clone(&session));

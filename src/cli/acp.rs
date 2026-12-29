@@ -168,6 +168,8 @@ struct DaemonSession {
     writer: Mutex<WriteHalf>,
     next_request_id: AtomicU64,
     active_prompt_id: std::sync::Mutex<Option<u64>>,
+    close_reply: std::sync::Mutex<Option<session_close::Reply>>,
+    closing: AtomicBool,
     deferred: std::sync::Mutex<std::collections::VecDeque<ServerEvent>>,
     control_owner: Mutex<()>,
     cancel_notify: tokio::sync::Notify,

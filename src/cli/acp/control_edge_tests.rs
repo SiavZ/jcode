@@ -223,7 +223,7 @@ async fn session_close_wakes_catalog_prompt_and_releases_reader() {
             .run_prompt(json!(1), prompt, "/models".into(), vec![], None)
             .await
     });
-    let (reader, _writer) = peer.into_split();
+    let (reader, mut writer) = peer.into_split();
     let mut reader = BufReader::new(reader);
     let mut line = String::new();
     reader.read_line(&mut line).await.unwrap();
@@ -235,14 +235,23 @@ async fn session_close_wakes_catalog_prompt_and_releases_reader() {
         })
         .await
         .unwrap();
+    line.clear();
+    reader.read_line(&mut line).await.unwrap();
+    let cancel: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(cancel["type"], "cancel");
+    let reply = json!({"type":"session_retired","id":cancel["id"]});
+    writer
+        .write_all(format!("{reply}\n").as_bytes())
+        .await
+        .unwrap();
     tokio::time::timeout(Duration::from_secs(1), task)
         .await
         .unwrap()
         .unwrap()
         .unwrap();
     assert!(!session.prompt_running.load(Ordering::SeqCst));
+    session_close::wait_removed(&runtime).await;
     assert!(session.reader.try_lock().is_ok());
-    assert!(!runtime.sessions.lock().await.contains_key("fixture"));
 }
 
 /// What a daemon stop leaves for a session whose prompt it cut.
@@ -428,7 +437,6 @@ fn close() -> JsonRpcMessage {
     }
 }
 
-/// F-B9-2: a busy wire once lost the `Cancel`, and the close still succeeded.
 #[tokio::test]
 async fn a_close_on_a_busy_wire_still_stops_the_turn_or_says_it_did_not() {
     let (session, runtime, mut requests, mut replies) = busy_session().await;
@@ -436,8 +444,9 @@ async fn a_close_on_a_busy_wire_still_stops_the_turn_or_says_it_did_not() {
     runtime.handle_session_close(close()).await.unwrap();
     drop(busy);
     assert_eq!(next(&mut requests).await["type"], "cancel");
-    assert_eq!(next(&mut replies).await["result"], json!({}));
-    assert!(runtime.sessions.lock().await.is_empty());
+    // Delivery without a receipt cannot establish retirement.
+    assert!(next(&mut replies).await["error"].is_object());
+    assert!(runtime.sessions.lock().await.contains_key("fixture"));
 
     let (session, runtime, _requests, mut replies) = busy_session().await;
     let _busy = session.writer.lock().await;
@@ -446,8 +455,6 @@ async fn a_close_on_a_busy_wire_still_stops_the_turn_or_says_it_did_not() {
     assert!(runtime.sessions.lock().await.contains_key("fixture"));
 }
 
-/// R3D-4: the daemon stopped and cut the thread's prompt. The user closes the
-/// thread before the bridge is attached again: nothing may run the prompt later.
 #[cfg(unix)]
 #[tokio::test]
 #[expect(clippy::await_holding_lock, reason = "env lock spans the test")]

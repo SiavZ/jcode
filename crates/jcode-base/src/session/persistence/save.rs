@@ -119,6 +119,17 @@ impl Session {
     /// Explicit rewind is allowed to remove the first prompt, including leaving
     /// an empty transcript. Ordinary saves retain their accidental-wipe guard.
     pub(crate) fn save_rewind(&mut self) -> Result<()> {
+        self.write_rewind(false)
+    }
+
+    /// Keep a close fenced in the existing rewind transaction until all
+    /// continuation stores have accepted their part. A reader cannot finish it.
+    pub fn begin_retirement(&mut self) -> Result<()> {
+        self.retain_as_context();
+        self.write_rewind(true)
+    }
+
+    fn write_rewind(&mut self, closing: bool) -> Result<()> {
         let _ownership = Self::lock_persistence(&self.id)?;
         let _save_guard = SAVES_IN_FLIGHT
             .read()
@@ -144,6 +155,11 @@ impl Session {
         self.updated_at = Utc::now();
         let journal_path = session_journal_path_from_snapshot(&path);
         self.guard_snapshot_shrink(&path, &journal_path);
+        if closing {
+            let pending = rewind_pending_path(&path);
+            storage::write_json_secret(&pending, &("retire", &*self))?;
+            return storage::sync_written(&[&pending]);
+        }
         storage::write_json_secret(&rewind_pending_path(&path), self)?;
         storage::sync_written(&[&rewind_pending_path(&path)])?;
         finish_pending_rewind_unlocked(&path)?;

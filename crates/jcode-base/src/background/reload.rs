@@ -305,9 +305,7 @@ impl BackgroundTaskManager {
             let mut entries = match read_pending_completions(&path).await {
                 Ok(entries) => entries,
                 Err(error) => {
-                    // The next daemon cannot read it either, so it wakes nobody.
-                    crate::logging::warn(&format!("Cannot load reload completions: {error:#}"));
-                    return Ok(());
+                    return Err(error);
                 }
             };
             let mut changed = false;
@@ -318,6 +316,7 @@ impl BackgroundTaskManager {
             }
             if changed {
                 write_pending_completions(path.clone(), entries).await?;
+                crate::storage::sync_written(&[&path])?;
             }
             anyhow::Ok(())
         }

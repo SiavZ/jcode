@@ -105,7 +105,9 @@ pub(super) async fn one_shot_request<T>(
     request: &Request,
     mut pick: impl FnMut(ServerEvent) -> Option<Result<T>>,
 ) -> Result<T> {
-    let stream = crate::server::connect_socket(&crate::server::socket_path()).await?;
+    let stream = crate::server::connect_socket(&crate::server::socket_path())
+        .await
+        .map_err(|error| error.context(session_close::ConnectFailed))?;
     let (reader, mut writer) = stream.into_split();
     let mut line = serde_json::to_string(request)?;
     line.push('\n');

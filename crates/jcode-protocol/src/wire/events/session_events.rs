@@ -156,6 +156,11 @@ macro_rules! session_events {
             #[serde(rename = "done")]
             Done { id: u64 },
 
+            /// A correlated session close, including closing just one shared
+            /// view. Older daemons only sent Done before durable cleanup.
+            #[serde(rename = "session_retired")]
+            SessionRetired { id: u64 },
+
             /// A context-only user message was appended and persisted. This is distinct
             /// from `done`: no model turn was started and no turn boundary should be
             /// emitted to API clients.

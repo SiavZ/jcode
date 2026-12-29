@@ -119,6 +119,10 @@ fn finish_pending_rewind_unlocked(snapshot: &Path) -> Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error.into()),
     };
+    anyhow::ensure!(
+        !bytes.starts_with(b"["),
+        "Interrupted session close. Retry close before reopening."
+    );
     let session: Session = serde_json::from_slice(&bytes)?;
     // Once the pending snapshot exists this branch is committed. Recovery
     // must finish invalidating the old proof before exposing the new snapshot.

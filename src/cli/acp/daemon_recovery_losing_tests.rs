@@ -252,11 +252,10 @@ async fn late_client_follows_a_continuation_that_already_runs() {
     assert!(shown.contains("invoice sent"), "{shown}");
 }
 
-/// R3D-4: the user closes the thread while the bridge reattaches. The daemon
-/// sees that new connection as another client, so it must hear of the close.
+/// A stale connection cannot acknowledge or apply a close to a new owner.
 #[tokio::test]
 #[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
-async fn a_close_while_the_bridge_reattaches_reaches_the_daemon() {
+async fn a_close_while_the_bridge_reattaches_cannot_claim_success() {
     let _env = crate::storage::lock_test_env();
     let _restore = RestoreSocket(jcode_env::var_os("JCODE_SOCKET"));
     let dir = tempfile::tempdir().unwrap();
@@ -298,23 +297,9 @@ async fn a_close_while_the_bridge_reattaches_reaches_the_daemon() {
     };
     runtime.handle_session_close(close).await.unwrap();
     let mut replies = BufReader::new(replies).lines();
-    let answer_other = async {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let (read, mut write) = stream.into_split();
-            if let Some(line) = BufReader::new(read).lines().next_line().await.unwrap() {
-                let request: Value = serde_json::from_str(&line).unwrap();
-                send_line(&mut write, json!({"type":"done","id":request["id"]})).await;
-            }
-        }
-    };
-    tokio::select! {
-        () = answer_other => {}
-        reply = replies.next_line() => {
-            let reply: Value = serde_json::from_str(&reply.unwrap().unwrap()).unwrap();
-            assert_eq!(reply["result"], json!({}), "{reply}");
-        }
-    }
+    let reply: Value = serde_json::from_str(&replies.next_line().await.unwrap().unwrap()).unwrap();
+    assert!(reply["error"].is_object(), "{reply}");
+    assert!(runtime.sessions.lock().await.contains_key("fixture"));
 
     let history = json!({"type":"history","id":1,"session_id":"fixture","messages":[]});
     send_line(&mut write, history).await;
@@ -337,7 +322,8 @@ async fn a_close_while_the_bridge_reattaches_reaches_the_daemon() {
     assert!(reattach.await.unwrap().is_none());
     // Types only: a request can carry the environment with its credentials.
     let types: Vec<_> = asked.iter().map(|request| &request["type"]).collect();
-    let last = asked.last().unwrap();
-    assert_eq!(last["type"], "cancel", "the daemon was not told: {types:?}");
-    assert_eq!(last["close"], "fixture");
+    assert!(
+        !types.iter().any(|kind| **kind == "cancel"),
+        "late close: {types:?}"
+    );
 }

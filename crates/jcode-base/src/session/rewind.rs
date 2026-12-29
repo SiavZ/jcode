@@ -152,3 +152,39 @@ impl Session {
         result
     }
 }
+
+impl Session {
+    /// Called only by the owner under the execution lock. An ordinary pending
+    /// rewind has no remaining app cleanup and is recovered by the normal load.
+    pub fn pending_retirement(id: &str) -> anyhow::Result<Option<Self>> {
+        let path = super::session_path(id)?.with_extension("rewind-pending.json");
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        let bytes = std::fs::read(path)?;
+        if !bytes.starts_with(b"[") {
+            return Ok(None);
+        }
+        let (op, session): (String, Session) = serde_json::from_slice(&bytes)?;
+        anyhow::ensure!(
+            op == "retire" && session.id == id,
+            "Invalid pending retirement"
+        );
+        Ok(Some(session))
+    }
+
+    pub fn finish_retirement(&mut self) -> anyhow::Result<()> {
+        let lock = Self::lock_persistence(&self.id)?;
+        let pending = super::session_path(&self.id)?.with_extension("rewind-pending.json");
+        let retired = Self::pending_retirement(&self.id)?
+            .ok_or_else(|| anyhow::anyhow!("Missing pending retirement"))?;
+        crate::storage::write_json_secret(&pending, &retired)?;
+        crate::storage::sync_written(&[&pending])?;
+        // Now a normal pending rewind. Recovery after a crash is idempotent.
+        let saved = Self::load_persistence_locked(&self.id, &lock)?;
+        self.updated_at = saved.updated_at;
+        self.reset_persist_state(true);
+        self.fence_execution_copy();
+        Ok(())
+    }
+}

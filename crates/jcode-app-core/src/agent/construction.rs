@@ -380,7 +380,16 @@ impl Agent {
         agent.session.ensure_initial_session_context_message();
         agent.sync_memory_dedup_state_from_session();
         agent.seed_compaction_from_session();
-        agent.log_env_snapshot("attach");
+        if agent.execution_lock.is_none()
+            && agent.session.needs_execution_lock()
+            && crate::session::session_exists(agent.session_id())
+        {
+            // A provisional session bearing an existing id cannot write over
+            // the published owner before admission has been decided.
+            agent.log_env_snapshot_unsaved("attach");
+        } else {
+            agent.log_env_snapshot("attach");
+        }
         agent.fire_session_lifecycle_hook("session_start", "attach");
         agent.begin_concurrency_tracking();
         crate::telemetry::begin_session_with_parent(

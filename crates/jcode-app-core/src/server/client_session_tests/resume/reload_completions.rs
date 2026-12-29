@@ -432,7 +432,7 @@ fn a_close_ends_the_wake_a_reload_kept() {
                     .await;
             } else {
                 // As the ACP bridge does.
-                crate::server::end_closed_session(&session).await;
+                crate::server::end_closed_session(&session).await.unwrap();
             }
         });
         assert_eq!(recorded(), [(id.clone(), false), (OTHER.to_string(), true)]);
