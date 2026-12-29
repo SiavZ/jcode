@@ -136,7 +136,7 @@ pub(in crate::server) async fn handle_clear_session(
         .await;
     // A cleared lane kept its route and effort only when the connection's own
     // provider happened to hold them (1.12.2026: lanes lost effort on clear).
-    new_agent.inherit_model_choice_from(&*agent.lock().await);
+    let inherited = new_agent.inherit_model_choice_from(&*agent.lock().await);
 
     if client_selfdev {
         new_registry.register_selfdev_tools().await;
@@ -145,7 +145,7 @@ pub(in crate::server) async fn handle_clear_session(
     if preserve_debug {
         new_agent.set_debug(true);
     }
-    if let Err(error) = persist_new_execution_session(&mut new_agent) {
+    if let Err(error) = inherited.and_then(|()| persist_new_execution_session(&mut new_agent)) {
         if client_event_tx
             .send(ServerEvent::Error {
                 id,

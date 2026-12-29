@@ -191,11 +191,27 @@ impl Session {
     }
 
     pub fn load_from_path(path: &Path) -> Result<Self> {
+        Self::read_snapshot(path, false)
+    }
+
+    /// Execution must never switch identities by healing a broken snapshot
+    /// from a backup or ignoring a damaged suffix of route changes.
+    pub fn load_for_execution(id: &str) -> Result<Self> {
+        let session = Self::read_snapshot(&session_path(id)?, true)?;
+        anyhow::ensure!(session.id == id, "saved session identity mismatch");
+        Ok(session)
+    }
+
+    fn read_snapshot(path: &Path, strict: bool) -> Result<Self> {
         finish_pending_rewind(path)?;
         let load_start = Instant::now();
         let snapshot_bytes = file_len_or_zero(path);
         let snapshot_start = Instant::now();
-        let mut session: Session = storage::read_json(path)?;
+        let mut session: Session = if strict {
+            serde_json::from_slice(&std::fs::read(path)?)?
+        } else {
+            storage::read_json(path)?
+        };
         let snapshot_ms = snapshot_start.elapsed().as_millis();
         let snapshot_duplicates = dedupe_messages_by_id(&mut session.messages);
         let journal_path = session_journal_path_from_snapshot(path);
@@ -207,6 +223,10 @@ impl Session {
                 session.apply_journal_entry(entry);
             }
         })?;
+        anyhow::ensure!(
+            !strict || (!replay_stats.is_corrupt() && snapshot_duplicates == 0),
+            "Cannot verify saved session history"
+        );
         let journal_entries = replay_stats.entries;
         let journal_ms = journal_start.elapsed().as_millis();
         let finalize_start = Instant::now();

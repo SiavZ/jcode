@@ -61,6 +61,9 @@ pub(crate) fn restore_fork_route(
     session: &mut crate::session::Session,
     provider: &dyn Provider,
 ) -> Result<()> {
+    if session.needs_gateway_check() {
+        return session.restore_gateway(provider);
+    }
     let mut selection = super::comm_session::SwarmSpawnSelection::for_fork(session, None);
     let mut accounts = crate::session_accounts::AccountInheritance::from_session(session);
     select_worker_model(&mut selection, provider, &mut accounts)?;

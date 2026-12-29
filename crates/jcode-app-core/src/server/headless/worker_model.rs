@@ -214,11 +214,12 @@ fn select(
     } else {
         explicit.map_or(model, |(_, bare)| bare)
     };
-    let matches = if selection.inherited || expected.contains('@') {
-        same_model(&served.model, expected)
-    } else {
-        models_are_equivalent(&served.model, model)
-    };
+    let matches =
+        if selection.inherited || selection.gateway_binding.is_some() || expected.contains('@') {
+            served.model == expected
+        } else {
+            models_are_equivalent(&served.model, model)
+        };
     let confirmed = !pinned
         || (switched.is_ok()
             && route.is_none_or(|method| served.confirms(method))

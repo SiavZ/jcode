@@ -4,6 +4,77 @@ use crate::provider::Provider;
 use anyhow::{Result, ensure};
 
 impl Session {
+    /// Recover a saved named route before model defaults or credential healing.
+    /// A removed profile must not become an unqualified model request.
+    pub fn needs_gateway_check(&self) -> bool {
+        let config = crate::config::config();
+        let key = self.provider_key.as_deref();
+        self.gateway_binding.is_some()
+            || self
+                .route_api_method
+                .as_deref()
+                .is_some_and(|s| s.starts_with("openai-compatible:"))
+            || self
+                .model
+                .as_deref()
+                .and_then(|m| m.split_once(':'))
+                .is_some_and(|(p, _)| config.providers.contains_key(p))
+            || key.is_some_and(|k| {
+                config.providers.contains_key(k)
+                    || k.starts_with("openai-compatible:")
+                    || (!self.externally_stored
+                        && !self.has_serverless_route()
+                        && !matches!(
+                            k,
+                            "serverless" | "acp" | "auto" | "unknown" | "mock" | "test"
+                        )
+                        && !k.starts_with("claude-code:")
+                        && jcode_provider_core::parse_provider_hint(k).is_none()
+                        && jcode_provider_core::AuthRoute::parse(k).is_none()
+                        && jcode_provider_core::AuthRoute::parse_explicit_credential_prefix(k)
+                            .is_none())
+            })
+    }
+
+    pub fn restore_gateway(&self, runtime: &dyn Provider) -> Result<()> {
+        let error = || {
+            anyhow::anyhow!(
+                "Cannot verify the saved gateway transport and endpoint. Re-select the gateway on the inactive session."
+            )
+        };
+        let key = self.provider_key.as_deref().ok_or_else(error)?;
+        let name = key.strip_prefix("openai-compatible:").unwrap_or(key);
+        let model = self
+            .model
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(error)?;
+        let model = model.strip_prefix(&format!("{name}:")).unwrap_or(model);
+        let expected = self.gateway_binding.as_deref().ok_or_else(error)?;
+        let configured = crate::config::config()
+            .providers
+            .get(name)
+            .and_then(crate::provider_catalog::configured_gateway_binding);
+        if configured.as_deref() != Some(expected) {
+            return Err(error());
+        }
+        runtime
+            .set_model(&format!("{name}:{model}"))
+            .map_err(|_| error())?;
+        if runtime.config_profile().as_deref() != Some(name)
+            || runtime.gateway_binding().as_deref() != Some(expected)
+            || runtime.model() != model
+            || self.route_api_method.as_deref().is_some_and(|method| {
+                method != key
+                    && method.strip_prefix("openai-compatible:") != Some(name)
+                    && runtime.active_route_api_method().as_deref() != Some(method)
+            })
+        {
+            return Err(error());
+        }
+        Ok(())
+    }
+
     pub fn capture_route(&mut self, provider: &dyn Provider) {
         self.route_api_method = provider.active_route_api_method();
         self.gateway_binding = provider.gateway_binding();

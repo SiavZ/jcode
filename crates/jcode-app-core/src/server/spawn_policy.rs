@@ -100,7 +100,7 @@ impl SwarmSpawnSelection {
     /// Check a known profile before switching, including when a malformed
     /// replacement address would otherwise appear in the switch error.
     pub(in crate::server) fn preflight_gateway(&self) -> anyhow::Result<()> {
-        if self.inherited
+        if (self.inherited || self.gateway_binding.is_some())
             && let Some(key) = self.provider_key.as_deref()
         {
             let name = key.strip_prefix("openai-compatible:").unwrap_or(key);
@@ -119,7 +119,7 @@ impl SwarmSpawnSelection {
         worker: &dyn crate::provider::Provider,
     ) -> anyhow::Result<()> {
         let binding = worker.gateway_binding();
-        if self.inherited && (self.gateway_binding.is_some() || worker.config_profile().is_some()) {
+        if self.gateway_binding.is_some() || self.inherited && worker.config_profile().is_some() {
             self.check_binding(binding.as_deref())?;
         }
         self.gateway_binding = binding;

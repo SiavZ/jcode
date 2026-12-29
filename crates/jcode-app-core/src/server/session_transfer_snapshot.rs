@@ -70,8 +70,8 @@ fn clone_split_session_with_options(
     // busy. A brand-new Agent may not have saved anything yet, however. Only a
     // missing snapshot permits an in-memory fallback, never corrupt/unreadable
     // history or a session belonging to a different client.
-    let parent =
-        crate::server::run_blocking_io(|| Session::load(parent_session_id)).or_else(|error| {
+    let parent = crate::server::run_blocking_io(|| Session::load_for_execution(parent_session_id))
+        .or_else(|error| {
             let missing = error
                 .downcast_ref::<std::io::Error>()
                 .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound);
@@ -125,6 +125,9 @@ pub(in crate::server) fn fork_mobile_session(
 /// `clone_for_fork` already appended the fork notice, so this is `Session::save_fork`
 /// without a second notice: every user fork keeps its independent plan and env.
 fn save_fork_child(parent: &Session, child: &mut Session) -> anyhow::Result<()> {
+    if child.needs_gateway_check() {
+        child.restore_gateway(&crate::provider::MultiProvider::new_fast())?;
+    }
     child.save()?;
     crate::todo::copy_fork_todo_state(&parent.id, &child.id)?;
     crate::session_env::inherit_session_env(&parent.id, &child.id);

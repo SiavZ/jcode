@@ -221,7 +221,7 @@ fn prewarm_one(session_id: &str) {
         }
     }
     let before = fingerprint(session_id);
-    let result = session_path(session_id).and_then(|path| Session::load_from_path(&path));
+    let result = Session::load_for_execution(session_id);
     let after = fingerprint(session_id);
     let mut entries = lock_entries();
     // A write during the parse would make this copy ambiguous. Drop it.

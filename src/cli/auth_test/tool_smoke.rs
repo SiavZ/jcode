@@ -30,12 +30,12 @@ pub(super) async fn run_provider_tool_smoke_for_choice(
             .await;
 
         let allowed_tools = HashSet::from([AUTH_TEST_TOOL_NAME.to_string()]);
-        let mut agent = crate::agent::Agent::new_with_session(
+        let mut agent = crate::agent::Agent::try_new_with_session(
             provider,
             registry,
             crate::session::Session::create(None, None),
             Some(allowed_tools),
-        );
+        )?;
         // The smoke test checks for an exact reply. Memory recall (and any
         // plan-limit notice it raises) would add unrelated text to it.
         agent.set_memory_enabled(false);

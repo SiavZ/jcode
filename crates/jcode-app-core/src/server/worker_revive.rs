@@ -155,7 +155,7 @@ pub(super) async fn restore_agent(
             session.working_dir.as_ref().map(std::path::PathBuf::from),
         )
         .await;
-    let mut agent = Agent::new_with_session(provider.clone(), registry, session, None);
+    let mut agent = Agent::try_new_with_session(provider.clone(), registry, session, None)?;
     agent.restore_persisted_soft_interrupts();
     agent.set_debug(headless || agent.is_debug());
     if headless

@@ -310,12 +310,26 @@ impl Agent {
         agent
     }
 
+    #[cfg(test)]
     pub fn new_with_session(
         provider: Arc<dyn Provider>,
         registry: Registry,
         session: Session,
         allowed_tools: Option<HashSet<String>>,
     ) -> Self {
+        Self::try_new_with_session(provider, registry, session, allowed_tools).unwrap()
+    }
+
+    pub fn try_new_with_session(
+        provider: Arc<dyn Provider>,
+        registry: Registry,
+        session: Session,
+        allowed_tools: Option<HashSet<String>>,
+    ) -> Result<Self> {
+        let checked = session.needs_gateway_check();
+        if checked {
+            session.restore_gateway(provider.as_ref())?;
+        }
         let tool_selection = if let Some(allowed_tools) = allowed_tools {
             crate::config::ToolSelection {
                 allowed_tools: Some(allowed_tools),
@@ -336,7 +350,9 @@ impl Agent {
         if agent.session.provider_key.is_none() {
             agent.session.provider_key = agent.provider_key_for_new_session();
         }
-        agent.restore_session_model_from_session();
+        if !checked {
+            agent.restore_session_model_from_session();
+        }
         agent.restore_reasoning_effort_from_session();
         agent.restore_account_pins_from_session();
         agent.session.ensure_initial_session_context_message();
@@ -351,7 +367,7 @@ impl Agent {
             agent.session.parent_id.clone(),
             false,
         );
-        agent
+        Ok(agent)
     }
 
     /// Synchronize the remote client's selected skill, accepting only names

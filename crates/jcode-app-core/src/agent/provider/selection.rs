@@ -282,18 +282,24 @@ impl Agent {
     /// Run on `source`'s model, route, reasoning effort and account pins, the
     /// way resuming `source` would. `/clear` builds its new session from the
     /// connection's provider, which never saw the choices made on `source`.
-    pub(crate) fn inherit_model_choice_from(&mut self, source: &Agent) {
+    pub(crate) fn inherit_model_choice_from(&mut self, source: &Agent) -> anyhow::Result<()> {
         let from = &source.session;
         self.session.model = from.model.clone();
-        self.session.provider_key = from.provider_key.clone();
-        self.session.route_api_method = from.route_api_method.clone();
+        self.session.inherit_provider_route(from);
         self.session.reasoning_effort = from.reasoning_effort.clone();
         self.session.account_pins = from.account_pins.clone();
         self.session.account_failover = from.account_failover;
         self.session.account_failover_home = from.account_failover_home.clone();
-        self.restore_session_model_from_session();
+        if from.needs_gateway_check() {
+            self.provider = source.provider_fork();
+            from.restore_gateway(self.provider.as_ref())?;
+            self.provider.set_session_id(&self.session.id);
+        } else {
+            self.restore_session_model_from_session();
+        }
         self.restore_reasoning_effort_from_session();
         self.restore_account_pins_from_session();
+        Ok(())
     }
 
     /// Default Jarvis root sessions to `none` reasoning effort for low-latency

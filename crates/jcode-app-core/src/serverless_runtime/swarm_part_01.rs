@@ -383,7 +383,8 @@ impl Endpoint {
                 .into_iter()
                 .map(str::to_owned)
                 .collect();
-                let mut agent = Agent::new_with_session(provider, registry, session, Some(allowed));
+                let mut agent =
+                    Agent::try_new_with_session(provider, registry, session, Some(allowed))?;
                 if mobile {
                     agent.set_memory_enabled(false);
                 }

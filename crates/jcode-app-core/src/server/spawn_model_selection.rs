@@ -74,7 +74,7 @@ pub(super) async fn resolve_coordinator_spawn_identity(
 
     // Agent busy (mid-turn) or not resident: read the authoritative persisted
     // session snapshot instead of falling back to config defaults.
-    match crate::server::run_blocking_io(|| Session::load_startup_stub(req_session_id)) {
+    match crate::server::run_blocking_io(|| Session::load_for_execution(req_session_id)) {
         Ok(session) => {
             let identity = CoordinatorSpawnIdentity::from_session(&session);
             crate::logging::info(&format!(
@@ -94,9 +94,16 @@ pub(super) async fn resolve_coordinator_spawn_identity(
             );
             Ok(identity)
         }
-        Err(error) if resident.is_some() => anyhow::bail!(
-            "Cannot inherit busy coordinator {req_session_id} without a session snapshot: {error}"
-        ),
+        Err(error)
+            if resident.is_some()
+                || !error
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
+        {
+            anyhow::bail!(
+                "Cannot inherit busy coordinator {req_session_id} without a session snapshot: {error}"
+            )
+        }
         // Independent launches have no resident or persisted coordinator.
         Err(_) => Ok(CoordinatorSpawnIdentity::default()),
     }

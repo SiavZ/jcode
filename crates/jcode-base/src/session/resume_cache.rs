@@ -153,7 +153,7 @@ impl Session {
             ));
             return Ok(session);
         }
-        match Self::load(session_id) {
+        match Self::load_for_execution(session_id) {
             Ok(session) => Ok(session),
             Err(error) if !super::session_exists(session_id) => {
                 if let Some(session) = super::reload_handoff::load_reload_handoff(session_id)? {

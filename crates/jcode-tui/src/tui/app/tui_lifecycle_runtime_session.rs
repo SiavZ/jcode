@@ -109,6 +109,22 @@ impl App {
             self.apply_restored_reload_input(restored);
         }
         if let Ok(session) = Session::load(session_id) {
+            let checked = session.needs_gateway_check();
+            if checked {
+                let candidate = self.provider.fork();
+                if let Err(error) = session.restore_gateway(candidate.as_ref()) {
+                    self.push_display_message(DisplayMessage {
+                        role: "system".into(),
+                        content: error.to_string(),
+                        tool_calls: vec![],
+                        duration_secs: None,
+                        title: None,
+                        tool_data: None,
+                    });
+                    return;
+                }
+                self.provider = candidate;
+            }
             // Count stats before restoring
             let mut user_turns = 0;
             let mut assistant_turns = 0;
@@ -139,8 +155,8 @@ impl App {
             );
             // Clear the saved provider_session_id since it's no longer valid
             self.session.provider_session_id = None;
-            let mut restored_model = false;
-            if let Some(model) = self.session.model.clone() {
+            let mut restored_model = checked;
+            if !checked && let Some(model) = self.session.model.clone() {
                 match crate::provider::restore_session_model(
                     self.provider.as_ref(),
                     &model,

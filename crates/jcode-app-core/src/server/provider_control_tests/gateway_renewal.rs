@@ -447,3 +447,43 @@ async fn explicit_feedback_gateway_survives_attach_but_not_a_later_move() {
         assert!(daemon.asked().is_empty());
     }
 }
+
+#[tokio::test]
+async fn cold_gateway_restore_checks_the_parent_and_legacy_child_before_install() {
+    use crate::session::Session;
+    let mut accepted = Vec::new();
+    for kind in KINDS {
+        let mut daemon = Daemon::start();
+        daemon.save(kind, true, &[("team", "original", "first-good")]);
+        crate::config::Config::invalidate_cache();
+        let id = daemon.open("team");
+        daemon.select(&id, "team").await;
+        assert_eq!(daemon.ask(&id).await, "ok");
+        daemon.sessions.clear();
+        let saved = Session::load(&id).unwrap();
+        let mut legacy = saved.clone_for_fork();
+        legacy.retained_through = None;
+        legacy.gateway_binding = None;
+        legacy.save_prepared().unwrap();
+        daemon.save(kind, true, &[("team", "moved", "second-good")]);
+        crate::config::Config::invalidate_cache();
+        for target in [&saved, &legacy] {
+            let mut agent = Agent::new(
+                Arc::new(crate::provider::MultiProvider::new_fast()),
+                Registry::empty(),
+            );
+            let prior = agent.session_id().to_owned();
+            if agent.restore_session(&target.id).is_ok() {
+                accepted.push((kind, target.parent_id.is_some()));
+            } else {
+                assert_eq!(agent.session_id(), prior);
+                assert_eq!(
+                    Session::load(&target.id).unwrap().gateway_binding,
+                    target.gateway_binding
+                );
+            }
+        }
+        assert_eq!(daemon.asked(), ["original first-good"]);
+    }
+    assert!(accepted.is_empty(), "{accepted:?}");
+}

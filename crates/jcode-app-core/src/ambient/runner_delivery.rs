@@ -166,7 +166,7 @@ impl AmbientRunnerHandle {
         if child_is_canary {
             registry.register_selfdev_tools().await;
         }
-        let mut agent = Agent::new_with_session(cycle_provider, registry, child, None);
+        let mut agent = Agent::try_new_with_session(cycle_provider, registry, child, None)?;
         agent.set_debug(child_is_debug);
         if item.working_dir.is_some() {
             agent.set_working_dir_for_pending_context(item.working_dir.clone());

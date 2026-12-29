@@ -171,7 +171,7 @@ impl DaemonSessions {
                 session.working_dir = Some(cwd.to_owned());
                 session
             };
-            let mut agent = Agent::new_with_session(provider, registry, session, None);
+            let mut agent = Agent::try_new_with_session(provider, registry, session, None)?;
             agent.set_memory_enabled(crate::config::config().features.memory);
             agent.persist_session_now()?;
             Ok(agent)

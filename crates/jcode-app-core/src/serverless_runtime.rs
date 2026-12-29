@@ -358,7 +358,7 @@ async fn start_gateway_with(
             // would otherwise drop the execution environment from telemetry.
             let started_on =
                 remote_exec::selected_worker_usage(&scoped, submitting_env.as_deref()).await;
-            let mut agent = Agent::new_with_session(provider, registry.clone(), session, None);
+            let mut agent = Agent::try_new_with_session(provider, registry.clone(), session, None)?;
             if mobile.is_some() {
                 agent.set_memory_enabled(false);
             }

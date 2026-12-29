@@ -139,12 +139,15 @@ pub(super) async fn recover(server: &Server) {
                 session.working_dir.as_ref().map(std::path::PathBuf::from),
             )
             .await;
-        let agent = Arc::new(Mutex::new(Agent::new_with_session(
-            Arc::clone(&provider),
-            registry,
-            session,
-            None,
-        )));
+        let agent =
+            match Agent::try_new_with_session(Arc::clone(&provider), registry, session, None) {
+                Ok(agent) => Arc::new(Mutex::new(agent)),
+                Err(error) => {
+                    recovery_failed(server, &session_id, &error).await;
+                    stats.failed_to_load += 1;
+                    continue;
+                }
+            };
         client_state::register_agent_provider(&agent, provider);
         // Reserve before exposing the runtime. Concurrent startup sweeps, owner
         // resumes, and completion wakes must never enqueue a second continuation.

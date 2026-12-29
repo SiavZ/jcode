@@ -89,10 +89,17 @@ impl Agent {
         let load_start = Instant::now();
         let mut session = Session::load_for_resume(session_id)?;
         let restores_default_model = session.model.is_none();
-        let fork = session.parent_id.is_some() && session.retained_through.is_some();
-        if fork {
-            crate::server::restore_fork_route(&mut session, self.provider.as_ref())?;
-        }
+        let checked = session.needs_gateway_check()
+            || session.parent_id.is_some()
+                && session.model.is_some()
+                && session.provider_key.is_some();
+        let candidate = if checked {
+            let provider = self.provider_fork();
+            crate::server::restore_fork_route(&mut session, provider.as_ref())?;
+            Some(provider)
+        } else {
+            None
+        };
         if let Some(working_dir) = working_dir {
             session.working_dir = Some(working_dir.to_string());
             session.refresh_initial_session_context_message();
@@ -111,6 +118,9 @@ impl Agent {
         // A failed load must leave the current Agent and its concurrency lease
         // alive. Close it only after the replacement is ready to install.
         self.mark_closed_for_replacement();
+        if let Some(provider) = candidate {
+            self.provider = provider;
+        }
         // Old profiled sessions may have an upstream additive-prompt snapshot.
         // Reset even when the new allowlist happens to match the old profile.
         let preserve_profile_compaction =
@@ -174,7 +184,7 @@ impl Agent {
         let reset_ms = reset_start.elapsed().as_millis();
 
         let model_start = Instant::now();
-        if !fork {
+        if !checked {
             self.restore_session_model_from_session();
         }
         self.restore_reasoning_effort_from_session();
