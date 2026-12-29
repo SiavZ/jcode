@@ -160,6 +160,7 @@ impl Agent {
         let resolved_model = self.provider.model();
         self.session.provider_key = Some(selection.runtime_key.stable_id());
         self.session.pin_route(selection.api_method.clone());
+        self.session.gateway_binding = self.provider.gateway_binding();
         self.session.allow_model_fallback = self.provider.automatic_model_fallback();
         self.session.model = Some(self.provider_model());
         let event = crate::provider::ProviderStateEvent::selected_model(source, resolved_model);

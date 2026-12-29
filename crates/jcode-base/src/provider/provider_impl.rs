@@ -109,7 +109,6 @@ impl Provider for MultiProvider {
         jcode_provider_core::collect_simple_completion(self, prompt, system).await
     }
 
-    /// Split system prompt completion - delegates to underlying provider for better caching
     async fn complete_split(
         &self,
         messages: &[Message],
@@ -242,10 +241,7 @@ impl Provider for MultiProvider {
     }
 
     fn available_models(&self) -> Vec<&'static str> {
-        let mut models = Vec::new();
-        models.extend_from_slice(ALL_CLAUDE_MODELS);
-        models.extend_from_slice(ALL_OPENAI_MODELS);
-        models
+        [ALL_CLAUDE_MODELS, ALL_OPENAI_MODELS].concat()
     }
 
     fn available_models_for_switching(&self) -> Vec<String> {
@@ -410,6 +406,10 @@ impl Provider for MultiProvider {
 
     fn config_profile(&self) -> Option<String> {
         self.active_runtime_provider()?.config_profile()
+    }
+
+    fn gateway_binding(&self) -> Option<String> {
+        self.active_runtime_provider()?.gateway_binding()
     }
 
     fn drain_startup_notices(&self) -> Vec<String> {

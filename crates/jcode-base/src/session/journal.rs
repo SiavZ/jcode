@@ -67,6 +67,8 @@ pub(super) struct SessionJournalMeta {
     pub(super) provider_key: Option<String>,
     #[serde(default)]
     pub(super) route_api_method: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) gateway_binding: Option<String>,
     /// Old journals did not record account routes. Distinguish those entries
     /// from a new entry explicitly clearing the route to `None`.
     #[serde(default)]
@@ -170,6 +172,7 @@ pub(super) fn metadata_requires_snapshot(
         || prev.omitted_response_after != current.omitted_response_after
         || prev.provider_key != current.provider_key
         || prev.route_api_method != current.route_api_method
+        || prev.gateway_binding != current.gateway_binding
         || prev.allow_account_failover != current.allow_account_failover
         || prev.allow_model_fallback != current.allow_model_fallback
         || prev.reasoning_effort != current.reasoning_effort

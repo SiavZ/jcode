@@ -336,3 +336,114 @@ async fn retired_gateway_never_rereads_a_reused_file_or_reverts_to_the_first_key
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// Matching the profile and model alone must never authorize a different
+/// destination for a copy of the transcript or an inherited worker.
+#[tokio::test]
+async fn inherited_gateway_checks_the_bound_transport_and_base_path() {
+    use crate::server::{comm_session::SwarmSpawnSelection, headless::select_worker_model};
+    use crate::session::Session;
+    let mut wrong = Vec::new();
+    for kind in KINDS {
+        let mut daemon = Daemon::start();
+        daemon.save(kind, true, &[("team", "original", "first-good")]);
+        crate::config::Config::invalidate_cache();
+        let id = daemon.open("team");
+        daemon.select(&id, "team").await;
+        assert_eq!(daemon.ask(&id).await, "ok");
+        assert_eq!(daemon.asked(), ["original first-good"]);
+        let other = KINDS.into_iter().find(|k| *k != kind).unwrap();
+        for (transport, path, allowed) in [
+            (kind, "original", true),
+            (kind, "moved", false),
+            (other, "original", false),
+        ] {
+            daemon.save(transport, true, &[("team", path, "second-good")]);
+            daemon.notice().await;
+            let stored = Session::load(&id).unwrap();
+            let digest = stored.gateway_binding.as_deref().expect("bound profile");
+            assert_eq!(digest.len(), 64);
+            assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()));
+            let mut legacy = stored.clone_for_fork();
+            legacy.gateway_binding = None;
+            let error = crate::server::restore_fork_route(
+                &mut legacy,
+                &crate::provider::MultiProvider::new_fast(),
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(error.contains("gateway transport and endpoint"));
+            assert!(!error.contains("original") && !error.contains("second-good"));
+            let mut child = stored.clone_for_fork();
+            let result = crate::server::restore_fork_route(
+                &mut child,
+                &crate::provider::MultiProvider::new_fast(),
+            );
+            if result.is_ok() != allowed {
+                wrong.push(format!("fork {kind} to {transport}/{path}: {result:?}"));
+            }
+            // During a coordinator turn only the startup stub is available.
+            let stub = Session::load_startup_stub(&id).unwrap();
+            assert_eq!(stub.gateway_binding, stored.gateway_binding);
+            for explicit in [false, true] {
+                let choice = explicit.then(|| format!("team:{MODEL}"));
+                let mut selection = SwarmSpawnSelection::for_fork(&stub, choice);
+                let mut accounts = crate::session_accounts::AccountInheritance::from_session(&stub);
+                let result = select_worker_model(
+                    &mut selection,
+                    &crate::provider::MultiProvider::new_fast(),
+                    &mut accounts,
+                );
+                if result.is_ok() != (explicit || allowed) {
+                    wrong.push(format!(
+                        "worker {kind} to {transport}/{path}, explicit {explicit}: {result:?}"
+                    ));
+                }
+            }
+            assert!(daemon.asked().is_empty());
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn gateway_binding_rejects_sensitive_or_ambiguous_urls() {
+    for base in [
+        "http://user:example@127.0.0.1/test",
+        "http://127.0.0.1/test?token=example",
+        "http://127.0.0.1/test#example",
+        "unavailable",
+    ] {
+        assert!(jcode_base::provider_catalog::gateway_binding("openai-compatible", base).is_none());
+    }
+}
+
+/// A feedback fork can request a destination distinct from the parent.
+/// It must pin that explicit choice by the time the child is saved.
+#[tokio::test]
+async fn explicit_feedback_gateway_survives_attach_but_not_a_later_move() {
+    for kind in KINDS {
+        let daemon = Daemon::start();
+        daemon.save(kind, true, &[("reviewer", "requested", "first-good")]);
+        crate::config::Config::invalidate_cache();
+        let mut child = crate::session::Session::create(None, None);
+        child.model = Some("parent-model".into());
+        crate::server::apply_feedback_model_override(&mut child, format!("reviewer:{MODEL}"));
+        let mut attached = child.clone();
+        crate::server::restore_fork_route(
+            &mut attached,
+            &crate::provider::MultiProvider::new_fast(),
+        )
+        .unwrap();
+        daemon.save(kind, true, &[("reviewer", "elsewhere", "second-good")]);
+        daemon.notice().await;
+        assert!(
+            crate::server::restore_fork_route(
+                &mut child,
+                &crate::provider::MultiProvider::new_fast()
+            )
+            .is_err()
+        );
+        assert!(daemon.asked().is_empty());
+    }
+}

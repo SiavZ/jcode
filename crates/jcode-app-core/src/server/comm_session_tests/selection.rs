@@ -28,6 +28,7 @@ fn coordinator_identity(
         model: model.map(str::to_string),
         provider_key: provider_key.map(str::to_string),
         route_api_method: route_api_method.map(str::to_string),
+        gateway_binding: None,
         allow_account_failover: false,
         is_canary: false,
         accounts: Default::default(),

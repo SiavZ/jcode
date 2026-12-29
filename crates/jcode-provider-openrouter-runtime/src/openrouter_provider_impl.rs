@@ -58,15 +58,18 @@ use jcode_base::provider::{ModelCatalogRefreshSummary, summarize_model_catalog_r
 impl Provider for OpenRouterProvider {
     fn set_session_id(&self, session_id: &str) {
         if !session_id.is_empty() {
-            *self
-                .cache_session_id
-                .lock()
-                .unwrap_or_else(|p| p.into_inner()) = Some(session_id.to_owned());
+            let id = self.cache_session_id.lock();
+            *id.unwrap_or_else(|p| p.into_inner()) = Some(session_id.to_owned());
         }
     }
 
     fn config_profile(&self) -> Option<String> {
         self.profile_id.clone()
+    }
+
+    fn gateway_binding(&self) -> Option<String> {
+        self.profile_id.as_ref()?;
+        jcode_base::provider_catalog::gateway_binding("openai-compatible", &self.api_base)
     }
 
     fn runtime_display_name(&self) -> String {
@@ -310,8 +313,7 @@ impl Provider for OpenRouterProvider {
     }
 
     fn available_models(&self) -> Vec<&'static str> {
-        // OpenRouter models are fetched dynamically from the API.
-        // Static list is empty; use available_models_display for cached list.
+        // Dynamic catalog. Use available_models_display for cached models.
         vec![]
     }
 

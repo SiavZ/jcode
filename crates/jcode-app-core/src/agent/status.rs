@@ -403,6 +403,7 @@ impl Agent {
             self.session.allow_account_failover,
         ) {
             Ok(restore) => {
+                self.session.gateway_binding = self.provider.gateway_binding();
                 self.session.allow_account_failover = self.provider.automatic_account_failover();
                 if self.session.allow_model_fallback && restore.healed_route.is_none() {
                     self.provider.set_automatic_model_fallback_for(

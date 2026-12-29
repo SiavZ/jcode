@@ -6,6 +6,7 @@ use anyhow::{Result, ensure};
 impl Session {
     pub fn capture_route(&mut self, provider: &dyn Provider) {
         self.route_api_method = provider.active_route_api_method();
+        self.gateway_binding = provider.gateway_binding();
         self.allow_account_failover = provider.automatic_account_failover();
         self.allow_model_fallback = provider.automatic_model_fallback();
     }
@@ -22,6 +23,7 @@ impl Session {
     pub fn inherit_provider_route(&mut self, parent: &Self) {
         self.provider_key.clone_from(&parent.provider_key);
         self.route_api_method.clone_from(&parent.route_api_method);
+        self.gateway_binding.clone_from(&parent.gateway_binding);
         self.allow_account_failover = parent.allow_account_failover;
         self.allow_model_fallback = parent.allow_model_fallback;
     }
@@ -40,6 +42,7 @@ impl Session {
 
     /// A method belongs to one transport. A gateway may have no method of its own.
     pub fn record_model_provider(&mut self, provider: &dyn Provider, request: &str) {
+        self.gateway_binding = provider.gateway_binding();
         let key = crate::provider::MultiProvider::session_provider_key_after_model_switch(
             request,
             provider.name(),

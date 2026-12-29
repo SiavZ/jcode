@@ -127,6 +127,9 @@ pub struct Session {
     /// "openai-compatible:nvidia-nim", "openai-api").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route_api_method: Option<String>,
+    /// Digest of the selected gateway transport and endpoint, independent of login.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_binding: Option<String>,
     /// This relay route is an automatic pool source, not a manual account pin.
     /// A label alone (including in older snapshots) never grants permission.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

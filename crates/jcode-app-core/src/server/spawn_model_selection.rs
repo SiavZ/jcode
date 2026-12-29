@@ -29,6 +29,7 @@ impl CoordinatorSpawnIdentity {
             model: session.model.clone(),
             provider_key: session.provider_key.clone(),
             route_api_method: session.route_api_method.clone(),
+            gateway_binding: session.gateway_binding.clone(),
             allow_account_failover: session.allow_account_failover,
             is_canary: session.is_canary,
             accounts: crate::session_accounts::AccountInheritance::from_session(session),
@@ -64,6 +65,7 @@ pub(super) async fn resolve_coordinator_spawn_identity(
             model: Some(agent_guard.provider_model()),
             provider_key: agent_guard.session_provider_key(),
             route_api_method: agent_guard.session_route_api_method(),
+            gateway_binding: agent_guard.provider_handle().gateway_binding(),
             allow_account_failover: agent_guard.session_for_split().allow_account_failover,
             is_canary: agent_guard.is_canary(),
             accounts: agent_guard.account_inheritance(),
@@ -128,6 +130,7 @@ pub(super) fn explicit_route_for_configured_model(model: &str) -> Option<SwarmSp
         .route_api_method();
     Some(SwarmSpawnSelection {
         inherited: false,
+        gateway_binding: None,
         model: Some(bare.to_string()),
         provider_key: Some(route_id.to_string()),
         route_api_method: Some(route_id.to_string()),
@@ -158,6 +161,10 @@ pub(super) fn selection_for_concrete_model(
     } else {
         SwarmSpawnSelection {
             inherited: false,
+            gateway_binding: model.split_once(':').and_then(|(name, _)| {
+                let profile = crate::config::config().providers.get(name)?;
+                crate::provider_catalog::configured_gateway_binding(profile)
+            }),
             provider_key: provider_key_for_spawn_model(Some(&model), None),
             model: Some(model),
             route_api_method: None,

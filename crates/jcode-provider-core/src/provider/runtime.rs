@@ -93,6 +93,12 @@ macro_rules! runtime_methods {
             None
         }
 
+        /// Opaque identity of a named gateway's bound transport and endpoint.
+        /// Never derive this from the current configuration or credentials.
+        fn gateway_binding(&self) -> Option<String> {
+            None
+        }
+
         /// Whether this runtime speaks the real OpenRouter aggregator API with
         /// provider-routing features (provider pins, per-provider endpoints), as
         /// opposed to a plain OpenAI-compatible endpoint.

@@ -364,6 +364,37 @@ use key_sources::{
     active_named_provider_profile_is_configured, env_override, nonempty_env, parse_bool_like,
 };
 
+/// A deliberate choice can be saved before a worker runtime exists. Pin
+/// the configured destination at selection time and verify it on attach.
+pub fn configured_gateway_binding(profile: &crate::config::NamedProviderConfig) -> Option<String> {
+    let mut endpoint = normalize_api_base(&profile.base_url)?;
+    if profile.provider_type == crate::config::NamedProviderType::AnthropicCompatible {
+        if !endpoint.ends_with("/messages") {
+            endpoint.push_str("/messages");
+        }
+        gateway_binding("anthropic-compatible", &endpoint)
+    } else {
+        gateway_binding("openai-compatible", &endpoint)
+    }
+}
+
+/// Compare actual request destinations without retaining a URL or any key.
+/// Reject ambiguous bases instead of ignoring potentially significant fields.
+pub fn gateway_binding(protocol: &str, endpoint: &str) -> Option<String> {
+    let url = url::Url::parse(endpoint).ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    Some(crate::artifacts::digest(
+        format!("{protocol}\0{url}").as_bytes(),
+    ))
+}
+
 #[cfg(test)]
 #[path = "provider_catalog_tests.rs"]
 mod provider_catalog_tests;

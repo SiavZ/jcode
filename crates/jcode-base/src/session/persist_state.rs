@@ -42,6 +42,7 @@ impl Session {
             omitted_response_after: self.omitted_response_after.clone(),
             provider_key: self.provider_key.clone(),
             route_api_method: self.route_api_method.clone(),
+            gateway_binding: self.gateway_binding.clone(),
             route_api_method_present: true,
             allow_account_failover: self.allow_account_failover,
             allow_model_fallback: self.allow_model_fallback,
@@ -164,6 +165,7 @@ impl Session {
         self.provider_key = meta.provider_key;
         if meta.route_api_method_present {
             self.route_api_method = meta.route_api_method;
+            self.gateway_binding = meta.gateway_binding;
             self.allow_account_failover = meta.allow_account_failover;
             self.allow_model_fallback = meta.allow_model_fallback;
         }

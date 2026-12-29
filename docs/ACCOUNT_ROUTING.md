@@ -31,6 +31,13 @@ or is removed, that session keeps the last key it used at the old address.
 It no longer reads a file that may now belong to another profile. Select the
 model on the new profile to use the new address.
 
+An ACP fork or headless worker that inherits a gateway must use the parent’s
+protocol and endpoint, including the base path. Jcode checks the selected
+runtime against a digest saved with the route, even while the parent is busy.
+The digest excludes the login. A missing digest, ambiguous URL or changed
+destination blocks inheritance before the child can send a prompt. Select the
+intended route explicitly to establish a new binding.
+
 ## Automatic defaults
 
 ### Manual account hot-swapping

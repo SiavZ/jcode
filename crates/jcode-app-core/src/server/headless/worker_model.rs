@@ -98,6 +98,7 @@ pub(in crate::server) fn select_worker_model(
     worker: &dyn Provider,
     accounts: &mut crate::session_accounts::AccountInheritance,
 ) -> Result<()> {
+    selection.preflight_gateway()?;
     let kind = AccountProviderKind::ClaudeCode;
     let method = selection
         .route_api_method
@@ -156,6 +157,7 @@ pub(in crate::server) fn select_worker_model(
         Ok((switched, Served::read(worker)))
     })?;
     if let Some(served) = served {
+        selection.verify_gateway(worker)?;
         selection.model = Some(served.model);
         if !selection.inherited && selection.route_api_method.is_none() {
             selection.provider_key = Some(served.key);

@@ -383,6 +383,14 @@ impl Provider for AnthropicProvider {
         self.profile_name.clone()
     }
 
+    fn gateway_binding(&self) -> Option<String> {
+        self.profile_name.as_ref()?;
+        jcode_base::provider_catalog::gateway_binding(
+            "anthropic-compatible",
+            &self.direct_transport.api_url,
+        )
+    }
+
     fn context_window(&self) -> usize {
         if self.tenant.is_some() {
             return jcode_provider_core::context_limit_for_model_with_provider(

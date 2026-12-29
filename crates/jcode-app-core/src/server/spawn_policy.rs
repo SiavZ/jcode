@@ -66,6 +66,7 @@ pub(super) struct CoordinatorSpawnIdentity {
     pub model: Option<String>,
     pub provider_key: Option<String>,
     pub route_api_method: Option<String>,
+    pub gateway_binding: Option<String>,
     pub allow_account_failover: bool,
     pub is_canary: bool,
     /// Account pins and failover toggle the worker inherits.
@@ -83,14 +84,53 @@ pub(in crate::server) struct SwarmSpawnSelection {
     pub model: Option<String>,
     pub provider_key: Option<String>,
     pub route_api_method: Option<String>,
+    pub gateway_binding: Option<String>,
     pub allow_account_failover: bool,
 }
 
 impl SwarmSpawnSelection {
+    fn check_binding(&self, binding: Option<&str>) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            binding.is_some() && binding == self.gateway_binding.as_deref(),
+            "Cannot verify the inherited gateway transport and endpoint. Select the intended route explicitly."
+        );
+        Ok(())
+    }
+
+    /// Check a known profile before switching, including when a malformed
+    /// replacement address would otherwise appear in the switch error.
+    pub(in crate::server) fn preflight_gateway(&self) -> anyhow::Result<()> {
+        if self.inherited
+            && let Some(key) = self.provider_key.as_deref()
+        {
+            let name = key.strip_prefix("openai-compatible:").unwrap_or(key);
+            if let Some(profile) = crate::config::config().providers.get(name) {
+                let binding = crate::provider_catalog::configured_gateway_binding(profile);
+                self.check_binding(binding.as_deref())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Both the profile name and model can survive a gateway move. Require
+    /// proof from the selected runtime before the child can accept input.
+    pub(in crate::server) fn verify_gateway(
+        &mut self,
+        worker: &dyn crate::provider::Provider,
+    ) -> anyhow::Result<()> {
+        let binding = worker.gateway_binding();
+        if self.inherited && (self.gateway_binding.is_some() || worker.config_profile().is_some()) {
+            self.check_binding(binding.as_deref())?;
+        }
+        self.gateway_binding = binding;
+        Ok(())
+    }
+
     pub(in crate::server) fn apply_to(self, session: &mut Session) {
         session.model = self.model;
         session.provider_key = self.provider_key;
         session.route_api_method = self.route_api_method;
+        session.gateway_binding = self.gateway_binding;
         session.allow_account_failover = self.allow_account_failover;
     }
 }
@@ -158,6 +198,7 @@ pub(super) fn inherit_coordinator_selection(
         provider_key: key
             .or_else(|| provider_key_for_spawn_model(coordinator.model.as_deref(), None)),
         route_api_method: method,
+        gateway_binding: coordinator.gateway_binding.clone(),
         allow_account_failover: coordinator.allow_account_failover,
     }
 }

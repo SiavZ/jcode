@@ -136,6 +136,8 @@ pub(super) struct SessionStartupStub {
     #[serde(default)]
     route_api_method: Option<String>,
     #[serde(default)]
+    gateway_binding: Option<String>,
+    #[serde(default)]
     allow_account_failover: bool,
     #[serde(default)]
     allow_model_fallback: bool,
@@ -244,6 +246,7 @@ impl Session {
         session.provider_key = stub.provider_key;
         session.model = stub.model;
         session.route_api_method = stub.route_api_method;
+        session.gateway_binding = stub.gateway_binding;
         session.allow_account_failover = stub.allow_account_failover;
         session.allow_model_fallback = stub.allow_model_fallback;
         session.reasoning_effort = stub.reasoning_effort;
@@ -371,6 +374,7 @@ impl Session {
             provider_key: None,
             model: None,
             route_api_method: None,
+            gateway_binding: None,
             allow_account_failover: false,
             allow_model_fallback: false,
             reasoning_effort: None,

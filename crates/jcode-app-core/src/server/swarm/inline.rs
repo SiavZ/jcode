@@ -53,13 +53,15 @@ pub(in crate::server) async fn run_swarm_task(
     let (provider, registry, session_id, working_dir, selection, accounts) = {
         let agent = agent.lock().await;
         let provider = agent.provider_fork();
-        let selection = super::super::comm_session::SwarmSpawnSelection {
+        let mut selection = super::super::comm_session::SwarmSpawnSelection {
             inherited: true,
             model: Some(agent.provider_model()),
             provider_key: agent.session_provider_key(),
             route_api_method: agent.session_route_api_method(),
+            gateway_binding: agent.provider_handle().gateway_binding(),
             allow_account_failover: provider.automatic_account_failover(),
         };
+        selection.verify_gateway(provider.as_ref())?;
         (
             provider,
             agent.registry(),
