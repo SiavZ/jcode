@@ -60,7 +60,7 @@ impl TurnObserver {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         anyhow::ensure!(
             target.is_none_or(
-                |t| t.runtime_generation == &*self.generation && t.turn_id == state.latest
+                |t| t.runtime_generation == *self.generation && t.turn_id == state.latest
             ),
             "Turn has changed"
         );
@@ -205,6 +205,11 @@ impl Drop for RuntimeMutationLease {
 
 /// Non-cloneable execution capability for exactly one runtime and turn.
 pub(crate) struct TurnLease {
+    pub(crate) input_owner: String,
+    pub(crate) pickup: Option<(
+        tokio::sync::mpsc::UnboundedSender<crate::protocol::ServerEvent>,
+        Box<crate::protocol::ServerEvent>,
+    )>,
     reservation: Arc<Reservation>,
     interrupt_baseline: OnceLock<InterruptBaseline>,
     pub(crate) swarm_nudge: SwarmNudge,
@@ -365,6 +370,8 @@ fn new_lease(guard: OwnedMutexGuard<()>, observer: &TurnObserver) -> anyhow::Res
     let released = tokio::sync::watch::Sender::new(());
     state.active_released = Some(released.subscribe());
     Ok(TurnLease {
+        input_owner: String::new(),
+        pickup: None,
         interrupt_baseline: OnceLock::new(),
         swarm_nudge: Default::default(),
         ran_tools: Default::default(),

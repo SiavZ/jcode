@@ -145,3 +145,67 @@ async fn a_write_the_cli_does_not_read_ends_at_the_limit() {
     assert!(errors[0].0.contains("stopped reading"), "{errors:?}");
     goes_on(&fake, &provider, messages).await;
 }
+
+#[tokio::test]
+async fn started_input_is_history_on_cold_start_without_resume_hint() {
+    let fake = Fake::new();
+    let _home = jcode_base::storage::pin_jcode_dir_to(fake.root.join("home"));
+    let session = format!("started-{}", uuid::Uuid::new_v4());
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    let mut messages = vec![Message::user(&format!("blind {}", "x".repeat(30000)))];
+    let failed = run_turn(&provider, &messages, None).await;
+    assert!(!errors(&failed).is_empty());
+    provider.shutdown().await;
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    messages.push(Message::user("echo-prompt"));
+    run_turn(&provider, &messages, None).await;
+    provider.shutdown().await;
+    assert_eq!(pids(&fake, "effects").len(), 1);
+    let sent = replay::sent(&fake);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(
+        sent[1]
+            .rsplit("</previous_conversation>")
+            .next()
+            .unwrap()
+            .trim(),
+        "echo-prompt"
+    );
+}
+
+#[tokio::test]
+async fn rejected_input_stays_excluded_through_second_failure_and_restart() {
+    let fake = Fake::new();
+    let _home = jcode_base::storage::pin_jcode_dir_to(fake.root.join("home"));
+    let session = format!("twice-{}", uuid::Uuid::new_v4());
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    let (mut messages, hint) = idle(&fake, &provider).await;
+    messages.push(Message::user("FIRST"));
+    let failed = late_turn(&fake, &provider, &messages, None, ALL).await;
+    assert_eq!(errors(&failed), [(LATE.to_string(), None)]);
+    provider.shutdown().await;
+    std::fs::remove_file(fake.root.join("hung")).unwrap();
+    messages.pop();
+    messages.extend([Message::user("changed"), Message::user("SECOND")]);
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    let failed = late_turn(&fake, &provider, &messages, Some(&hint), ALL).await;
+    assert_eq!(errors(&failed), [(LATE.to_string(), None)]);
+    assert!(
+        failed.iter().any(
+            |e| matches!(e, StreamEvent::StatusDetail { detail } if detail.contains("resend"))
+        )
+    );
+    provider.shutdown().await;
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    messages.push(Message::user("echo-prompt"));
+    run_turn(&provider, &messages, None).await;
+    provider.shutdown().await;
+    let sent = replay::sent(&fake);
+    assert_eq!(sent.len(), 2);
+    replay::assert_only_input(&sent[1], "SECOND\n\necho-prompt", "changed");
+}

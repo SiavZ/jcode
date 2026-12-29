@@ -89,13 +89,23 @@ impl Provider for ClaudeCodeProvider {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .take();
+        let admission = self.take_admission()?;
         let messages = messages.to_vec();
         let tools = tools.to_vec();
         let resume = resume_session_id.map(str::to_string);
         // The turn may start the child, which must get the requesting client's lane env.
         tokio::spawn(jcode_base::hooks::inherit_client_terminal_env(async move {
-            this.run_turn(messages, tools, cwd, resume, system, steer_queue, tx)
-                .await;
+            this.run_turn(
+                messages,
+                tools,
+                cwd,
+                resume,
+                system,
+                steer_queue,
+                admission,
+                tx,
+            )
+            .await;
         }));
         Ok(Box::pin(ReceiverStream::new(rx)))
     }

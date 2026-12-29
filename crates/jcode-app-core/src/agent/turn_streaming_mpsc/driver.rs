@@ -306,10 +306,8 @@ impl Agent {
             };
             provider.bind_tool_approval(binding);
             provider.bind_session(&self.session.id);
-            provider.bind_session_context(&crate::session_env::turn_launch_context(
-                &self.session,
-                send_messages,
-            ));
+            let context = self.turn_launch_context(messages.len())?;
+            provider.bind_session_context(&context);
             let mut stream = {
                 provider.set_session_id(&self.session.id);
                 provider.set_soft_interrupt_queue(self.soft_interrupt_queue());

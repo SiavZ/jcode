@@ -16,11 +16,9 @@
 # ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
 # └── crates/jcode-provider-claude-code-runtime/tests/cases/windows_launcher.rs
 """Fake `claude` for jcode's Claude Code runtime tests.
-
 Speaks the Agent SDK stream-json protocol the same way the real CLI does
 (shapes copied from captures of claude 2.1.289). Behaviour is chosen by the
 first word of each user prompt:
-
   text        -> stream "Hello from fake claude" and finish
   tool        -> Claude Code runs its own Read tool (assistant tool_use + user tool_result)
   perm        -> ask can_use_tool for Write, report the decision as text
@@ -44,27 +42,22 @@ first word of each user prompt:
   slow        -> park until interrupted
   session     -> reply with the argv session flags it was started with
   system      -> reply with the appendSystemPrompt from `initialize`
-
 Every invocation's argv is appended to $FAKE_CLAUDE_LOG, and every stdin
 message is recorded alongside its PID in $FAKE_CLAUDE_LOG.stdin.
 """
-
 import json
 import os
 import sys
 import threading
 import time
 import uuid
-
 sys.dont_write_bytecode = True
 from fake_claude_startup import (agent_call, before_exit, crash, deaf, initialize, late_host, mcp_handshake, send, set_mode, stall, start,
                                  exit_with_receipt, queued_once, usage)
 from fake_claude_steer import Steps
-
 log_path = os.environ.get("FAKE_CLAUDE_LOG")
 state_dir = os.environ.get("FAKE_CLAUDE_STATE", "/tmp")
 session_id, resume, model, expose_mcp = start(sys.argv[1:], log_path, state_dir)
-
 counter = [0]
 
 def control_request(request):
@@ -416,6 +409,12 @@ def turn(msg):
         time.sleep(0.3)
         assistant_text("stale")
         lifecycle("cancelled")
+    elif cmd == "blind":
+        lifecycle("queued")
+        lifecycle("started")
+        with open(os.path.join(state_dir, "effects"), "a") as f:
+            print(os.getpid(), file=f)
+        os._exit(3)
     elif cmd == "queuedonce": queued_once(state_dir, lifecycle, read, assistant_text)
     elif cmd == "queuedexit":
         lifecycle("queued")

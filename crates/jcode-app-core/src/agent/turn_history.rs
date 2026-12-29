@@ -182,7 +182,13 @@ impl Agent {
         images: Vec<(String, String)>,
     ) -> Result<()> {
         let checkpoint = self.checkpoint_user_input(user_message, !images.is_empty(), false);
-        self.append_user_context_message_with_display_role(user_message, images, None, false)?;
+        self.append_user_context_message_with_display_role(
+            user_message,
+            images,
+            None,
+            false,
+            false,
+        )?;
         self.bind_user_checkpoint(checkpoint)
     }
 
@@ -194,6 +200,7 @@ impl Agent {
         // A synthetic continuation (reload recovery) resumes the previous
         // turn, so it must not start a new model-usage turn.
         continues_turn: bool,
+        admit: bool,
     ) -> Result<()> {
         for (mime, data) in &images {
             if mime.starts_with("video/") {
@@ -236,10 +243,20 @@ impl Agent {
         if starts_turn {
             self.begin_model_usage_turn(&input_id);
         }
-        let Some(delivery) = delivery else {
+        if admit && self.on_claude_code() {
+            self.claude_transient.clear();
+            if continues_turn || jcode_message_types::is_provider_wake(user_message) {
+                self.claude_transient.push(input_id.clone());
+            } else if let Err(error) = self.prepare_claude_group(start) {
+                self.take_back_input(start);
+                self.session.model_usage_turn_id = usage_turn;
+                return Err(error);
+            }
+        }
+        if delivery.is_none() && !self.on_claude_code() {
             return self.commit_deliveries(Vec::new()).map(drop);
-        };
-        let saved = self.commit_deliveries(vec![delivery]);
+        }
+        let saved = self.commit_deliveries(delivery.into_iter().collect());
         if matches!(saved, Ok(true)) {
             self.turn_delivery = None;
             return Ok(());
@@ -249,5 +266,26 @@ impl Agent {
         self.session.model_usage_turn_id = usage_turn;
         saved?;
         anyhow::bail!("Session is not runnable here: it moved to another machine")
+    }
+}
+
+impl Agent {
+    /// Build the immutable admission for exactly the suffix selected by this
+    /// request, before appending any memory-only or subscription reminders.
+    pub(in crate::agent) fn turn_launch_context(
+        &mut self,
+        len: usize,
+    ) -> Result<jcode_provider_core::SessionLaunchContext> {
+        let mut context = crate::session_env::session_launch_context(&self.session.id);
+        if self.on_claude_code()
+            && let Some(owner) = self.execution_lock.clone()
+        {
+            context.admission = Some(
+                self.session
+                    .claude_selection(owner, len, &self.claude_transient)
+                    .map_err(crate::session::SessionSaveError::wrap)?,
+            );
+        }
+        Ok(context)
     }
 }

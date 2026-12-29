@@ -339,6 +339,9 @@ pub struct Agent {
     pending_account_notices: Vec<(crate::provider::AccountProviderKind, String)>,
     /// Caller id of the queued message the next saved user input delivers.
     pub(crate) turn_delivery: Option<String>,
+    /// Native control rows supplied by this call, never recovered as user input.
+    claude_transient: Vec<String>,
+    pub(crate) input_owner: String,
     deliveries: interrupts::DeliveryState,
     /// Pending swarm alerts to inject into the next turn
     pending_alerts: Vec<String>,

@@ -1,5 +1,5 @@
 // Purpose: Hand user messages queued during a turn to the running CLI and withdraw the ones it has not started.
-// Invariants: A steer stays in jcode's queue until the CLI starts it, so a stop, crash or reload never loses one.
+// Invariants: An identified steer cannot run again without positive non-delivery evidence.
 // Outbound module/file tree:
 // crates/jcode-provider-claude-code-runtime/src/turn/steer.rs
 // ├── crates/jcode-agent-runtime/src/lib.rs
@@ -46,12 +46,15 @@ struct Steer {
     uuid: String,
     message: SoftInterruptMessage,
     state: State,
+    queued: bool,
+    uncertain: bool,
 }
 
 /// The steers of one turn.
 pub(super) struct Steers {
     queue: Option<SoftInterruptQueue>,
     handed: Vec<Steer>,
+    session: Option<String>,
     /// Whether any was written to the CLI, whatever became of it.
     pub(super) sent: bool,
 }
@@ -95,9 +98,10 @@ async fn drop_queued(child: &ChildHandle, uuid: &str) -> bool {
 }
 
 impl Steers {
-    pub(super) fn new(queue: Option<SoftInterruptQueue>) -> Self {
+    pub(super) fn new(queue: Option<SoftInterruptQueue>, session: Option<String>) -> Self {
         Self {
             queue,
+            session,
             handed: Vec::new(),
             sent: false,
         }
@@ -150,6 +154,22 @@ impl Steers {
         self.handed.retain(|steer| !steer.uuid.is_empty());
         for message in new {
             let uuid = uuid::Uuid::new_v4().to_string();
+            if let Some(session) = self.session.as_deref() {
+                let live = queue.lock().unwrap_or_else(|p| p.into_inner());
+                if !live.iter().any(|entry| same(entry, &message)) {
+                    continue;
+                }
+                match jcode_base::soft_interrupt_store::steer::reserve(session, &message, &uuid) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(error) => {
+                        jcode_base::logging::warn(&format!(
+                            "Claude Code: deferring steer: {error:#}"
+                        ));
+                        continue;
+                    }
+                }
+            }
             self.sent = true;
             if let Err(error) = child.send(&user_line(&message, &uuid)).await {
                 jcode_base::logging::warn(&format!("Claude Code: steer not sent: {error:#}"));
@@ -163,6 +183,8 @@ impl Steers {
                 uuid,
                 message,
                 state: State::Handed,
+                queued: false,
+                uncertain: false,
             });
         }
     }
@@ -170,12 +192,26 @@ impl Steers {
     /// Follow a `command_lifecycle` line. Returns the injection to report when
     /// the CLI starts a steer.
     pub(super) fn observe(&mut self, line: &Value) -> Option<StreamEvent> {
+        // Claude can consume queued input at a tool boundary. After it
+        // crosses one, silence at exit is no longer a queue receipt.
+        if line["type"] == "user"
+            && line["message"]["content"]
+                .as_array()
+                .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "tool_result"))
+        {
+            for steer in &mut self.handed {
+                steer.uncertain |= steer.queued;
+            }
+        }
         let uuid = line["command_uuid"].as_str()?;
         let steer = self.handed.iter_mut().find(|steer| {
             steer.uuid == uuid && matches!(steer.state, State::Handed | State::TooLate)
         })?;
-        match line["state"].as_str()? {
-            "queued" => None,
+        match line["state"].as_str().unwrap_or("") {
+            "queued" => {
+                steer.queued = true;
+                None
+            }
             "started" => {
                 steer.state = State::Started;
                 Some(StreamEvent::SoftInterruptRelayed {
@@ -190,10 +226,30 @@ impl Steers {
                     client_ids: steer.message.client_id.iter().cloned().collect(),
                 })
             }
-            // Cancelled, refused, or completed without ever starting.
-            _ => {
+            "cancelled" | "dropped" | "rejected" => {
                 steer.state = State::Dropped;
                 None
+            }
+            _ => {
+                steer.uncertain = true;
+                None
+            }
+        }
+    }
+
+    pub(super) fn settle(&self, drained: bool) {
+        let Some(session) = self.session.as_deref() else {
+            return;
+        };
+        for steer in &self.handed {
+            if (steer.state == State::Dropped
+                || !steer.uncertain && drained && steer.queued && steer.state == State::Handed)
+                && let Err(error) =
+                    jcode_base::soft_interrupt_store::steer::release(session, &steer.uuid)
+            {
+                jcode_base::logging::warn(&format!(
+                    "Claude Code: could not release steer: {error:#}"
+                ));
             }
         }
     }
@@ -201,12 +257,13 @@ impl Steers {
     /// The turn is over for jcode: take back every steer the CLI has not
     /// started. False when one may still run, so the child must not live on.
     pub(super) async fn withdraw_all(&mut self, child: &ChildHandle) -> bool {
-        for steer in &self.handed {
+        for steer in &mut self.handed {
             // The child is restarted after one failure: do not wait for the rest.
-            if matches!(steer.state, State::Handed | State::TooLate)
-                && !drop_queued(child, &steer.uuid).await
-            {
-                return false;
+            if matches!(steer.state, State::Handed | State::TooLate) {
+                if !drop_queued(child, &steer.uuid).await {
+                    return false;
+                }
+                steer.state = State::Dropped;
             }
         }
         true

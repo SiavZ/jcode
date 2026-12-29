@@ -144,6 +144,11 @@ pub(super) fn restored_session_was_interrupted(
     agent: &Agent,
 ) -> bool {
     let last_is_reload_interrupted = session_was_interrupted_by_reload(agent);
+    if agent.on_claude_code() {
+        // A crash flag or a trailing user row does not authorize another
+        // request. Dedicated waits, cuts and wake receipts have their own path.
+        return last_is_reload_interrupted;
+    }
     let pending_turn = pending_at_reload(session_id, agent.messages().last());
     let closed_pending_turn_during_reload =
         matches!(previous_status, crate::session::SessionStatus::Closed)

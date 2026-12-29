@@ -106,6 +106,8 @@ impl Agent {
             observed_account_pins: std::collections::BTreeMap::new(),
             pending_account_notices: Vec::new(),
             turn_delivery: None,
+            claude_transient: Vec::new(),
+            input_owner: String::new(),
             deliveries: Default::default(),
             pending_alerts: Vec::new(),
             tool_call_ids: HashSet::new(),
@@ -323,14 +325,17 @@ impl Agent {
     }
 
     pub(super) fn ensure_execution_owner(&mut self) -> Result<()> {
-        if self.execution_lock.is_none() && self.session.needs_execution_lock() {
-            self.execution_lock = Some(Session::lock_execution(&self.session.id)?);
-        }
-        anyhow::ensure!(
-            !self.session.relay_storage_changed(),
-            "Saved session changed. Reopen before sending."
-        );
-        Ok(())
+        (|| {
+            if self.execution_lock.is_none() && self.session.needs_execution_lock() {
+                self.execution_lock = Some(Session::lock_execution(&self.session.id)?);
+            }
+            anyhow::ensure!(
+                !self.session.relay_storage_changed(),
+                "Saved session changed. Reopen before sending."
+            );
+            Ok(())
+        })()
+        .map_err(crate::session::SessionSaveError::wrap)
     }
 
     pub fn try_new_with_session(

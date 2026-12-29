@@ -71,13 +71,23 @@ pub(super) fn is_input(
 }
 
 impl Agent {
+    pub(crate) fn has_steer_receipt(&self, id: &str) -> bool {
+        let receipt = crate::soft_interrupt_store::steer::receipt(id);
+        self.session.messages.iter().any(|m| m.id == receipt)
+    }
+
     /// Name the input just added to the transcript after the queued message it
     /// delivers, so that a restore finds it.
     pub(in crate::agent) fn name_delivery(&mut self, client_id: Option<&str>) {
-        if let Some(id) = client_id.and_then(crate::soft_interrupt_store::delivery_id)
-            && let Some(message) = self.session.messages.last_mut()
-        {
-            message.id = id.to_string();
+        let receipt = client_id.filter(|id| !id.is_empty()).and_then(|id| {
+            if self.on_claude_code() {
+                Some(crate::soft_interrupt_store::steer::receipt(id))
+            } else {
+                crate::soft_interrupt_store::delivery_id(id).map(str::to_owned)
+            }
+        });
+        if let (Some(id), Some(message)) = (receipt, self.session.messages.last_mut()) {
+            message.id = id;
         }
     }
 
@@ -126,6 +136,19 @@ impl Agent {
                     .map(|message| message.content.len())
                     .sum::<usize>()
             ));
+            if self.on_claude_code() {
+                let mut seen = crate::soft_interrupt_store::steer::reserved(self.session_id())?;
+                queue.retain(|message| {
+                    let Some(id) = message.client_id.as_ref() else {
+                        return true;
+                    };
+                    if seen.contains(id) || self.has_steer_receipt(id) {
+                        return false;
+                    }
+                    seen.push(id.clone());
+                    true
+                });
+            }
             queue.drain(..).collect()
         };
         let (spent, messages): (Vec<_>, Vec<_>) = messages
@@ -135,7 +158,21 @@ impl Agent {
 
         let start = self.session.messages.len();
         let injected = self.add_queued_input(&messages);
-        let saved = self.commit_deliveries(queued_ids(&messages));
+        let prepared = if self.on_claude_code() && !messages.is_empty() {
+            let only_wakes = messages
+                .iter()
+                .all(|m| jcode_message_types::is_provider_wake(&m.content));
+            if only_wakes {
+                self.claude_transient
+                    .extend(self.session.messages[start..].iter().map(|m| m.id.clone()));
+                Ok(())
+            } else {
+                self.prepare_claude_group(start)
+            }
+        } else {
+            Ok(())
+        };
+        let saved = prepared.and_then(|()| self.commit_deliveries(queued_ids(&messages)));
         if !matches!(saved, Ok(true)) {
             // Nothing read them yet: they stay queued and on disk.
             self.take_back_input(start);

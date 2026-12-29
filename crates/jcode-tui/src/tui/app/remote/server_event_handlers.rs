@@ -247,9 +247,10 @@ pub(in super::super) fn handle_disconnect(
     app.soft_interrupt_recovery = None;
     state.last_disconnect_reason = Some(detail.clone());
 
+    let uncertain = app.stop_uncertain_claude_resend();
     let scheduled_retry =
-        app.schedule_pending_remote_retry(&format!("⚡ Connection lost ({detail})."));
-    if !scheduled_retry {
+        !uncertain && app.schedule_pending_remote_retry(&format!("⚡ Connection lost ({detail})."));
+    if !scheduled_retry && !uncertain {
         // A queued follow-up that was already dispatched (dequeued into an
         // in-flight send) has no auto-retry path. Dropping it here would lose
         // the user's queued message when a reload/disconnect races the

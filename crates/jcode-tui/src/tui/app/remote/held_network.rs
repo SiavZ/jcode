@@ -42,6 +42,29 @@ pub(in crate::tui::app) async fn wait_for_held_network_with(
 }
 
 impl App {
+    /// A disconnected client has no identity linking a new Message to a
+    /// previous Claude Code write. Preserve the draft for deliberate use.
+    pub(in crate::tui::app) fn stop_uncertain_claude_resend(&mut self) -> bool {
+        if self.rate_limit_pending_message.is_none()
+            || !self
+                .session
+                .route_api_method
+                .as_deref()
+                .or(self.session.provider_key.as_deref())
+                .is_some_and(|route| {
+                    jcode_provider_core::ModelRouteApiMethod::parse(route).is_claude_code()
+                })
+        {
+            return false;
+        }
+        self.restore_terminal_remote_retry_input();
+        self.clear_pending_remote_retry();
+        self.set_status_notice(
+            "Claude delivery uncertain. Check the conversation before resending.",
+        );
+        true
+    }
+
     pub(in crate::tui::app) fn schedule_pending_remote_retry(&mut self, reason: &str) -> bool {
         // A transport backoff can supersede an existing connectivity hold.
         // It also owns both retry timestamps but must never wake on a hint.

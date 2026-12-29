@@ -106,6 +106,7 @@ pub(super) async fn start_processing_message(
         client_terminal_env,
         swarm,
         None,
+        None,
     )
     .await
 }
@@ -145,6 +146,7 @@ pub(super) async fn start_processing_message_with_lease(
     client_terminal_env: Vec<(String, String)>,
     swarm: &SwarmStatusRefs<'_>,
     claimed: Option<crate::agent::TurnLease>,
+    origin: Option<(&str, Option<ServerEvent>)>,
     replacement: Option<super::super::usage_limit_resume::Replacement>,
 ) -> Option<AcceptedTurn> {
     let accepted = start_processing_turn(
@@ -159,6 +161,7 @@ pub(super) async fn start_processing_message_with_lease(
         client_terminal_env,
         swarm,
         claimed,
+        origin,
     )
     .await;
     let replaced = replacement.is_some();
@@ -204,6 +207,7 @@ async fn start_processing_turn(
     client_terminal_env: Vec<(String, String)>,
     swarm: &SwarmStatusRefs<'_>,
     claimed: Option<crate::agent::TurnLease>,
+    origin: Option<(&str, Option<ServerEvent>)>,
 ) -> Option<AcceptedTurn> {
     let id = message.id;
     if server_reload_starting() {
@@ -242,7 +246,31 @@ async fn start_processing_turn(
             }
         }
     };
-    let turn_lease = match claimed.map_or_else(|| agent_guard.claim_server_turn(), Ok) {
+    if agent_guard.on_claude_code()
+        && let Some((_, Some(event @ ServerEvent::SoftInterruptInjected { client_ids, .. }))) =
+            &origin
+        && let Some(client) = client_ids.first()
+    {
+        let reserved = crate::soft_interrupt_store::steer::reserved(client_session_id);
+        if agent_guard.has_steer_receipt(client)
+            || reserved.as_ref().is_ok_and(|ids| ids.contains(client))
+        {
+            if client_event_tx.send(event.clone()).is_ok() {
+                drop(client_event_tx.send(ServerEvent::Done { id }));
+            }
+            return None;
+        }
+        if let Err(error) = reserved {
+            drop(client_event_tx.send(ServerEvent::Error {
+                id,
+                message: error.to_string(),
+                retry_after_secs: None,
+                server_resumes: false,
+            }));
+            return None;
+        }
+    }
+    let mut turn_lease = match claimed.map_or_else(|| agent_guard.claim_server_turn(), Ok) {
         // Checked after the claim: a prompt replacing a cancelled retry may
         // have just freed the gate for itself and not yet taken it.
         Ok(lease)
@@ -277,6 +305,10 @@ async fn start_processing_turn(
             return None;
         }
     };
+    if let Some((owner, pickup)) = origin {
+        turn_lease.input_owner = owner.to_owned();
+        turn_lease.pickup = pickup.map(|event| (client_event_tx.clone(), Box::new(event)));
+    }
     // The dispatcher's check ran unlocked; a provider switch since then must
     // not turn a forwarded wake into a prompt for another model.
     if wake

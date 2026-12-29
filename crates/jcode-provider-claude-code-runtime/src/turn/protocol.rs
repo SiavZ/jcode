@@ -53,8 +53,8 @@ pub(super) async fn write_prompt(
         written = write => match written {
             Ok(Ok(())) => return Written::Whole,
             Ok(Err(err)) => {
-                jcode_base::logging::warn(&format!("Claude Code: prompt not sent: {err:#}"));
-                return Written::Unread;
+                jcode_base::logging::warn(&format!("Claude Code: prompt write incomplete: {err:#}"));
+                TurnEnd::Exited("Claude Code input delivery uncertain".into())
             }
             Err(_) => TurnEnd::Exited(process::UNREAD.into()),
         },

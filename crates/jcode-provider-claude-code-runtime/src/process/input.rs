@@ -22,6 +22,19 @@ pub(crate) const UNREAD: &str = "it stopped reading its input";
 const STOP_POLL: Duration = Duration::from_millis(250);
 
 impl ChildHandle {
+    /// EOF can come from a live process. Never rearm a queued command on
+    /// read failure, a synthetic exit, or a child that could still read it.
+    pub(super) async fn confirm_drain(&self, mut clean: bool) {
+        if clean && let Some(child) = self.child.lock().await.as_mut() {
+            clean = matches!(
+                tokio::time::timeout(Duration::from_millis(250), child.wait()).await,
+                Ok(Ok(_))
+            );
+        }
+        self.drained
+            .store(clean, std::sync::atomic::Ordering::Release);
+    }
+
     /// Write one JSON line to the child's stdin. A write the CLI does not read
     /// ends at its limit, or at a Stop after the grace an interrupt gets, and
     /// the CLI with it: the next line would join the half one in the pipe.

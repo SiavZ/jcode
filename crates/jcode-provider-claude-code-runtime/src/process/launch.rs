@@ -26,13 +26,6 @@
 // └── crates/jcode-provider-claude-code-runtime/src/turn.rs
 use super::*;
 
-fn now_millis() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0)
-}
-
 /// Spawn a child, start its reader tasks and run the `initialize` handshake.
 pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc<ChildHandle>> {
     let account_pin = launch
@@ -132,6 +125,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
         background: crate::background::BackgroundTasks::new(launch.jcode_session.clone()),
         self_turns: StdMutex::new(SelfTurns::default()),
         labels_results: std::sync::atomic::AtomicBool::new(false),
+        drained: std::sync::atomic::AtomicBool::new(false),
         acknowledges_prompts: std::sync::atomic::AtomicBool::new(false),
         retired: std::sync::atomic::AtomicBool::new(false),
         permission_mode: StdMutex::new(launch.spec.permission_mode.clone()),
@@ -166,11 +160,16 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     // stdout: route lines.
     let weak = Arc::downgrade(&handle);
     tokio::spawn(async move {
+        let mut clean = true;
         let mut lines = BufReader::new(stdout).lines();
         loop {
             let line = match lines.next_line().await {
                 Ok(Some(line)) => line,
-                Ok(None) | Err(_) => break,
+                Ok(None) => break,
+                Err(_) => {
+                    clean = false;
+                    break;
+                }
             };
             let Some(handle) = weak.upgrade() else {
                 break;
@@ -180,6 +179,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
                 continue;
             }
             let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
+                clean = false;
                 jcode_base::logging::debug(&format!(
                     "Claude Code: non-JSON stdout line: {}",
                     trimmed.chars().take(200).collect::<String>()
@@ -189,6 +189,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
             route_line(&handle, value).await;
         }
         if let Some(handle) = weak.upgrade() {
+            handle.confirm_drain(clean).await;
             handle.release_usage();
             handle
                 .exited
@@ -227,7 +228,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     if hosted_by_t3 {
         init_request["hooks"] = control::agent_hooks();
     }
-    let started = now_millis();
+    let started = std::time::Instant::now();
     let response = match handle.initialize(init_request).await {
         Ok(response) => response,
         Err(err) => {
@@ -247,7 +248,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
     let info = InitInfo::from_response(&response);
     jcode_base::logging::info(&format!(
         "Claude Code: initialized in {}ms (account {}, plan {}, {} models)",
-        now_millis().saturating_sub(started),
+        started.elapsed().as_millis(),
         info.email.as_deref().unwrap_or("?"),
         info.subscription.as_deref().unwrap_or("?"),
         info.models.len()

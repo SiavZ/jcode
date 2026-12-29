@@ -44,7 +44,7 @@ use crate::storage;
 pub struct SessionSaveError(anyhow::Error);
 
 impl SessionSaveError {
-    pub(super) fn wrap(error: anyhow::Error) -> anyhow::Error {
+    pub fn wrap(error: anyhow::Error) -> anyhow::Error {
         if Self::is(&error) {
             return error;
         }

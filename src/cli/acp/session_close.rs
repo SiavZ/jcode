@@ -121,15 +121,18 @@ impl DaemonSession {
     }
 }
 
+#[cfg(test)]
 #[test]
 fn close_requires_matching_durable_receipt() {
     assert!(answer(4, &ServerEvent::SessionRetired { id: 3 }).is_none());
-    assert!(answer(4, &ServerEvent::Done { id: 4 }).unwrap().is_err());
-    assert!(
-        answer(4, &ServerEvent::SessionRetired { id: 4 })
-            .unwrap()
-            .is_ok()
-    );
+    assert!(matches!(
+        answer(4, &ServerEvent::Done { id: 4 }),
+        Some(Err(_))
+    ));
+    assert!(matches!(
+        answer(4, &ServerEvent::SessionRetired { id: 4 }),
+        Some(Ok(()))
+    ));
 }
 
 fn no_daemon(error: &anyhow::Error) -> bool {

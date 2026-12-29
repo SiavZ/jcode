@@ -14,6 +14,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/translate/events.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/translate/limits.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/turn/approval.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/turn/delivery.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/turn/steer.rs
 // ├── crates/jcode-provider-core/src/lib.rs
@@ -117,32 +118,15 @@ impl TurnOutcome {
     }
 }
 
-/// Inputs of one turn.
-pub struct TurnRequest<'a> {
-    pub child: &'a Arc<ChildHandle>,
-    /// `None` adopts a turn Claude Code started on its own instead of prompting.
-    pub user_line: Option<Value>,
-    pub turn_uuid: String,
-    pub tools: &'a [ToolDefinition],
-    pub approval: TurnApproval,
-    pub login_hint: String,
-    /// Account name in usage-limit errors, e.g. `Claude Code (claude-hiq)`.
-    pub account: String,
-    /// Limits this child last reported: a repeated rejection names no reset.
-    pub known_limits: Option<ClaudeCodeRateLimits>,
-    pub out: &'a mpsc::Sender<Result<StreamEvent>>,
-    pub results: &'a mut mpsc::Receiver<NativeToolResult>,
-    /// Messages the user sends mid-turn; the CLI reads them at a tool boundary.
-    pub steer_queue: Option<jcode_agent_runtime::SoftInterruptQueue>,
-    pub on_rate_limits: &'a (dyn Fn(ClaudeCodeRateLimits) + Send + Sync),
-    /// What this reply already shows from a child that died.
-    pub(crate) shown: NativeHistory,
-}
-
+#[path = "turn/delivery.rs"]
+mod delivery;
+pub use delivery::TurnRequest;
+pub(crate) use delivery::emit_all;
 /// Drive one turn: write the user line, translate output, answer control
 /// requests and bridge jcode tool calls until the turn's `result` arrives.
 pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let TurnRequest {
+        mut admission,
         child,
         user_line,
         mut turn_uuid,
@@ -179,6 +163,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     // The held follow-up reached its own end, unfailed.
     let mut follow_up_done = false;
     let mut queued = false;
+    let mut lifecycle = delivery::Lifecycle::default();
     // Claude Code acknowledges each prompt (`command_lifecycle`) before its
     // output; once it has shown it does, lines before ours is acknowledged
     // belong to a turn it started on its own.
@@ -212,10 +197,22 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut unread_until = None;
     let mut input_sent = false;
     if let Some(user_line) = &user_line {
+        if let Some(input) = admission.as_deref_mut()
+            && let Err(error) = jcode_base::session::claude_input::transition(input, true, false)
+        {
+            process::detach_turn(child, &mut line_rx).await;
+            crate::exit::report(
+                out,
+                format!("Could not claim this request. Please resend. {error:#}"),
+            )
+            .await;
+            return TurnOutcome::unanswered(TurnEnd::CancelledBeforeSend, native_history);
+        }
         input_sent = child.is_alive();
         match write_prompt(child, user_line, out).await {
             Written::Whole => {}
             Written::Unread => {
+                lifecycle.not_written = true;
                 unread_until = Some(tokio::time::Instant::now() + EXIT_WAIT);
                 queued = true;
             }
@@ -237,7 +234,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut last_activity = Instant::now();
     let mut steer_poll = tokio::time::interval(steer::POLL);
     steer_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut steers = Steers::new(steer_queue);
+    let mut steers = Steers::new(steer_queue, admission.as_ref().map(|a| a.session.clone()));
     // The turn's end, held back while the CLI still has a steer to run.
     let mut held: Option<(Vec<StreamEvent>, Instant)> = None;
     let mut prompt_done = false;
@@ -260,11 +257,10 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                 if line["type"] == "command_lifecycle" && line["command_uuid"] == turn_uuid.as_str() {
                     child.note_prompt_acknowledged();
                     acknowledged = true;
-                    queued = line["state"] == "queued";
+                    queued = lifecycle.observe(&line);
                     continue;
                 }
-                if line["type"] == "command_lifecycle"
-                    && let Some(injected) = steers.observe(&line)
+                if let Some(injected) = steers.observe(&line)
                 {
                     // Started after the turn's end, the steer is the CLI's
                     // next command: its result now ends this turn.
@@ -414,6 +410,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     // that names it; the unnamed one belongs to that turn.
     let owner = (!adopt_only).then_some(turn_uuid.as_str());
     let waiting = owner.is_some() && (queued || !acknowledged);
+    let unread =
+        lifecycle.unread(child, &end) || (admission.is_none() && waiting && !lifecycle.started);
     // An interrupt leaves queued messages behind and the CLI then runs them, so
     // take unstarted steers back first. They are still in jcode's queue.
     let withdrawn = !child_usable || steers.withdraw_all(child).await;
@@ -436,6 +434,10 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         child.shutdown().await;
         child_usable = false;
     }
+    steers.settle(
+        matches!(end, TurnEnd::Exited(_))
+            && child.drained.load(std::sync::atomic::Ordering::Acquire),
+    );
     // Only now: at the end jcode delivers what is still in its queue, so the
     // CLI must not hold it too. A consumer that left changes nothing.
     if end == TurnEnd::Finished
@@ -456,12 +458,25 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     )
     .await;
     process::detach_turn(child, &mut line_rx).await;
+    if let Err(error) = delivery::settle(
+        admission,
+        &end,
+        unread,
+        !translator.produced_output() && !steers.sent,
+    ) {
+        crate::exit::report(
+            out,
+            format!("Claude input receipt changed. Please check before resending. {error:#}"),
+        )
+        .await;
+        return TurnOutcome::unanswered(TurnEnd::CancelledBeforeSend, native_history);
+    }
     TurnOutcome {
         end,
         // Shown output of Claude Code's own turn counts: a retry would store
         // a checkpoint without it.
         produced_output: translator.produced_output() || foreign_translator.produced_output(),
-        prompt: match (adopt_only, waiting) {
+        prompt: match (adopt_only, unread) {
             (true, _) => Prompt::None,
             (false, true) => Prompt::Unsent,
             (false, false) => Prompt::MayHaveRun,
@@ -476,18 +491,4 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         session_id: reported_session,
         native_history,
     }
-}
-
-pub(crate) async fn emit_all(
-    out: &mpsc::Sender<Result<StreamEvent>>,
-    events: Vec<StreamEvent>,
-    native_history: &mut NativeHistory,
-) -> bool {
-    for event in events {
-        native_history.observe(&event);
-        if out.send(Ok(event)).await.is_err() {
-            return false;
-        }
-    }
-    true
 }

@@ -272,6 +272,97 @@ impl ChildHandle {
     }
 }
 
+impl crate::ClaudeCodeProvider {
+    pub(super) async fn reconcile_input(
+        &self,
+        state: &mut crate::SessionState,
+        messages: &[jcode_message_types::Message],
+        has_hint: bool,
+        scoped: bool,
+    ) -> (usize, usize, Option<usize>, bool, bool) {
+        use crate::history::after_earlier_prompts;
+        let (mut continuous, mut cancelled) = (false, false);
+        let retained = self.retained_messages(messages.len());
+        let stopped = state.stopped_input(messages);
+        let boundary = retained.max(stopped.unwrap_or(0));
+        let (missing_start, mut resend_start, unanswered) = {
+            let seen = state.history.as_ref().map(|history| {
+                (
+                    history.missing_start(messages),
+                    history.cancelled,
+                    history.input_start.min(messages.len()),
+                    history.unanswered,
+                )
+            });
+            match seen {
+                Some((Ok(start), after_cancel, resend, unanswered)) => {
+                    (continuous, cancelled) = (true, after_cancel);
+                    (start, resend, unanswered)
+                }
+                Some((Err(reached), _, resend, unanswered)) => {
+                    // Resuming this CLI transcript would retain an edited or
+                    // compacted-away branch. A fresh session gets current history.
+                    jcode_base::logging::info(
+                        "Claude Code: jcode's history differs from the CLI session, starting a new one",
+                    );
+                    if let Some(child) = state.child.take() {
+                        self.retire_child(&child).await;
+                    }
+                    state.resume_id = None;
+                    state.seeded = false;
+                    state.hint_spent = true;
+                    match reached {
+                        // Kept: this turn may end with nothing sent.
+                        Some(start) => (start, resend, unanswered),
+                        None => {
+                            // The user left that branch, and its follow-ups.
+                            let tokens = self.wake_tokens.lock();
+                            tokens.unwrap_or_else(|p| p.into_inner()).take_unfinished();
+                            state.history = None;
+                            (after_earlier_prompts(messages), 0, None)
+                        }
+                    }
+                }
+                // The first turn since a daemon restart (jcode names the
+                // session it left): what ran before is not known here.
+                None if stopped.is_some() || retained > 0 && !has_hint => {
+                    (boundary, boundary, None)
+                }
+                None if has_hint || state.hint_spent => (after_earlier_prompts(messages), 0, None),
+                None if scoped => (
+                    messages
+                        .iter()
+                        .rposition(crate::history::is_input)
+                        .unwrap_or(0),
+                    0,
+                    None,
+                ),
+                None => (0, 0, None),
+            }
+        };
+        let missing_start = missing_start.max(boundary);
+        resend_start = resend_start.max(boundary);
+
+        (
+            missing_start,
+            resend_start,
+            unanswered,
+            continuous,
+            cancelled,
+        )
+    }
+}
+
+pub(crate) async fn report_uncertain(out: &mpsc::Sender<Result<StreamEvent>>) -> bool {
+    let detail =
+        "An earlier Claude request could not be verified. Please resend it if still needed.";
+    out.send(Ok(StreamEvent::StatusDetail {
+        detail: detail.into(),
+    }))
+    .await
+    .is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

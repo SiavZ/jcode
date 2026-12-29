@@ -131,6 +131,9 @@ impl Agent {
             late,
             |queued, queued_at| {
                 if let Some(id) = queued.client_id.as_deref() {
+                    if self.on_claude_code() {
+                        return self.has_steer_receipt(id);
+                    }
                     let delivery = crate::soft_interrupt_store::delivery_id(id);
                     let named = delivery.unwrap_or(id);
                     let delivers = |m| crate::soft_interrupt_store::delivers(m, named);

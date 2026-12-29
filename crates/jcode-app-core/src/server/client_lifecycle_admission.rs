@@ -193,7 +193,6 @@ impl Connection<'_> {
             if close
                 .as_ref()
                 .is_some_and(|id| id != session_id || id != &self.client_session_id)
-                || (shown_elsewhere && !self.client_is_processing)
                 || turn
                     .as_ref()
                     .is_some_and(|turn| Some(turn) != target.as_ref())
@@ -201,6 +200,14 @@ impl Connection<'_> {
                 if closing {
                     self.send_event(ServerEvent::SessionRetired { id });
                 }
+                return Ok(ControlFlow::Continue(()));
+            }
+            if shown_elsewhere && !self.client_is_processing {
+                let retired = crate::session::Session::retire_claude_owner(
+                    session_id,
+                    &self.client_connection_id,
+                );
+                self.send_event(crate::server::closed_session::response(id, retired));
                 return Ok(ControlFlow::Continue(()));
             }
             let _retiring = if !retry {
@@ -233,7 +240,7 @@ impl Connection<'_> {
             // Defer this connection's terminal interruption until the
             // boundary is durable. A retry leaves verified input in place.
             let (events, mut deferred) = mpsc::unbounded_channel();
-            cancel_processing_message(
+            let persisted = cancel_processing_message(
                 &mut ProcessingState {
                     client_is_processing: &mut self.client_is_processing,
                     message_id: &mut self.processing_message_id,
@@ -255,6 +262,7 @@ impl Connection<'_> {
                     observer,
                     self.control.soft_interrupt_queues,
                     close_all,
+                    shown_elsewhere.then_some(self.client_connection_id.as_str()),
                 )
                 .await;
                 if let Err(error) = result {
@@ -262,7 +270,23 @@ impl Connection<'_> {
                     return Ok(ControlFlow::Continue(()));
                 }
             }
+            if !persisted {
+                let error = anyhow::anyhow!("Could not retire the pending wait");
+                self.send_event(crate::server::closed_session::response(id, Err(error)));
+                return Ok(ControlFlow::Continue(()));
+            }
             while let Ok(event) = deferred.try_recv() {
+                if matches!(event, ServerEvent::TurnStopped { .. })
+                    && crate::server::state::fanout_session_event(
+                        self.control.swarm_members,
+                        session_id,
+                        event.clone(),
+                    )
+                    .await
+                        > 0
+                {
+                    continue;
+                }
                 self.send_event(event);
             }
             if closing {

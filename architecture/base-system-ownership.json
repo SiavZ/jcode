@@ -2265,6 +2265,7 @@
         "lib.rs pub mod soft_interrupt_store"
       ],
       "outbound": [
+        {"target": "crates/jcode-base/src/soft_interrupt_store/steer.rs", "kind": "static", "usage": "runtime", "evidence": "mod steer"},
         {
           "target": "crates/jcode-agent-runtime/src/lib.rs",
           "kind": "static",

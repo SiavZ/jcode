@@ -87,6 +87,7 @@ async fn retire_live(
     observer: &crate::agent::TurnObserver,
     queues: &SessionInterruptQueues,
     close: bool,
+    shared_owner: Option<&str>,
     worker: bool,
 ) -> Result<()> {
     let done = async {
@@ -111,6 +112,8 @@ async fn retire_live(
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .clear();
             }
+        } else if let Some(owner) = shared_owner {
+            Session::retire_claude_owner(id, owner)?;
         } else if session.needs_execution_lock() {
             session.commit_input_boundary()?;
         }
@@ -125,8 +128,9 @@ pub(super) async fn after_cancel(
     observer: &crate::agent::TurnObserver,
     queues: &SessionInterruptQueues,
     close: bool,
+    shared_owner: Option<&str>,
 ) -> Result<()> {
-    retire_live(id, agent, observer, queues, close, false).await
+    retire_live(id, agent, observer, queues, close, shared_owner, false).await
 }
 
 /// Caller holds the session reservation and has checked viewer/worker ownership.
@@ -145,7 +149,7 @@ pub(super) async fn reserved(
         .ok_or_else(|| anyhow::anyhow!("Runtime retiring"))?;
     let _guard = observer.retire(None)?;
     super::swarm::cancel_session_turn(id).await?;
-    retire_live(id, &agent, &observer, queues, true, worker).await
+    retire_live(id, &agent, &observer, queues, true, None, worker).await
 }
 
 #[cfg(test)]

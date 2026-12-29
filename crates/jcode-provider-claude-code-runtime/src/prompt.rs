@@ -325,6 +325,31 @@ pub fn working_dir_from_system(system: &str) -> Option<std::path::PathBuf> {
     })
 }
 
+/// The admission enumerates input positions. Neighbours, including same-body
+/// neighbours, only belong to the context. Trailing reminders are contextual.
+pub(crate) fn selected_input(
+    input: &mut TurnInput,
+    messages: &[Message],
+    selected: &[usize],
+    from: usize,
+) -> Option<String> {
+    let mut batch: Vec<_> = selected.iter().map(|&i| messages[i].clone()).collect();
+    let end = selected.last().copied()? + 1;
+    batch.extend(
+        messages[end..]
+            .iter()
+            .filter(|m| crate::history::is_reminder(m))
+            .cloned(),
+    );
+    *input = turn_input(&batch);
+    input.history_len = 0;
+    let context: Vec<_> = (from..end)
+        .filter(|i| selected.binary_search(i).is_err())
+        .map(|i| messages[i].clone())
+        .collect();
+    transcript(&context)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

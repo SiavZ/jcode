@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-provider-claude-code-runtime/src/history.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/history_tests.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/standalone.rs
 // ├── external: serde [runtime]
 // ├── external: serde_json [runtime]
 // └── external: std [runtime]
@@ -101,7 +102,7 @@ fn result_digest(id: &str, content: &str, is_error: bool) -> u64 {
 /// These standalone harness messages are re-created by `complete_split` and
 /// memory injection, not persisted conversation turns. They still travel with
 /// new input, but must not make the next stable prefix appear edited.
-fn is_reminder(message: &Message) -> bool {
+pub(super) fn is_reminder(message: &Message) -> bool {
     message.role == Role::User
         && !message.content.is_empty()
         && message.content.iter().all(|block| matches!(
@@ -180,58 +181,9 @@ fn prefix(messages: &[Message]) -> Fingerprint {
 }
 
 /// Bind unread inputs to their branch and timestamps, ignoring reminders.
-#[derive(Serialize, serde::Deserialize)]
-pub(crate) struct Unread {
-    positions: Vec<usize>,
-    digest: u64,
-}
-
-impl Unread {
-    pub fn record(messages: &[Message], prior: &[usize], start: usize) -> Option<Self> {
-        let positions: Vec<_> = messages
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| !is_reminder(m))
-            .enumerate()
-            .filter_map(|(pos, (i, m))| {
-                let fresh = i >= start || prior.contains(&i);
-                (fresh && is_input(m) && !is_wake(m)).then_some(pos)
-            })
-            .collect();
-        let mut proof = Self {
-            positions,
-            digest: 0,
-        };
-        proof.digest = proof.resolve(messages)?.1;
-        Some(proof)
-    }
-
-    fn resolve(&self, messages: &[Message]) -> Option<(Vec<usize>, u64)> {
-        let indices: Vec<_> = messages
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| !is_reminder(m))
-            .enumerate()
-            .filter_map(|(pos, (i, _))| self.positions.binary_search(&pos).is_ok().then_some(i))
-            .collect();
-        let end = *indices.last()?;
-        if indices.len() != self.positions.len() {
-            return None;
-        }
-        let mut hash = prefix(&messages[..=end]);
-        for &i in &indices {
-            if serde_json::to_writer(&mut hash, &messages[i].timestamp).is_err() {
-                return None;
-            }
-        }
-        Some((indices, hash.digest()))
-    }
-
-    pub fn matching(&self, messages: &[Message]) -> Option<Vec<usize>> {
-        let (indices, digest) = self.resolve(messages)?;
-        (digest == self.digest).then_some(indices)
-    }
-}
+#[path = "standalone.rs"]
+mod standalone;
+pub(crate) use standalone::Unread;
 
 /// Native output can be represented in jcode history as one assistant message
 /// plus tool-result messages. Compare text independent of stream chunking, and

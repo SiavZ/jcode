@@ -135,7 +135,13 @@ impl Agent {
         self.announce_late_mcp_tools().await;
         self.announce_late_skills();
         self.inject_active_skill(user_message);
-        self.append_user_context_message_with_display_role(user_message, attachments, None, false)?;
+        self.append_user_context_message_with_display_role(
+            user_message,
+            attachments,
+            None,
+            false,
+            true,
+        )?;
         self.bind_user_checkpoint(rewind_checkpoint)?;
         if trace_enabled() {
             eprintln!("[trace] session_id {}", self.session.id);
@@ -204,6 +210,7 @@ impl Agent {
             Vec::new(),
             display_role,
             false,
+            true,
         )?;
         self.bind_user_checkpoint(rewind_checkpoint)?;
         if trace_enabled() {
@@ -344,13 +351,30 @@ impl Agent {
         self.emit_context_messages_since(announcement_start, &event_tx);
         self.inject_active_skill(&user_message);
         let input_start = self.session.messages.len();
-        self.append_user_context_message_with_display_role(
+        self.input_owner.clone_from(&lease.input_owner);
+        if let Some((_, pickup)) = &lease.pickup
+            && let ServerEvent::SoftInterruptInjected { client_ids, .. } = pickup.as_ref()
+            && self.on_claude_code()
+        {
+            self.turn_delivery = client_ids.first().cloned();
+        }
+        let appended = self.append_user_context_message_with_display_role(
             &user_message,
             images,
             display_role,
             continues_turn,
-        )?;
+            true,
+        );
+        if lease.pickup.is_some() {
+            self.turn_delivery = None;
+        }
+        appended?;
         self.bind_user_checkpoint(rewind_checkpoint)?;
+        if let Some((client, event)) = &lease.pickup
+            && client.send(event.as_ref().clone()).is_err()
+        {
+            crate::logging::debug("Client disconnected after saving queued input");
+        }
         // Jarvis input already has a user echo (or a turn-start pickup).
         if !local_resume
             && (continues_turn

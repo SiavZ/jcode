@@ -163,6 +163,7 @@ async fn start_message_in(
             event_tx: &swarm_event_tx,
         },
         claimed,
+        None,
         replacement,
     )
     .await;

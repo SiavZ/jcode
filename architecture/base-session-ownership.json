@@ -290,6 +290,7 @@
       "tests": ["crates/jcode-base/src/session_tests/cases.rs", "crates/jcode-base/src/session_tests/cases/snapshots.rs", "crates/jcode-base/src/session_tests/cases/startup.rs"],
       "registrations": ["lib.rs pub mod session"],
       "outbound": [
+        {"target": "crates/jcode-base/src/session/claude_input.rs", "kind": "static", "usage": "runtime", "evidence": "mod claude_input"},
         {"target": "crates/jcode-base/src/session/usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod usage"},
         {"target": "crates/jcode-base/src/session/account_route.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod account_route"},
         {"target": "crates/jcode-base/src/id.rs", "kind": "static", "usage": "runtime", "evidence": "session and message ID imports"},

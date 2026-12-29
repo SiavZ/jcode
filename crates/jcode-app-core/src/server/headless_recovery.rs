@@ -156,13 +156,16 @@ pub(super) async fn recover(server: &Server) {
         let stored_directive = reload_recovery::pending_directive_for_session(&session_id)
             .ok()
             .flatten();
-        let pending_conversation = held.messages().last().is_some_and(|message| {
-            message.role == crate::message::Role::User
-                || message
-                    .content
-                    .iter()
-                    .any(|block| matches!(block, crate::message::ContentBlock::ToolUse { .. }))
-        });
+        // A trailing user row is not evidence that Claude still owes a
+        // request. Its explicit waits and reload directives are handled below.
+        let pending_conversation = !held.on_claude_code()
+            && held.messages().last().is_some_and(|message| {
+                message.role == crate::message::Role::User
+                    || message
+                        .content
+                        .iter()
+                        .any(|block| matches!(block, crate::message::ContentBlock::ToolUse { .. }))
+            });
         // The retry was already sent and may have run tools. Sending the same
         // request again could run them twice, so continue the turn like any
         // other that the restart interrupted.

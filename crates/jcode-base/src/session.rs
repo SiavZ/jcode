@@ -6,6 +6,7 @@
 // ├── crates/jcode-base/src/message.rs
 // ├── crates/jcode-base/src/session/account_route.rs
 // ├── crates/jcode-base/src/session/agent_models.rs
+// ├── crates/jcode-base/src/session/claude_input.rs
 // ├── crates/jcode-base/src/session/clone_policy.rs
 // ├── crates/jcode-base/src/session/crash.rs
 // ├── crates/jcode-base/src/session/creation.rs
@@ -269,6 +270,7 @@ pub use window_closures::{clear_window_closed, recent_window_closures, record_wi
 pub use jcode_provider_core::AccountPin;
 mod account_route;
 mod agent_models;
+pub mod claude_input;
 mod clone_policy;
 mod crash;
 mod lookup;

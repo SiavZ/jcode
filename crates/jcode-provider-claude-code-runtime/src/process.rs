@@ -203,7 +203,7 @@ pub struct ChildHandle {
     self_turns: StdMutex<SelfTurns>,
     /// The CLI names the prompt on its results, so one naming none is its own.
     labels_results: std::sync::atomic::AtomicBool,
-    /// The CLI reports `command_lifecycle` for prompts.
+    pub(crate) drained: std::sync::atomic::AtomicBool,
     acknowledges_prompts: std::sync::atomic::AtomicBool,
     /// Being replaced: wakes it sends from now on cannot be shown. Set and
     /// read under the `wake_tokens` lock.

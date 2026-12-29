@@ -222,6 +222,23 @@ impl ClaudeCodeProvider {
         }
     }
 
+    fn take_admission(&self) -> Result<Option<jcode_provider_core::InputAdmission>> {
+        let admission = self
+            .session_context
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .admission
+            .take();
+        if let Some(input) = &admission {
+            let session = self.jcode_session.lock().unwrap_or_else(|p| p.into_inner());
+            anyhow::ensure!(
+                session.as_deref() == Some(&input.session),
+                "Claude input belongs to a different session"
+            );
+        }
+        Ok(admission)
+    }
+
     fn retained_messages(&self, len: usize) -> usize {
         self.session_context
             .lock()
@@ -239,7 +256,19 @@ impl ClaudeCodeProvider {
         // Proof belongs to the transcript. Only a branch change discards
         // it. Claim and verify it under this same lock at the next launch.
         if replace_history {
-            self.take_unread(&mut state)?;
+            // Persisted sessions retire their own admissions atomically with
+            // the rewind. A deferred reset may follow a newer admission.
+            let session = self
+                .jcode_session
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone();
+            if !session
+                .as_deref()
+                .is_some_and(jcode_base::session::session_exists)
+            {
+                self.take_unread(&mut state)?;
+            }
         }
         state.hint_spent = true;
         let tokens = self.wake_tokens.lock();
@@ -272,6 +301,11 @@ impl ClaudeCodeProvider {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
         };
+        // A caller without a saved-session admission cannot claim or
+        // discard a receipt belonging to the transcript owner.
+        if serde_json::from_slice::<serde_json::Value>(&data).is_ok_and(|v| v["version"] == 2) {
+            anyhow::bail!("Claude input belongs to a saved session. Reopen it before sending.");
+        }
         std::fs::remove_file(path)?;
         Ok(Some(serde_json::from_slice(&data)?))
     }

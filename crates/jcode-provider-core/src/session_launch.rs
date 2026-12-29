@@ -19,10 +19,33 @@ use std::collections::BTreeMap;
 pub struct SessionLaunchContext {
     /// Prefix of this request retained as transcript, never newly submitted input.
     pub retained_messages: usize,
+    /// Present only on an executing Claude Code request. Never exported to the CLI.
+    pub admission: Option<InputAdmission>,
     /// Env overlay for tool subprocesses (`set_session_env`, ACP host env).
     pub env: BTreeMap<String, String>,
     /// Client MCP servers as Claude Code `mcpServers` entries keyed by name.
     pub mcp_servers: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Clone)]
+pub struct InputAdmission {
+    pub session: String,
+    pub revision: Option<String>,
+    pub selected: Vec<usize>,
+    pub wakes: Vec<usize>,
+    pub notice: bool,
+    pub owner: std::sync::Arc<std::fs::File>,
+}
+
+impl PartialEq for InputAdmission {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.owner, &other.owner)
+            && self.session == other.session
+            && self.revision == other.revision
+            && self.selected == other.selected
+            && self.wakes == other.wakes
+            && self.notice == other.notice
+    }
 }
 
 impl std::fmt::Debug for SessionLaunchContext {

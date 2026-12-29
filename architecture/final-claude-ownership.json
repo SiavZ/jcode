@@ -1249,6 +1249,7 @@
       "tests": ["crates/jcode-provider-claude-code-runtime/src/history_tests.rs", "crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs"],
       "registrations": ["lib.rs mod history"],
       "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/src/standalone.rs", "kind": "static", "usage": "runtime", "evidence": "mod standalone"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/history_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::to_writer, serde_json::from_str, serde_json::Value"},
         {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "serde::Serialize"},
@@ -1766,6 +1767,7 @@
       "tests": ["crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs"],
       "registrations": ["lib.rs mod turn"],
       "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/src/turn/delivery.rs", "kind": "static", "usage": "runtime", "evidence": "mod delivery"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/exit.rs", "kind": "static", "usage": "runtime", "evidence": "FollowUp, Prompt"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/turn/approval.rs", "kind": "static", "usage": "runtime", "evidence": "mod approval and TurnApproval"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "mod protocol and handle_control"},

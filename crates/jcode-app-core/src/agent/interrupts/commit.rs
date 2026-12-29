@@ -23,12 +23,24 @@ pub(in crate::agent) struct DeliveryState {
 }
 
 impl Agent {
+    pub(in crate::agent) fn prepare_claude_group(&mut self, start: usize) -> Result<()> {
+        self.ensure_execution_owner()?;
+        if self.execution_lock.is_some() {
+            self.session
+                .prepare_claude_input(start, &self.input_owner)?;
+            self.claude_transient.clear();
+        }
+        Ok(())
+    }
+
     /// Save the transcript, which now holds the messages `client_ids`, and drop
     /// their disk copies. False when the session moved to another machine and
     /// nothing was written.
     pub(in crate::agent) fn commit_deliveries(&mut self, client_ids: Vec<String>) -> Result<bool> {
         self.ensure_execution_owner()?;
-        let saved = if client_ids.is_empty() {
+        let saved = if self.on_claude_code() && self.execution_lock.is_some() {
+            self.session.save_claude_delivery()
+        } else if client_ids.is_empty() {
             self.session.save().map(|()| !self.session_lease_blocked())
         } else {
             let outcome = self.session.save_delivery();

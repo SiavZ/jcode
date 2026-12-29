@@ -27,7 +27,7 @@ pub(in crate::server::client_lifecycle) async fn cancel_processing_message(
     request_id: Option<u64>,
     request_decoded_at: Option<Instant>,
     sessions: Option<&SessionAgents>,
-) {
+) -> bool {
     // Capture before cancellation releases the reservation. Modern clients
     // reject unscoped terminal events to protect newer turns from stale ones.
     let identity = sessions
@@ -88,6 +88,7 @@ pub(in crate::server::client_lifecycle) async fn cancel_processing_message(
             }
         })
         .await;
+    let persisted = ended.is_ok();
     if let Err(error) = ended {
         let notice = crate::server::swarm::stop_not_saved(stopped_session, &error);
         if crate::server::state::fanout_session_event(
@@ -134,24 +135,16 @@ pub(in crate::server::client_lifecycle) async fn cancel_processing_message(
                 cancel_start.elapsed().as_millis()
             ));
             *state.task = Some(handle);
-            return;
+            return persisted;
         }
         let stopped = ServerEvent::TurnStopped {
             reason: crate::protocol::TurnStopReason::Interrupted,
             message: "The turn was interrupted by a cancellation request.".into(),
             provider_stop_reason: None,
         };
-        // Publish before signalling: the worker can finish cooperatively and
-        // emit Done immediately after request_cancel.
-        if crate::server::state::fanout_session_event(
-            swarm.members,
-            &session_label,
-            stopped.clone(),
-        )
-        .await
-            == 0
-            && client_event_tx.send(stopped).is_err()
-        {
+        // The connection's response buffer publishes this to peers only
+        // after the writer is quiescent and its input boundary is durable.
+        if client_event_tx.send(stopped).is_err() {
             crate::logging::debug("Client disconnected before event delivery");
         }
         let cancel_epoch = session_control.request_cancel();
@@ -270,24 +263,16 @@ pub(in crate::server::client_lifecycle) async fn cancel_processing_message(
             {
                 crate::logging::debug("Client disconnected before event delivery");
             }
-            return;
+            return persisted;
         }
         let stopped = ServerEvent::TurnStopped {
             reason: crate::protocol::TurnStopReason::Interrupted,
             message: "The turn was interrupted by a cancellation request.".into(),
             provider_stop_reason: None,
         };
-        // Publish before signalling: the worker can finish cooperatively and
-        // emit Done immediately after request_cancel.
-        if crate::server::state::fanout_session_event(
-            swarm.members,
-            &session_label,
-            stopped.clone(),
-        )
-        .await
-            == 0
-            && client_event_tx.send(stopped).is_err()
-        {
+        // The connection's response buffer publishes this to peers only
+        // after the writer is quiescent and its input boundary is durable.
+        if client_event_tx.send(stopped).is_err() {
             crate::logging::debug("Client disconnected before event delivery");
         }
         let cancel_epoch = session_control.request_cancel();
@@ -348,4 +333,5 @@ pub(in crate::server::client_lifecycle) async fn cancel_processing_message(
             ));
         }
     }
+    persisted
 }

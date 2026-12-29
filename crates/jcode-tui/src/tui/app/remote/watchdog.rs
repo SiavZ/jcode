@@ -296,9 +296,11 @@ pub(in crate::tui::app) async fn detect_and_cancel_stall(
                 }
             }
             let stall_desc = format_stall_duration(stall_timeout);
-            if !app.schedule_pending_remote_retry(&format!(
-                "⚠ Stream stalled (no response for {stall_desc}). Processing cancelled.",
-            )) {
+            if !app.stop_uncertain_claude_resend()
+                && !app.schedule_pending_remote_retry(&format!(
+                    "⚠ Stream stalled (no response for {stall_desc}). Processing cancelled.",
+                ))
+            {
                 // Keep a dispatched-but-unfinished queued follow-up on the
                 // queue instead of silently dropping it (issue #391).
                 let recovered = recover_undelivered_queued_continuation(app, "stream stall");

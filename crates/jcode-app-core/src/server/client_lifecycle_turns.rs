@@ -159,6 +159,7 @@ impl Connection<'_> {
                     self.active_terminal_env.clone(),
                     &self.control.swarm_status(),
                     claimed,
+                    Some((&self.client_connection_id, None)),
                     replacement,
                 )
                 .await;
@@ -223,7 +224,7 @@ impl Connection<'_> {
                 if start_idle_turn {
                     self.send_event(ServerEvent::Ack { id });
                     let accepted_content = content.clone();
-                    let accepted = start_processing_message(
+                    let accepted = start_processing_message_with_lease(
                         self.control.sessions,
                         None,
                         ProcessingMessage {
@@ -251,6 +252,18 @@ impl Connection<'_> {
                         &self.processing_done_tx,
                         self.active_terminal_env.clone(),
                         &self.control.swarm_status(),
+                        None,
+                        Some((
+                            &self.client_connection_id,
+                            Some(ServerEvent::SoftInterruptInjected {
+                                content: accepted_content.clone(),
+                                display_role: jarvis_voice.then(|| "jarvis_user".to_owned()),
+                                point: "turn_start".to_string(),
+                                tools_skipped: None,
+                                client_ids: client_id.into_iter().collect(),
+                            }),
+                        )),
+                        None,
                     )
                     .await;
                     // Ack only confirms receipt, not injection. TUI callers
@@ -263,18 +276,11 @@ impl Connection<'_> {
                             self.control.swarm_members,
                             &self.client_session_id,
                             &self.client_connection_id,
-                            accepted_content.clone(),
+                            accepted_content,
                             jarvis_voice,
                             turn,
                         )
                         .await;
-                        self.send_event(ServerEvent::SoftInterruptInjected {
-                            content: accepted_content,
-                            display_role: jarvis_voice.then(|| "jarvis_user".to_owned()),
-                            point: "turn_start".to_string(),
-                            tools_skipped: None,
-                            client_ids: client_id.into_iter().collect(),
-                        });
                     }
                     if !self.client_is_processing {
                         let mut connections = self.control.client_connections.write().await;

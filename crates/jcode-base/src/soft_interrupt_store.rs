@@ -6,6 +6,7 @@
 // ├── crates/jcode-base/src/background.rs
 // ├── crates/jcode-base/src/id.rs
 // ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/soft_interrupt_store/steer.rs
 // ├── crates/jcode-base/src/soft_interrupt_store_tests.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-message-types/src/lib.rs
@@ -29,6 +30,7 @@
 // ├── crates/jcode-base/src/lib.rs
 // └── crates/jcode-base/src/soft_interrupt_store_tests.rs
 use crate::background::process_instance_token;
+pub mod steer;
 use anyhow::Result;
 use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
 use serde::{Deserialize, Serialize};
@@ -57,6 +59,9 @@ struct PersistedSoftInterrupt {
     /// one: an older gateway joins messages into one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     joined: Option<String>,
+    /// An exact live CLI write, retained until delivery or confirmed withdrawal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    attempt: Option<String>,
 }
 
 /// What a restore puts before the delivery id of a person's prompt that only
@@ -200,6 +205,7 @@ impl From<SoftInterruptMessage> for PersistedSoftInterrupt {
             owner: None,
             held: false,
             joined: None,
+            attempt: None,
         }
     }
 }
@@ -371,6 +377,10 @@ pub fn restore(
                 queued.client_id.clone_from(&entry.joined);
             }
             if delivered(&queued, entry.queued_at) {
+                continue;
+            }
+            if entry.attempt.is_some() {
+                entries.push(entry);
                 continue;
             }
             entry.joined = None;

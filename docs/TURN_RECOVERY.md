@@ -66,24 +66,23 @@ finishes. Jcode calls this a follow-up.
 - A follow-up goes on by itself once in a row. If its process dies again, that is
   reported and nothing goes on. A prompt of the user, or a follow-up that reaches
   its own end, starts the count again.
-- A prompt beside a follow-up whose process dies is sent once more if the CLI
-  provably did not read it: it could not be written, or the CLI names the prompts
-  it starts and did not name this one. A follow-up that only talked goes on after
-  it with its own queued wake. If it may have acted, or no wake is left, jcode
-  says that it was not continued. If the next process dies too, the error says
-  that the message was unread. Jcode saves the input positions and a fingerprint
-  of the branch under `claude-unread` in the session home. It claims the record
-  before launching the CLI. If replacement startup fails before the write,
-  Jcode saves the proven unread positions again, including earlier requests
-  in that batch. The full input goes with the next request, even across a
-  restart or intervening tool output. Transcript limits apply to context only.
-  Changing the account on the same transcript retires the CLI and its resume
-  ID. The next turn still verifies and claims the saved input. Cancellation
-  or a changed branch invalidates the record. If Jcode cannot save or verify
-  it, it asks the user to resend. After a failed verification, earlier
-  requests stay in context even if they directly precede the new request
-  after a restart. A prompt that may have run beside a follow-up is never
-  sent again.
+- A saved Claude Code session delivers the exact ordered rows admitted by
+  Jcode. Adjacent messages, earlier attempts, native resume hints and timestamps
+  alone never identify a new request. An automatic wake leaves pending user
+  input alone. Context limits do not truncate the selected requests.
+- Before saving new rows, Jcode records the batch and previously verified
+  groups in `claude-unread`. Each group names the initiating connection, the
+  row IDs, the branch and a fingerprint of the content and rendering. An
+  incomplete append cannot qualify a group. Initialization leaves it pending.
+  The live attempt claims the matching revision immediately before writing.
+  It can rearm the group after a failed launch without a write, a confirmed
+  quota refusal before output, or a queued-only exit with a clean drain.
+  A partial write or a possible start leaves no automatic replay right.
+- An unversioned record, even one containing a single request, cannot prove
+  that an action is still owed. After an uncertain start or a failed check,
+  earlier rows stay in context. Jcode shows a resend notice. A second failed
+  launch can carry forward only the new and separately verified groups.
+  An account change drops the native hint and preserves pending input.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input. A fork, rewind,
@@ -109,6 +108,13 @@ finishes. Jcode calls this a follow-up.
   Stop cancels the batch even after the final startup error. The server
   commits the last retained message and clears the proof together before
   reporting interruption. A retry leaves the pending batch available.
+  An intentional submission with the same text is a separate request.
+- A session execution lock excludes other sockets and offline writers. A
+  stale turn or another viewer cannot close the current owner's work. Closing
+  one shared attachment can withdraw its own pending group. The last close
+  and worker Stop retire input, waits, queue entries and wakes. If persistence
+  fails, close reports an error. Retry close to finish a pending retirement.
+  An ACP client waits for a matching retirement receipt from the daemon.
 - The CLI also has 60 seconds to read a prompt. If it stops reading, or the user
   stops the turn meanwhile, the process is ended, because half a line may be in
   its input. Such a prompt may have run, so the rule for a CLI that died applies.
@@ -206,9 +212,11 @@ synced too. Code: `crates/jcode-base/src/soft_interrupt_store.rs` and
 - A Claude Code wake cannot run after a restart, because the Claude Code process
   that held its output is gone. The next attached client reads one notice that
   the result was not read. The entry stays on disk until a client got it.
-- A steer from a client stays with that client, which sends it again. It is
-  written only when the daemon closes the session. File activity notices are
-  hints and are handled the same way.
+- Claude Code reserves a keyed steer in the session queue before writing it.
+  The same ID can be recognized across reconnects. A confirmed withdrawal or
+  a clean queued exit before a tool boundary lets the queue deliver it.
+  An unknown start stays inert. A steer without an ID waits for normal
+  admission. Idle pickup is acknowledged after the transcript save.
 - A message sent into a running ambient cycle is kept in the ambient directives
   until the cycle's transcript holds it. If the cycle ends or is killed first,
   the next cycle gets it.
@@ -388,9 +396,16 @@ Code: `src/cli/acp/`.
 - The active Claude Code pin or default takes precedence over an old route
   label, including when a busy parent can supply only a saved snapshot.
   A rejected switch keeps the previous account, model and held reply.
-- A fork checks what its provider actually serves before accepting a request.
-  If the gateway disappeared or the identity cannot be confirmed, attachment
-  fails. A confirmed Claude Code model keeps its entire `@` suffix.
+- A saved gateway session and its forks check the configured transport,
+  endpoint including base path, profile and exact model before attachment.
+  Renewal at the same destination remains valid. A removed, changed or
+  unverifiable gateway requires an explicit choice. The transcript remains
+  available. A confirmed Claude Code model keeps its entire `@` suffix.
+- To repair an inactive local session, verify the profile address and run
+  `jcode session reselect <session-id> <profile:model>`. Review the transport
+  and destination fingerprint. Repeat the command with `--confirm <token>`.
+  A changed destination or session invalidates the preview. An active owner
+  must release the session before repair.
 
 - An ACP session keeps its assigned account route across wakes, daemon restarts
   and catalog refreshes. Only a model change the user or client makes drops it;

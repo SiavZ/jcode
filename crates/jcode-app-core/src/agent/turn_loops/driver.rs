@@ -308,11 +308,8 @@ impl Agent {
             };
             self.provider.bind_tool_approval(binding);
             self.provider.bind_session(&self.session.id);
-            self.provider
-                .bind_session_context(&crate::session_env::turn_launch_context(
-                    &self.session,
-                    send_messages,
-                ));
+            let context = self.turn_launch_context(messages.len())?;
+            self.provider.bind_session_context(&context);
             self.provider.set_session_id(&self.session.id);
             self.provider
                 .set_soft_interrupt_queue(self.soft_interrupt_queue());
