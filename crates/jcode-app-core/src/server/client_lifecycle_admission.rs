@@ -186,12 +186,14 @@ impl Connection<'_> {
             if shown_elsewhere && !self.client_is_processing {
                 return Ok(ControlFlow::Continue(()));
             }
-            if let Some(turn) = turn
-                && self
-                    .control
-                    .sessions
-                    .turn_observer(&self.session_control.session_id)
-                    .is_some_and(|observer| !observer.is_latest(&turn))
+            let session_id = &self.session_control.session_id;
+            let observer = self.control.sessions.turn_observer(session_id);
+            let target = observer.as_ref().map(|o| crate::protocol::TurnIdentity {
+                runtime_generation: o.runtime_generation().to_owned(),
+                turn_id: o.snapshot().0,
+            });
+            if let (Some(turn), Some(target)) = (&turn, &target)
+                && turn != target
             {
                 crate::logging::info(&format!(
                     "SERVER_INTERRUPT_CANCEL_STALE_TURN id={id} session={}",
@@ -206,6 +208,43 @@ impl Connection<'_> {
                 ack_queued,
                 request_decoded_at.elapsed().as_millis()
             ));
+            // Once a failed launch has released its turn there is no
+            // foreground unwind to save Stop. Take the same lock as prompt
+            // admission through dispatch. Never wait behind a running turn
+            // before signalling it, or stop a successor that won the lock.
+            let mut stopped_input = None;
+            if !retry
+                && !crate::turn_cancel_registry::has_active_turn(session_id)
+                && !matches!(Agent::has_unread_input(session_id), Ok(false))
+            {
+                let lock = self.agent.lock();
+                let Ok(mut owner) =
+                    tokio::time::timeout(std::time::Duration::from_secs(2), lock).await
+                else {
+                    self.send_event(ServerEvent::Error {
+                        id,
+                        message: "Session busy. Could not cancel unread input. Please retry Stop."
+                            .into(),
+                        retry_after_secs: None,
+                        server_resumes: false,
+                    });
+                    return Ok(ControlFlow::Continue(()));
+                };
+                let current = owner.server_turn_observer();
+                if owner.session_id() != session_id
+                    || target
+                        .as_ref()
+                        .or(turn.as_ref())
+                        .is_some_and(|t| !current.is_latest(t))
+                {
+                    return Ok(ControlFlow::Continue(()));
+                }
+                if let Err(error) = owner.stop_unread_input() {
+                    self.send_event(crate::server::swarm::stop_not_saved(session_id, &error));
+                    return Ok(ControlFlow::Continue(()));
+                }
+                stopped_input = Some(owner);
+            }
             let cancel_dispatch_start = Instant::now();
             if close.is_some() && !shown_elsewhere {
                 recovery_turns::session_closed(&self.session_control.session_id);
@@ -227,6 +266,7 @@ impl Connection<'_> {
                 Some(self.control.sessions),
             )
             .await;
+            drop(stopped_input);
             if close.is_some() && !shown_elsewhere {
                 crate::server::closed_session::end_loaded(
                     &self.session_control.session_id,

@@ -103,8 +103,10 @@ finishes. Jcode calls this a follow-up.
   same session is launched up to two more times, but only while the turn has
   sent no input. If every launch fails before the first write, Jcode keeps
   the fresh requests for the next turn, even across a daemon restart. This
-  also applies when the turn began with no unread requests. Stop cancels
-  the batch.
+  also applies when the turn began with no unread requests. A non-retry
+  Stop cancels the batch even after the final startup error. The server
+  commits the last retained message and clears the proof together before
+  reporting interruption. A retry leaves the pending batch available.
 - The CLI also has 60 seconds to read a prompt. If it stops reading, or the user
   stops the turn meanwhile, the process is ended, because half a line may be in
   its input. Such a prompt may have run, so the rule for a CLI that died applies.

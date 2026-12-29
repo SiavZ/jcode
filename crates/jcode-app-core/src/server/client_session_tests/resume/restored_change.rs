@@ -143,3 +143,101 @@ fn unread_survives_manual_account_change() {
 fn unread_survives_structured_account_change() {
     unread_after_switch(true);
 }
+
+/// A Stop after launch failure must commit history even when no active
+/// foreground task remains to run the usual cancellation cleanup.
+#[test]
+fn idle_stop_after_launch_failure_commits_the_boundary() {
+    stop_after_failure(false);
+}
+
+#[test]
+fn retry_stale_and_shared_close_preserve_input_until_stop() {
+    stop_after_failure(true);
+}
+
+fn stop_after_failure(check_guards: bool) {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let (cli, id) = (FakeCli::new(), idle_session());
+    let fake = cli.clone();
+    let session = id.clone();
+    clocked_daemon(move |server| async move {
+        let mut client = idle(&server, &fake, &session).await;
+        fake.hang(ALL);
+        start_turn(&server, &session, "text abandoned").await;
+        fake.time_out(ALL).await;
+        client
+            .until(|e| {
+                matches!(
+                    e,
+                    ServerEvent::TurnStopped { .. } | ServerEvent::Error { .. }
+                )
+            })
+            .await;
+        let proof = Session::claude_unread_path(&session).unwrap();
+        assert!(proof.exists());
+        if check_guards {
+            let other = terminal(&server, &session).await;
+            for request in [
+                json!({"type":"cancel", "id":10, "turn":{"runtime_generation":"old", "turn_id":1}}),
+                json!({"type":"cancel", "id":10, "close":session}),
+                json!({"type":"cancel", "id":10, "retry":true}),
+            ] {
+                client.send(&request.to_string()).await;
+                if request["retry"] == true {
+                    client
+                        .until(|e| matches!(e, ServerEvent::Interrupted))
+                        .await;
+                }
+                client
+                    .send(&json!({"type":"ping", "id":11}).to_string())
+                    .await;
+                client
+                    .until(|e| matches!(e, ServerEvent::Pong { .. }))
+                    .await;
+                assert!(proof.exists(), "{request}");
+            }
+            drop(other);
+        }
+        client
+            .send(&json!({"type":"cancel", "id":12}).to_string())
+            .await;
+        client
+            .until(|e| matches!(e, ServerEvent::Ack { id: 12 }))
+            .await;
+        client
+            .until(|e| matches!(e, ServerEvent::Interrupted))
+            .await;
+        assert!(
+            !proof.exists(),
+            "proof still present after Stop, observer {:?}",
+            server
+                .sessions
+                .turn_observer(&session)
+                .map(|o| o.snapshot())
+        );
+    });
+    let saved = Session::load(&id).unwrap();
+    assert_eq!(
+        saved.retained_through.as_ref(),
+        saved.messages.last().map(|m| &m.id)
+    );
+    assert!(!Session::claude_unread_path(&id).unwrap().exists());
+    clocked_daemon(move |server| async move {
+        let mut client = terminal(&server, &id).await;
+        start_turn(&server, &id, "text unrelated").await;
+        client.until(done).await;
+    });
+    assert_eq!(cli.delivered("unrelated"), 1);
+    let sent = cli.prompts();
+    assert!(
+        !sent
+            .last()
+            .unwrap()
+            .1
+            .rsplit("</previous_conversation>")
+            .next()
+            .unwrap()
+            .contains("abandoned")
+    );
+}
