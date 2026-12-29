@@ -285,39 +285,64 @@ impl Session {
                 .extend((group.start..group.start + group.ids.len()).map(|i| i - offset + summary));
         }
         let steer_notice =
-            ephemeral.is_empty() && crate::soft_interrupt_store::steer::notice(&self.id)?;
-        let notice = pending.notice || steer_notice;
+            ephemeral.is_empty() && crate::soft_interrupt_store::steer::has_notice(&self.id)?;
+        pending.notice |= steer_notice;
         if pending.notice {
-            pending.notice = false;
+            // Coalesce both sources before retiring a queue reminder. A
+            // cancelled dispatch has not yet told anyone what was lost.
             pending.store()?;
+            if steer_notice {
+                crate::soft_interrupt_store::steer::notice(&self.id)?;
+            }
         }
         Ok(InputAdmission {
             owner,
             session: self.id.clone(),
-            revision: (!selected.is_empty()).then_some(pending.revision),
+            revision: (!selected.is_empty() || pending.notice).then_some(pending.revision),
             selected,
             wakes: ephemeral,
-            notice,
+            notice: pending.notice,
         })
     }
 }
 
-/// A transition is valid only for the durable revision handed to this
-/// dispatch. An older process can neither unlink nor recreate a newer proof.
-pub fn transition(input: &mut InputAdmission, claim: bool, rearm: bool) -> Result<()> {
-    let Some(revision) = input.revision.as_ref() else {
-        return Ok(());
-    };
-    let _lock = Session::lock_persistence(&input.session)?;
+/// Caller holds the persistence lock. No stale dispatch may clear a newer
+/// notice or recreate an earlier delivery right.
+fn current(input: &InputAdmission) -> Result<Pending> {
     ensure!(
         !Session::pending_rewind_exists(&input.session),
         "Session changed during delivery"
     );
-    let mut pending = Pending::read(&input.session)?
+    let pending = Pending::read(&input.session)?
         .ok_or_else(|| anyhow::anyhow!("Input receipt was retired"))?;
     ensure!(
-        !revision.is_empty() && &pending.revision == revision && pending.claimed != claim,
+        !pending.revision.is_empty() && Some(&pending.revision) == input.revision.as_ref(),
         "Input claim no longer owns these messages"
+    );
+    Ok(pending)
+}
+
+/// Only a successful enqueue of the status event can consume the notice.
+pub fn acknowledge_notice(input: &mut InputAdmission) -> Result<()> {
+    let _lock = Session::lock_persistence(&input.session)?;
+    let mut pending = current(input)?;
+    ensure!(pending.notice && !pending.claimed, "Expired input notice");
+    pending.notice = false;
+    pending.store()?;
+    input.revision = (!pending.groups.is_empty()).then_some(pending.revision);
+    input.notice = false;
+    Ok(())
+}
+
+pub fn transition(input: &mut InputAdmission, claim: bool, rearm: bool) -> Result<()> {
+    if input.revision.is_none() {
+        return Ok(());
+    }
+    let _lock = Session::lock_persistence(&input.session)?;
+    let mut pending = current(input)?;
+    ensure!(
+        pending.claimed != claim && !pending.notice,
+        "Invalid Claude input transition"
     );
     pending.claimed = claim;
     if !claim && !rearm {
@@ -351,6 +376,13 @@ mod tests {
         let mut first = s.claude_selection(owner.clone(), 2, &[])?;
         assert_eq!(first.selected, [1]);
         assert!(first.notice);
+        // The provider can be cancelled after selection but before it has a
+        // receiver for the notice. A later call must still report it.
+        let mut retry =
+            Session::load_for_execution(&s.id)?.claude_selection(owner.clone(), 2, &[])?;
+        assert!(retry.notice, "selection lost a notice before publication");
+        assert!(acknowledge_notice(&mut first).is_err());
+        acknowledge_notice(&mut retry)?;
         append(&mut s, "context only");
         append(&mut s, "same");
         append(&mut s, "next");
@@ -370,9 +402,10 @@ mod tests {
         transition(&mut only_a, true, false)?;
         transition(&mut only_a, false, true)?;
         transition(&mut only_a, true, false)?;
-        let uncertain = s.claude_selection(owner.clone(), 5, &[])?;
+        let mut uncertain = s.claude_selection(owner.clone(), 5, &[])?;
         assert!(uncertain.notice && uncertain.selected.is_empty());
         assert!(transition(&mut only_a, false, true).is_err());
+        acknowledge_notice(&mut uncertain)?;
         assert!(!s.claude_selection(owner, 5, &[])?.notice);
         Ok(())
     }

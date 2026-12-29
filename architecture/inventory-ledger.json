@@ -3380,7 +3380,7 @@
     ["crates/jcode-provider-claude-code-runtime/src/background.rs", "code", "rust", "jcode-provider-claude-code-runtime", "phase08-client-providers", "08", "phase08-client-providers", 362, "reviewed", "verified"],
     ["crates/jcode-provider-claude-code-runtime/src/control.rs", "code", "rust", "jcode-provider-claude-code-runtime", "phase08-client-providers", "08", "phase08-client-providers", 469, "reviewed", "verified"],
     ["crates/jcode-provider-claude-code-runtime/src/control_tests.rs", "test", "rust", "jcode-provider-claude-code-runtime", "phase08-client-providers", "08", "phase08-client-providers", 270, "reviewed", "verified"],
-    ["crates/jcode-provider-claude-code-runtime/src/exit.rs", "code", "rust", "jcode-provider-claude-code-runtime", "phase08-client-providers", "08", "phase08-client-providers", 426, "reviewed", "verified"],
+    ["crates/jcode-provider-claude-code-runtime/src/exit.rs", "code", "rust", "jcode-provider-claude-code-runtime", "phase08-client-providers", "08", "phase08-client-providers", 440, "reviewed", "verified"],
     ["crates/jcode-provider-claude-code-runtime/src/file_tool_routing.rs", "code", "rust", "jcode-provider-claude-code-runtime", "phase08-client-providers", "08", "phase08-client-providers", 116, "reviewed", "verified"],
     ["crates/jcode-provider-claude-code-runtime/src/history.rs", "code", "rust", "jcode-provider-claude-code-runtime", "phase08-client-providers", "08", "phase08-client-providers", 451, "reviewed", "verified"],
     ["crates/jcode-provider-claude-code-runtime/src/history_tests.rs", "test", "rust", "jcode-provider-claude-code-runtime", "phase08-client-providers", "08", "phase08-client-providers", 488, "reviewed", "verified"],

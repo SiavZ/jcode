@@ -65,6 +65,12 @@ pub fn reserved(session: &str) -> Result<Vec<String>> {
         .collect())
 }
 
+pub(crate) fn has_notice(session: &str) -> Result<bool> {
+    Ok(read(session)?
+        .iter()
+        .any(|entry| entry.attempt.as_ref().is_some_and(|id| !id.is_empty())))
+}
+
 /// A surviving attempt can no longer be attributed to a live sender. Keep
 /// the receipt for a reconnect, and report the uncertainty only once.
 pub fn notice(session: &str) -> Result<bool> {

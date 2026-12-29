@@ -85,8 +85,8 @@ impl ClaudeCodeProvider {
             )
             .await;
         let mut already_ran = newest_input_ran(&messages);
-        if let Some(input) = &admission {
-            if input.notice && !crate::exit::report_uncertain(&out).await {
+        if let Some(input) = &mut admission {
+            if input.notice && !crate::exit::report_uncertain(&out, input).await {
                 return;
             }
             let last = input.selected.last().or(input.wakes.last());

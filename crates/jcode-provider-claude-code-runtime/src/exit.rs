@@ -353,14 +353,28 @@ impl crate::ClaudeCodeProvider {
     }
 }
 
-pub(crate) async fn report_uncertain(out: &mpsc::Sender<Result<StreamEvent>>) -> bool {
-    let detail =
-        "An earlier Claude request could not be verified. Please resend it if still needed.";
-    out.send(Ok(StreamEvent::StatusDetail {
-        detail: detail.into(),
-    }))
-    .await
-    .is_ok()
+pub(crate) async fn report_uncertain(
+    out: &mpsc::Sender<Result<StreamEvent>>,
+    input: &mut jcode_provider_core::InputAdmission,
+) -> bool {
+    let detail = "Delivery of an earlier Claude request is uncertain. Check what ran. Please resend it if still needed.";
+    if out
+        .send(Ok(StreamEvent::StatusDetail {
+            detail: detail.into(),
+        }))
+        .await
+        .is_err()
+    {
+        return false;
+    }
+    if let Err(error) = jcode_base::session::claude_input::acknowledge_notice(input) {
+        drop(
+            out.send(Err(jcode_base::session::SessionSaveError::wrap(error)))
+                .await,
+        );
+        return false;
+    }
+    true
 }
 
 #[cfg(test)]
