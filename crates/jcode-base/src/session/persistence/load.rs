@@ -198,9 +198,34 @@ impl Session {
     /// Execution must never switch identities by healing a broken snapshot
     /// from a backup or ignoring a damaged suffix of route changes.
     pub fn load_for_execution(id: &str) -> Result<Self> {
-        let _lock = Self::lock_persistence(id)?;
         let path = session_path(id)?;
-        finish_pending_rewind_unlocked(&path)?;
+        // A read-only filesystem may still permit attachment and inspection
+        // while a queued delivery waits for writes to work again. Take the
+        // same lock, but never finish a mutation through a read descriptor.
+        let _lock = match Self::open_persistence_lock(id) {
+            Ok(lock) => {
+                finish_pending_rewind_unlocked(&path)?;
+                lock
+            }
+            Err(error)
+                if error
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied) =>
+            {
+                let lock = std::fs::File::open(
+                    storage::jcode_dir()?
+                        .join("session_write_locks")
+                        .join(format!("{id}.lock")),
+                )?;
+                lock.lock_shared()?;
+                anyhow::ensure!(
+                    !rewind_pending_path(&path).try_exists()?,
+                    "Session rewind in progress"
+                );
+                lock
+            }
+            Err(error) => return Err(SessionSaveError::wrap(error)),
+        };
         let session = Self::read_snapshot(&path, true)?;
         anyhow::ensure!(session.id == id, "saved session identity mismatch");
         Ok(session)

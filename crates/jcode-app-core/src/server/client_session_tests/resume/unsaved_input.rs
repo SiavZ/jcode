@@ -161,16 +161,29 @@ fn a_close_ends_the_input_that_waits_for_the_disk() {
                 let close = json!({"type":"cancel","id":9,"close":session}).to_string();
                 if own_connection {
                     client.send(&close).await;
-                    client.disconnect().await;
                 } else {
-                    // Its bridge lost the connection and closes over a new one.
                     client.disconnect().await;
-                    Client::open(&server, &close)
-                        .await
-                        .until(|event| matches!(event, ServerEvent::Done { id: 9 }))
+                    client = Client::open(&server, &close).await;
+                }
+                let refused = std::cell::Cell::new(false);
+                client
+                    .until(|event| {
+                        refused.set(matches!(event, ServerEvent::Error { id: 9, .. }));
+                        refused.get() || matches!(event, ServerEvent::SessionRetired { id: 9 })
+                    })
+                    .await;
+                assert!(
+                    refused.get() || other,
+                    "close cannot succeed while the disk refuses it"
+                );
+                disk(&session, true);
+                if refused.get() {
+                    client.disconnect().await;
+                    let mut retry = Client::open(&server, &close).await;
+                    retry
+                        .until(|event| matches!(event, ServerEvent::SessionRetired { id: 9 }))
                         .await;
                 }
-                disk(&session, true);
                 pass(DAY / 4).await;
                 drop(watching);
                 (sent.sent().len(), store_of(&session).exists())

@@ -270,6 +270,31 @@ async fn newer_saved_journal_supersedes_idle_host_without_mutating_it() {
     );
 }
 
+// A stale hosted writer must now fail. Reproduce the older on-disk
+// timestamp tie with a metadata entry from the current revision instead.
+fn tied_summary(agent: &mut Agent) -> anyhow::Result<Session> {
+    assert!(agent.set_session_saved(false, None).is_err());
+    let live = agent.session_for_split().clone();
+    let mut latest = Session::load(&live.id)?;
+    // A replayed metadata write newer than the snapshot starts a live
+    // journal. Otherwise an older first entry would be stale by definition.
+    latest.save_prepared()?;
+    latest.save_prepared()?;
+    let path = crate::session::session_journal_path(&live.id)?;
+    let data = std::fs::read_to_string(&path)?;
+    let mut rows = data.lines().collect::<Vec<_>>();
+    let mut last: serde_json::Value = serde_json::from_str(
+        rows.pop()
+            .ok_or_else(|| anyhow::anyhow!("no metadata entry"))?,
+    )?;
+    assert!(last.get("append_messages").is_none());
+    last["meta"]["updated_at"] = serde_json::to_value(live.updated_at)?;
+    let encoded = serde_json::to_string(&last)?;
+    rows.push(&encoded);
+    std::fs::write(path, rows.join("\n") + "\n")?;
+    Ok(live)
+}
+
 #[tokio::test]
 async fn metadata_only_stale_save_keeps_extended_journal_summary_on_timestamp_tie() {
     let _lock = crate::storage::lock_test_env();
@@ -286,17 +311,7 @@ async fn metadata_only_stale_save_keeps_extended_journal_summary_on_timestamp_ti
     let mut standalone = Session::load(&resident_id).expect("standalone resume");
     read_completed(&mut standalone, "standalone-journal.txt");
     standalone.save().expect("standalone read journal save");
-    // The resident still has no read. Its metadata-only save stamps a newer
-    // timestamp without discarding the standalone append already on disk.
-    let resident = {
-        let mut hosted = agent.lock().await;
-        // Already unbookmarked: this public setter performs an actual save
-        // without changing snapshot-requiring metadata or adding messages.
-        hosted
-            .set_session_saved(false, None)
-            .expect("stale resident metadata-only save");
-        hosted.session_for_split().clone()
-    };
+    let resident = tied_summary(&mut *agent.lock().await).expect("tie metadata");
     assert_eq!(resident.messages.len(), resident_len);
     assert!(std::fs::read(&snapshot_path).expect("unchanged snapshot") == snapshot);
     let journal_path = crate::session::session_journal_path(&resident.id).expect("journal path");
@@ -340,13 +355,7 @@ async fn equal_timestamp_divergent_longer_durable_transcript_keeps_live_summary(
     read_completed(&mut saved, "durable-branch.txt");
     read_completed(&mut saved, "durable-extra.txt");
     saved.save().expect("save longer divergent transcript");
-    let live = {
-        let mut hosted = agent.lock().await;
-        hosted
-            .set_session_saved(false, None)
-            .expect("tie resident metadata save");
-        hosted.session_for_split().clone()
-    };
+    let live = tied_summary(&mut *agent.lock().await).expect("tie metadata");
     let saved = Session::load(&saved.id).expect("replay divergent transcript and tied metadata");
     assert_eq!(saved.updated_at, live.updated_at);
     assert!(saved.messages.len() > live.messages.len());
@@ -379,13 +388,7 @@ async fn equal_timestamp_equal_or_live_ahead_transcript_keeps_live_summary() {
         saved
             .save()
             .expect("save shorter or equal durable snapshot");
-        let live = {
-            let mut hosted = agent.lock().await;
-            hosted
-                .set_session_saved(false, None)
-                .expect("tie resident metadata save");
-            hosted.session_for_split().clone()
-        };
+        let live = tied_summary(&mut *agent.lock().await).expect("tie metadata");
         let durable = Session::load(&saved.id).expect("replay tied metadata over durable snapshot");
         assert_eq!(live.updated_at, durable.updated_at);
         assert_eq!(

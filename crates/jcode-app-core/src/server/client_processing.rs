@@ -251,10 +251,8 @@ async fn start_processing_turn(
             &origin
         && let Some(client) = client_ids.first()
     {
-        let reserved = crate::soft_interrupt_store::steer::reserved(client_session_id);
-        if agent_guard.has_steer_receipt(client)
-            || reserved.as_ref().is_ok_and(|ids| ids.contains(client))
-        {
+        let reserved = agent_guard.check_steer_receipt(client, &message.content, &message.images);
+        if matches!(reserved, Ok(true)) {
             if client_event_tx.send(event.clone()).is_ok() {
                 drop(client_event_tx.send(ServerEvent::Done { id }));
             }

@@ -23,14 +23,38 @@ pub(in crate::agent) struct DeliveryState {
 }
 
 impl Agent {
-    pub(in crate::agent) fn prepare_claude_group(&mut self, start: usize) -> Result<()> {
-        self.ensure_execution_owner()?;
-        if self.execution_lock.is_some() {
-            self.session
-                .prepare_claude_input(start, &self.input_owner)?;
-            self.claude_transient.clear();
+    /// A duplicate acknowledgement belongs only to the same steer.
+    pub(crate) fn check_steer_receipt(
+        &self,
+        id: &str,
+        content: &str,
+        images: &[(String, String)],
+    ) -> Result<bool> {
+        use crate::soft_interrupt_store::steer;
+        let receipt = steer::receipt(id);
+        if let Some(row) = self.session.messages.iter().find(|m| m.id == receipt) {
+            anyhow::ensure!(
+                super::delivery::same_payload(row, content, images),
+                "This steer ID was used for a different message"
+            );
+            return Ok(true);
         }
-        Ok(())
+        steer::check_attempt(self.session_id(), id, content, images)
+    }
+
+    pub(in crate::agent) fn prepare_claude_group(&mut self, start: usize) -> Result<()> {
+        let prepared = self.ensure_execution_owner().and_then(|()| {
+            if self.execution_lock.is_some() {
+                self.session
+                    .prepare_claude_input(start, &self.input_owner)?;
+                self.claude_transient.clear();
+            }
+            Ok(())
+        });
+        if prepared.is_err() {
+            self.note_failed_save();
+        }
+        prepared
     }
 
     /// Save the transcript, which now holds the messages `client_ids`, and drop

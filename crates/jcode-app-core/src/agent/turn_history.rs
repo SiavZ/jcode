@@ -277,7 +277,10 @@ impl Agent {
         len: usize,
     ) -> Result<jcode_provider_core::SessionLaunchContext> {
         let mut context = crate::session_env::session_launch_context(&self.session.id);
+        // Native agent-loop adapters build a single task, not the
+        // transcript consumed by the Claude Code runtime.
         if self.on_claude_code()
+            && !self.provider.owns_agent_loop()
             && let Some(owner) = self.execution_lock.clone()
         {
             context.admission = Some(

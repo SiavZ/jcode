@@ -117,7 +117,7 @@ pub(super) async fn recover(server: &Server) {
                 continue;
             }
         };
-        let session = match crate::session::Session::load(&session_id) {
+        let session = match crate::session::Session::load_for_execution(&session_id) {
             Ok(session) => session,
             Err(error) => {
                 recovery_failed(server, &session_id, &error).await;
@@ -173,6 +173,7 @@ pub(super) async fn recover(server: &Server) {
         let should_resume = pending_wait.is_some()
             || retry_was_sent.is_some()
             || stored_directive.is_some()
+            || held.has_interrupted_completion()
             || pending_conversation
             || client_session::restored_session_was_interrupted(
                 &session_id,

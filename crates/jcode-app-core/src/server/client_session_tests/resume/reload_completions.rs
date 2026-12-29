@@ -428,7 +428,7 @@ fn a_close_ends_the_wake_a_reload_kept() {
                 let close = json!({"type":"cancel","id":9,"close":session}).to_string();
                 Client::open(&server, &close)
                     .await
-                    .until(|event| matches!(event, ServerEvent::Done { id: 9 }))
+                    .until(|event| matches!(event, ServerEvent::SessionRetired { id: 9 }))
                     .await;
             } else {
                 // As the ACP bridge does.

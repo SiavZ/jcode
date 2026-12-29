@@ -193,7 +193,10 @@ fn closing_a_session_nobody_shows_ends_its_continuation_for_good() {
         };
         recovery_turns::accepted(&id, &turn, false, Some("continue"), "test");
         let close = json!({"type":"cancel","id":9,"close":id}).to_string();
-        Client::open(&server, &close).await.until(done(9)).await;
+        Client::open(&server, &close)
+            .await
+            .until(|event| matches!(event, ServerEvent::SessionRetired { id: 9 }))
+            .await;
         recovery_turns::ended(&id, &turn, false);
         let mut client = Client::connect(&server, &id, &[]).await;
         let offer = |event: &ServerEvent| match event {
@@ -318,7 +321,10 @@ fn closing_a_session_ends_a_continuation_that_is_still_owed() {
                 closing.send(&close).await;
                 closing.disconnect().await;
             } else {
-                Client::open(&server, &close).await.until(done(9)).await;
+                Client::open(&server, &close)
+                    .await
+                    .until(|event| matches!(event, ServerEvent::SessionRetired { id: 9 }))
+                    .await;
             }
             let offered = restarts == 0 && attach_terminal(&server, &session).await;
             drop(watching);
@@ -364,9 +370,14 @@ fn closing_a_session_leaves_the_wait_to_another_attached_client() {
                     drop((owner.reader, owner.writer));
                     pass(Duration::from_secs(2)).await;
                     owner = Client::open(&server, &close).await;
-                    owner.until(done(9)).await;
+                    owner
+                        .until(|event| matches!(event, ServerEvent::SessionRetired { id: 9 }))
+                        .await;
                 } else {
-                    Client::open(&server, &close).await.until(done(9)).await;
+                    Client::open(&server, &close)
+                        .await
+                        .until(|event| matches!(event, ServerEvent::SessionRetired { id: 9 }))
+                        .await;
                 }
             }
             pass(DAY).await;

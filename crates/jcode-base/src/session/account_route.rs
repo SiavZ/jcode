@@ -60,8 +60,10 @@ impl Session {
             && runtime.gateway_binding().is_none()
             && runtime.config_profile().is_none()
         {
-            runtime.set_model(model)?;
-            ensure!(runtime.model() == model, "Cannot restore the saved model");
+            if runtime.model() != model {
+                runtime.set_model(model)?;
+                ensure!(runtime.model() == model, "Cannot restore the saved model");
+            }
             return Ok(());
         }
         let expected = self.gateway_binding.as_deref().ok_or_else(error)?;

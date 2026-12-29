@@ -167,6 +167,25 @@ impl Agent {
         self.claude_transient = rows;
     }
 
+    /// A named background completion can authorize a continuation of its
+    /// own interrupted worker. Never use an arbitrary trailing prompt.
+    pub(crate) fn has_interrupted_completion(&self) -> bool {
+        let Some((id, Some(text))) = self.pending_input().next() else {
+            return false;
+        };
+        let local = self
+            .session
+            .messages
+            .iter()
+            .rev()
+            .take_while(|row| self.session.retained_through.as_ref() != Some(&row.id))
+            .any(|row| row.id == id);
+        local
+            && crate::message::parse_background_task_notification_markdown(text).is_some_and(
+                |task| crate::soft_interrupt_store::completion_delivery(&task.task_id) == id,
+            )
+    }
+
     pub fn pending_input_has_wake(&self) -> bool {
         !self.pending_wakes().is_empty()
     }

@@ -32,7 +32,11 @@ fn auth_never_again_claude_code_limit_after_unfinished_or_unreported_work_is_not
             before_limit,
         );
         assert!(result.is_err());
-        assert_eq!(calls, vec!["cc-spent-e"], "the prompt is not replayed");
+        assert_eq!(
+            calls,
+            vec!["cc-spent-e"],
+            "the prompt is not replayed: {result:?}"
+        );
     }
 }
 

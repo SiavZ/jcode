@@ -57,6 +57,25 @@ pub fn release(session: &str, attempt: &str) -> Result<()> {
     })
 }
 
+pub fn check_attempt(
+    session: &str,
+    id: &str,
+    content: &str,
+    images: &[(String, String)],
+) -> Result<bool> {
+    let Some(entry) = read(session)?
+        .into_iter()
+        .find(|e| e.is(id) && e.attempt.is_some())
+    else {
+        return Ok(false);
+    };
+    anyhow::ensure!(
+        entry.content == content && entry.images == images,
+        "This steer ID was used for a different message"
+    );
+    Ok(true)
+}
+
 pub fn reserved(session: &str) -> Result<Vec<String>> {
     Ok(read(session)?
         .into_iter()
@@ -105,6 +124,17 @@ async fn queue_recovery_obeys_the_specific_steer_attempt() -> Result<()> {
     message.client_id = Some("opaque".into());
     assert!(reserve(&session, &message, "one")?);
     assert!(!reserve(&session, &message, "two")?);
+    assert!(check_attempt(&session, "opaque", "same", &[])?);
+    assert!(check_attempt(&session, "opaque", "changed", &[]).is_err());
+    assert!(
+        check_attempt(
+            &session,
+            "opaque",
+            "same",
+            &[("image/png".into(), "data".into())]
+        )
+        .is_err()
+    );
     release(&session, "two")?;
     assert!(restore(&session, false, |_, _| false, |_| false)?.is_empty());
     assert!(notice(&session)?);

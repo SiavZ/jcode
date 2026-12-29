@@ -54,6 +54,14 @@ pub(super) fn is_input(
     stored: &crate::session::StoredMessage,
     queued: &SoftInterruptMessage,
 ) -> bool {
+    same_payload(stored, &queued.content, &queued.images)
+}
+
+pub(super) fn same_payload(
+    stored: &crate::session::StoredMessage,
+    content: &str,
+    images: &[(String, String)],
+) -> bool {
     let (texts, files): (Vec<_>, Vec<_>) = stored
         .content
         .iter()
@@ -62,8 +70,8 @@ pub(super) fn is_input(
         ContentBlock::Text { text, .. } => Some(text.as_str()),
         _ => None,
     });
-    let queued_files = queued.images.iter().cloned();
-    texts.collect::<String>() == queued.content
+    let queued_files = images.iter().cloned();
+    texts.collect::<String>() == content
         && files
             .into_iter()
             .cloned()
@@ -73,7 +81,10 @@ pub(super) fn is_input(
 impl Agent {
     pub(crate) fn has_steer_receipt(&self, id: &str) -> bool {
         let receipt = crate::soft_interrupt_store::steer::receipt(id);
-        self.session.messages.iter().any(|m| m.id == receipt)
+        self.session
+            .messages
+            .iter()
+            .any(|m| crate::soft_interrupt_store::delivers(m, &receipt))
     }
 
     /// Name the input just added to the transcript after the queued message it
