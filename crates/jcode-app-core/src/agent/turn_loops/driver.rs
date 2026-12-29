@@ -115,6 +115,7 @@ impl Agent {
         print_output: bool,
         status: Option<&crate::server::CaptureStatus>,
     ) -> Result<CapturedTurn> {
+        self.ensure_execution_owner()?;
         self.ensure_provider_conversation_reset().await?;
         let ownership = crate::util::run_blocking_io(|| {
             crate::session::Session::lock_persistence(&self.session.id)

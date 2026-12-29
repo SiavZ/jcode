@@ -191,19 +191,22 @@ impl Session {
     }
 
     pub fn load_from_path(path: &Path) -> Result<Self> {
+        finish_pending_rewind(path)?;
         Self::read_snapshot(path, false)
     }
 
     /// Execution must never switch identities by healing a broken snapshot
     /// from a backup or ignoring a damaged suffix of route changes.
     pub fn load_for_execution(id: &str) -> Result<Self> {
-        let session = Self::read_snapshot(&session_path(id)?, true)?;
+        let _lock = Self::lock_persistence(id)?;
+        let path = session_path(id)?;
+        finish_pending_rewind_unlocked(&path)?;
+        let session = Self::read_snapshot(&path, true)?;
         anyhow::ensure!(session.id == id, "saved session identity mismatch");
         Ok(session)
     }
 
     fn read_snapshot(path: &Path, strict: bool) -> Result<Self> {
-        finish_pending_rewind(path)?;
         let load_start = Instant::now();
         let snapshot_bytes = file_len_or_zero(path);
         let snapshot_start = Instant::now();
@@ -233,6 +236,9 @@ impl Session {
         session.refresh_agent_model_overrides()?;
         session.backfill_prompt_title();
         session.reset_persist_state(path.exists());
+        if strict {
+            session.fence_execution_copy();
+        }
         session.reset_provider_messages_cache();
         session.mark_memory_profile_dirty();
         // Sessions written before tool screenshots were bounded (#1680) can
@@ -312,6 +318,13 @@ impl Session {
             ],
         );
         Ok(session)
+    }
+
+    /// Cloud departure already holds the short persistence lock.
+    pub fn load_persistence_locked(id: &str, _lock: &std::fs::File) -> Result<Self> {
+        let path = session_path(id)?;
+        finish_pending_rewind_unlocked(&path)?;
+        Self::read_snapshot(&path, false)
     }
 
     pub fn load(session_id: &str) -> Result<Self> {

@@ -483,6 +483,14 @@ async fn cold_gateway_restore_checks_the_parent_and_legacy_child_before_install(
                 );
             }
         }
+        let choose = |token| Session::reselect_gateway(&legacy.id, "team:claude-opus-5-5", token);
+        let preview = choose(None).unwrap();
+        let token = preview.split_whitespace().last().unwrap();
+        let held = Session::lock_execution(&legacy.id).unwrap();
+        assert!(choose(Some(token)).is_err());
+        drop(held);
+        choose(Some(token)).unwrap();
+        assert!(choose(Some(token)).is_err());
         assert_eq!(daemon.asked(), ["original first-good"]);
     }
     assert!(accepted.is_empty(), "{accepted:?}");

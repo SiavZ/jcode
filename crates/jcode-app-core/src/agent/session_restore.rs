@@ -87,6 +87,15 @@ impl Agent {
         let restore_start = Instant::now();
         let restore_cpu_start = crate::server::thread_cpu_ms();
         let load_start = Instant::now();
+        let execution_lock = if session_id == self.session.id {
+            self.execution_lock.clone()
+        } else {
+            None
+        };
+        let execution_lock = match execution_lock {
+            Some(lock) => lock,
+            None => Session::lock_execution(session_id)?,
+        };
         let mut session = Session::load_for_resume(session_id)?;
         let restores_default_model = session.model.is_none();
         let checked = session.needs_gateway_check()
@@ -135,6 +144,7 @@ impl Agent {
         // Restore provider_session_id for ordinary Claude CLI session resume.
         let close_ms = assign_start.elapsed().as_millis();
         self.provider_session_id = session.provider_session_id.clone();
+        self.execution_lock = session.needs_execution_lock().then_some(execution_lock);
         let replaced_session = std::mem::replace(&mut self.session, session);
         drop(replaced_session);
         let swap_ms = assign_start.elapsed().as_millis() - close_ms;

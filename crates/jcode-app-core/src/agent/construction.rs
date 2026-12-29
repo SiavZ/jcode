@@ -48,6 +48,7 @@ impl Agent {
         mut allowed_tools: Option<HashSet<String>>,
         mut disabled_tools: HashSet<String>,
     ) -> Self {
+        session.fence_execution_copy();
         crate::tool::policy::apply_tool_restriction(
             &mut allowed_tools,
             &mut disabled_tools,
@@ -83,6 +84,7 @@ impl Agent {
         );
         crate::tool::install_creation_ceiling(&session.id, session.tool_allowlist.as_deref());
         let mut agent = Self {
+            execution_lock: None,
             turn_ownership: Default::default(),
             restored_default_model: None,
             provider,
@@ -320,12 +322,31 @@ impl Agent {
         Self::try_new_with_session(provider, registry, session, allowed_tools).unwrap()
     }
 
+    pub(super) fn ensure_execution_owner(&mut self) -> Result<()> {
+        if self.execution_lock.is_none() && self.session.needs_execution_lock() {
+            self.execution_lock = Some(Session::lock_execution(&self.session.id)?);
+        }
+        anyhow::ensure!(
+            !self.session.relay_storage_changed(),
+            "Saved session changed. Reopen before sending."
+        );
+        Ok(())
+    }
+
     pub fn try_new_with_session(
         provider: Arc<dyn Provider>,
         registry: Registry,
         session: Session,
         allowed_tools: Option<HashSet<String>>,
     ) -> Result<Self> {
+        let execution_lock = session
+            .persisted_execution_copy()
+            .then(|| Session::lock_execution(&session.id))
+            .transpose()?;
+        anyhow::ensure!(
+            !session.relay_storage_changed(),
+            "Session changed before attachment"
+        );
         let checked = session.needs_gateway_check();
         if checked {
             session.restore_gateway(provider.as_ref())?;
@@ -345,6 +366,7 @@ impl Agent {
             tool_selection.allowed_tools,
             tool_selection.disabled_tools,
         );
+        agent.execution_lock = execution_lock;
         // begin_concurrency_tracking below writes the presence markers.
         agent.session.mark_active_unregistered();
         if agent.session.provider_key.is_none() {

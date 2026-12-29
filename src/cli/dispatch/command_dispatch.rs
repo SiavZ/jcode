@@ -209,6 +209,20 @@ pub(super) async fn run_command(args: Args) -> Result<()> {
             commands::run_memory_command(map_memory_subcommand(subcmd)).await?;
         }
         Some(Command::Session(subcmd)) => match subcmd {
+            SessionCommand::Reselect {
+                session,
+                profile_model,
+                confirm,
+            } => {
+                println!(
+                    "{}",
+                    crate::session::Session::reselect_gateway(
+                        &session,
+                        &profile_model,
+                        confirm.as_deref()
+                    )?
+                );
+            }
             SessionCommand::Rename {
                 session,
                 name,

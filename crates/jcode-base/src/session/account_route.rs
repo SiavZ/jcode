@@ -28,6 +28,7 @@ impl Session {
                             k,
                             "serverless" | "acp" | "auto" | "unknown" | "mock" | "test"
                         )
+                        && jcode_provider_core::oauth_account_label(k).is_none()
                         && !k.starts_with("claude-code:")
                         && jcode_provider_core::parse_provider_hint(k).is_none()
                         && jcode_provider_core::AuthRoute::parse(k).is_none()
@@ -39,7 +40,7 @@ impl Session {
     pub fn restore_gateway(&self, runtime: &dyn Provider) -> Result<()> {
         let error = || {
             anyhow::anyhow!(
-                "Cannot verify the saved gateway transport and endpoint. Re-select the gateway on the inactive session."
+                "Cannot verify the saved gateway transport and endpoint. Use jcode session reselect on the inactive session."
             )
         };
         let key = self.provider_key.as_deref().ok_or_else(error)?;
@@ -73,6 +74,63 @@ impl Session {
             return Err(error());
         }
         Ok(())
+    }
+
+    /// A preview has no side effects on the session. Both invocations select
+    /// through the ordinary runtime and prove the same destination and revision.
+    pub fn reselect_gateway(id: &str, choice: &str, confirm: Option<&str>) -> Result<String> {
+        use sha2::{Digest, Sha256};
+        let _owner = Self::lock_execution(id)?;
+        let mut session = Self::load_for_execution(id)?;
+        ensure!(
+            session.needs_gateway_check() && !session.has_serverless_route(),
+            "Expected an inactive local gateway session"
+        );
+        let (name, model) = choice
+            .split_once(':')
+            .filter(|(p, m)| !p.is_empty() && !m.is_empty())
+            .ok_or_else(|| anyhow::anyhow!("Choose a profile:model"))?;
+        let config = crate::config::Config::load_strict()?;
+        let profile = config
+            .providers
+            .get(name)
+            .ok_or_else(|| anyhow::anyhow!("Unknown gateway profile"))?;
+        let binding = crate::provider_catalog::configured_gateway_binding(profile)
+            .ok_or_else(|| anyhow::anyhow!("Cannot verify gateway destination"))?;
+        let runtime = crate::provider::MultiProvider::new_fast();
+        session.model = Some(model.to_owned());
+        session.provider_key = Some(name.to_owned());
+        session.route_api_method = None;
+        session.gateway_binding = Some(binding.clone());
+        session.restore_gateway(&runtime)?;
+        let mut hash = Sha256::new();
+        hash.update(serde_json::to_vec(&(id, choice, &binding))?);
+        for path in [super::session_path(id)?, super::session_journal_path(id)?] {
+            if path.try_exists()? {
+                hash.update(Sha256::digest(std::fs::read(path)?));
+            }
+        }
+        let revision = format!("{:x}", hash.finalize());
+        let Some(confirm) = confirm else {
+            return Ok(format!(
+                "Session {id}, {choice}, {:?}, destination {binding}. Check your profile address and repeat with --confirm {revision}",
+                profile.provider_type
+            ));
+        };
+        ensure!(
+            confirm == revision,
+            "Session or gateway has changed. Preview the selection again."
+        );
+        session.provider_session_id = None;
+        session.capture_route(&runtime);
+        session.record_model_switch(&runtime, choice);
+        session.restore_gateway(&runtime)?;
+        ensure!(
+            matches!(session.save_delivery()?, super::SaveOutcome::Written { .. }),
+            "Session was not saved"
+        );
+        session.sync_saved()?;
+        Ok(format!("Saved {choice} for {id}"))
     }
 
     pub fn capture_route(&mut self, provider: &dyn Provider) {
@@ -207,4 +265,21 @@ impl Session {
         }
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn stale_save_cannot_undo_a_terminal_boundary() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let mut session = Session::create(None, None);
+    let msg = crate::message::Message::user("kept");
+    let id = session.add_message(msg.role, msg.content);
+    session.save_prepared().unwrap();
+    let mut stale = Session::load_for_execution(&session.id).unwrap();
+    session.commit_input_boundary().unwrap();
+    assert!(stale.save_prepared().is_err());
+    assert_eq!(
+        Session::load(&session.id).unwrap().retained_through,
+        Some(id)
+    );
 }

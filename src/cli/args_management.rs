@@ -20,6 +20,13 @@ pub(crate) enum ModelCommand {
 
 #[derive(Subcommand, Debug)]
 pub(crate) enum SessionCommand {
+    /// Confirm a local gateway profile and model for an inactive saved session
+    Reselect {
+        session: String,
+        profile_model: String,
+        #[arg(long)]
+        confirm: Option<String>,
+    },
     /// Rename a saved session's human-readable name/title
     Rename {
         /// Session ID or memorable short name, e.g. fox

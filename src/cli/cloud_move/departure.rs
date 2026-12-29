@@ -345,7 +345,9 @@ pub(crate) fn run_move(
     let ownership = session::Session::lock_persistence(&session_id)?;
     if storage::read_session_lease(&session_id) != previous
         || (!already_streaming && storage::streaming_session_ids().contains(&session_id))
-        || Sha256::digest(serde_json::to_vec(&session::Session::load(&session_id)?)?) != revision
+        || Sha256::digest(serde_json::to_vec(
+            &session::Session::load_persistence_locked(&session_id, &ownership)?,
+        )?) != revision
     {
         bail!("session {session_id} changed during upload; retry the move after the turn finishes");
     }

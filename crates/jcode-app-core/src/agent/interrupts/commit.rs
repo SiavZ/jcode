@@ -27,6 +27,7 @@ impl Agent {
     /// their disk copies. False when the session moved to another machine and
     /// nothing was written.
     pub(in crate::agent) fn commit_deliveries(&mut self, client_ids: Vec<String>) -> Result<bool> {
+        self.ensure_execution_owner()?;
         let saved = if client_ids.is_empty() {
             self.session.save().map(|()| !self.session_lease_blocked())
         } else {

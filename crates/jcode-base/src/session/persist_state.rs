@@ -89,12 +89,28 @@ impl Session {
             .is_some_and(|saved| prewarm::fingerprint(&self.id) != Some(saved))
     }
 
+    pub fn persisted_execution_copy(&self) -> bool {
+        self.persist_state.snapshot_exists && self.needs_execution_lock()
+    }
+
+    /// Track the exact on-disk generation for execution copies. Metadata
+    /// editors and importers may deliberately replace files before saving.
+    pub fn needs_execution_lock(&self) -> bool {
+        !self.externally_stored && !self.has_serverless_route()
+    }
+
+    pub fn fence_execution_copy(&mut self) {
+        if !self.externally_stored && self.persist_state.relay_version.is_none() {
+            self.persist_state.relay_version = prewarm::fingerprint(&self.id);
+        }
+    }
+
     pub(super) fn reset_persist_state(&mut self, snapshot_exists: bool) {
         self.persist_state = SessionPersistState {
             snapshot_exists,
             relay_version: if snapshot_exists
                 && !self.externally_stored
-                && self.has_serverless_route()
+                && (self.has_serverless_route() || self.persist_state.relay_version.is_some())
             {
                 prewarm::fingerprint(&self.id)
             } else {

@@ -122,12 +122,24 @@ fn finish_pending_rewind_unlocked(snapshot: &Path) -> Result<()> {
     let session: Session = serde_json::from_slice(&bytes)?;
     // Once the pending snapshot exists this branch is committed. Recovery
     // must finish invalidating the old proof before exposing the new snapshot.
-    match std::fs::remove_file(Session::claude_unread_path(&session.id)?) {
+    anyhow::ensure!(
+        snapshot.file_stem() == Some(std::ffi::OsStr::new(&session.id)),
+        "pending session mismatch"
+    );
+    let unread = Session::claude_unread_path(&session.id)?;
+    match std::fs::remove_file(&unread) {
         Ok(()) => (),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
         Err(error) => return Err(error.into()),
     }
+    #[cfg(unix)]
+    if let Some(dir) = unread.parent()
+        && dir.try_exists()?
+    {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
     storage::write_bytes(snapshot, &bytes)?;
+    storage::sync_written(&[snapshot])?;
     match std::fs::remove_file(session_journal_path_from_snapshot(snapshot)) {
         Ok(()) => (),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
@@ -148,8 +160,25 @@ fn finish_pending_rewind_unlocked(snapshot: &Path) -> Result<()> {
 /// Every load waits here while a save of the same session is stalled.
 fn finish_pending_rewind(snapshot: &Path) -> Result<()> {
     crate::util::run_blocking_io(|| {
+        let _ownership = if rewind_pending_path(snapshot).try_exists()? {
+            Some(Session::lock_persistence(
+                snapshot
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .ok_or_else(|| anyhow::anyhow!("invalid session path"))?,
+            )?)
+        } else {
+            None
+        };
         let lock = rewind_persist_lock(snapshot);
         let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
+        if _ownership.is_none() {
+            anyhow::ensure!(
+                !rewind_pending_path(snapshot).try_exists()?,
+                "Session rewind in progress"
+            );
+            return Ok(());
+        }
         finish_pending_rewind_unlocked(snapshot)
     })
 }
@@ -192,19 +221,33 @@ impl Session {
         Self::open_persistence_lock(session_id).map_err(SessionSaveError::wrap)
     }
 
+    /// Exclusive across daemons and offline operations for the entire execution
+    /// lifetime. Keep the inode stable even when the last handle goes away.
+    pub fn lock_execution(session_id: &str) -> Result<Arc<std::fs::File>> {
+        let lock = Self::session_lock_file(session_id, "session_execution_locks")?;
+        lock.try_lock()
+            .map_err(|error| anyhow::anyhow!("Session {session_id} is busy: {error}"))?;
+        Ok(Arc::new(lock))
+    }
+
     fn open_persistence_lock(session_id: &str) -> Result<std::fs::File> {
+        let lock = Self::session_lock_file(session_id, "session_write_locks")?;
+        lock.lock()?;
+        Ok(lock)
+    }
+
+    fn session_lock_file(session_id: &str, directory: &str) -> Result<std::fs::File> {
         anyhow::ensure!(
             Path::new(session_id).file_name() == Some(std::ffi::OsStr::new(session_id)),
             "invalid session id"
         );
-        let directory = storage::jcode_dir()?.join("session_write_locks");
+        let directory = storage::jcode_dir()?.join(directory);
         std::fs::create_dir_all(&directory)?;
         let lock = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
             .open(directory.join(format!("{session_id}.lock")))?;
-        lock.lock()?;
         Ok(lock)
     }
 

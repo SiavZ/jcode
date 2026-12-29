@@ -55,6 +55,8 @@ const MAX_WAIT_FOR_IN_FLIGHT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct FileStamp {
+    #[cfg(unix)]
+    inode: u64,
     len: u64,
     modified: Option<SystemTime>,
 }
@@ -62,11 +64,15 @@ struct FileStamp {
 fn stamp(path: &std::path::Path) -> Option<FileStamp> {
     match std::fs::metadata(path) {
         Ok(meta) => Some(FileStamp {
+            #[cfg(unix)]
+            inode: std::os::unix::fs::MetadataExt::ino(&meta),
             len: meta.len(),
             modified: meta.modified().ok(),
         }),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => Some(FileStamp {
+            #[cfg(unix)]
+            inode: 0,
             len: u64::MAX,
             modified: None,
         }),

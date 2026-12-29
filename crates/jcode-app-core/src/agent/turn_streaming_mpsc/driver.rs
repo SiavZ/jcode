@@ -91,6 +91,7 @@ impl Agent {
         lease: &TurnLease,
         raw_event_tx: mpsc::UnboundedSender<ServerEvent>,
     ) -> Result<()> {
+        self.ensure_execution_owner()?;
         self.ensure_provider_conversation_reset().await?;
         // Holds streamed text back while no attached client is focused. Every
         // other event flushes it first, and so does dropping this on return.

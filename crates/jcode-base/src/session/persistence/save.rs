@@ -128,6 +128,11 @@ impl Session {
         let _rewind_guard = rewind_lock
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        finish_pending_rewind_unlocked(&path)?;
+        anyhow::ensure!(
+            !self.relay_storage_changed(),
+            "Session changed before rewind"
+        );
         anyhow::ensure!(
             !self.persist_state.transcript_stripped,
             "Cannot rewind a transcript-less remote session stub"
@@ -140,6 +145,7 @@ impl Session {
         let journal_path = session_journal_path_from_snapshot(&path);
         self.guard_snapshot_shrink(&path, &journal_path);
         storage::write_json_secret(&rewind_pending_path(&path), self)?;
+        storage::sync_written(&[&rewind_pending_path(&path)])?;
         finish_pending_rewind_unlocked(&path)?;
         self.reset_persist_state(true);
         self.after_successful_save();
@@ -177,6 +183,7 @@ impl Session {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         finish_pending_rewind_unlocked(&path)?;
+        anyhow::ensure!(!self.relay_storage_changed(), "Session changed before save");
         let guard_ms = pre_start.elapsed().as_millis();
         self.refresh_agent_model_overrides()?;
         let overrides_ms = pre_start.elapsed().as_millis() - guard_ms;
@@ -451,6 +458,9 @@ impl Session {
             fields.push(("error", crate::util::format_error_chain(error)));
             crate::logging::event_warn("SESSION_PERSISTENCE", fields);
         } else {
+            if self.persist_state.relay_version.is_some() {
+                self.persist_state.relay_version = super::super::prewarm::fingerprint(&self.id);
+            }
             self.after_successful_save();
             crate::logging::event_info("SESSION_PERSISTENCE", fields);
         }

@@ -211,6 +211,8 @@ impl Agent {
         new_session.ensure_initial_session_context_message();
 
         new_session.tool_allowlist = self.session.tool_allowlist.clone();
+        new_session.fence_execution_copy();
+        self.execution_lock = None;
         self.session = new_session;
         self.provider.set_session_id(&self.session.id);
         self.begin_concurrency_tracking();
