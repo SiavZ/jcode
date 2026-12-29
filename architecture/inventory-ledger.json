@@ -2691,7 +2691,7 @@
     ["crates/jcode-base/src/safety/tests.rs", "code", "rust", "jcode-base", "phase00-crate-jcode-base", "00", "phase00-crate-jcode-base", 243, "reviewed", "verified"],
     ["crates/jcode-base/src/scratch_maintenance.rs", "code", "rust", "jcode-base", "phase00-crate-jcode-base", "00", "phase00-crate-jcode-base", 289, "reviewed", "verified"],
     ["crates/jcode-base/src/session.rs", "code", "rust", "jcode-base", "phase02-sessions", "02", "phase02-sessions", 373, "reviewed", "verified"],
-    ["crates/jcode-base/src/session/account_route.rs", "code", "rust", "jcode-base", "phase02-sessions", "02", "phase02-sessions", 285, "pending", "missing"],
+    ["crates/jcode-base/src/session/account_route.rs", "code", "rust", "jcode-base", "phase02-sessions", "02", "phase02-sessions", 298, "pending", "missing"],
     ["crates/jcode-base/src/session/agent_models.rs", "code", "rust", "jcode-base", "phase02-sessions", "02", "phase02-sessions", 303, "reviewed", "verified"],
     ["crates/jcode-base/src/session/clone_policy.rs", "code", "rust", "jcode-base", "phase02-sessions", "02", "phase02-sessions", 68, "reviewed", "verified"],
     ["crates/jcode-base/src/session/clone_policy_tests.rs", "test", "rust", "jcode-base", "phase02-sessions", "02", "phase02-sessions", 250, "reviewed", "verified"],

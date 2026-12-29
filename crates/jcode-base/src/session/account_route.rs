@@ -51,6 +51,19 @@ impl Session {
             .filter(|s| !s.is_empty())
             .ok_or_else(error)?;
         let model = model.strip_prefix(&format!("{name}:")).unwrap_or(model);
+        // A fork can lack environment snapshots. An independent native
+        // provider can attest its own key, never a named gateway route.
+        if self.gateway_binding.is_none()
+            && self.route_api_method.is_none()
+            && key == runtime.name()
+            && !crate::config::config().providers.contains_key(key)
+            && runtime.gateway_binding().is_none()
+            && runtime.config_profile().is_none()
+        {
+            runtime.set_model(model)?;
+            ensure!(runtime.model() == model, "Cannot restore the saved model");
+            return Ok(());
+        }
         let expected = self.gateway_binding.as_deref().ok_or_else(error)?;
         let configured = crate::config::config()
             .providers
