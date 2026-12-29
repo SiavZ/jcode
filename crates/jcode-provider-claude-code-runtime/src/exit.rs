@@ -219,17 +219,20 @@ impl crate::ClaudeCodeProvider {
         report(out, detail).await;
     }
 
+    /// Return the verified rows and the earliest safe start for fresh input.
+    /// A restarted session without a resume hint otherwise groups a rejected
+    /// request with the new one just because the two user rows are adjacent.
     pub(super) async fn claim_unread(
         &self,
         state: &mut crate::SessionState,
         messages: &[jcode_message_types::Message],
         cancelled: bool,
         out: &mpsc::Sender<Result<StreamEvent>>,
-    ) -> Option<Vec<usize>> {
+    ) -> Option<(Vec<usize>, usize)> {
         match self.take_unread(state) {
             Ok(Some(proof)) if !cancelled => {
                 if let Some(indices) = proof.matching(messages) {
-                    return Some(indices);
+                    return Some((indices, 0));
                 }
                 let detail = "The conversation changed. Please resend any unread message.".into();
                 if out
@@ -239,6 +242,8 @@ impl crate::ClaudeCodeProvider {
                 {
                     return None;
                 }
+                let newest = messages.iter().rposition(crate::history::is_input)?;
+                return Some((Vec::new(), newest));
             }
             Ok(_) => {}
             Err(err) => {
@@ -250,7 +255,7 @@ impl crate::ClaudeCodeProvider {
                 return None;
             }
         }
-        Some(Vec::new())
+        Some((Vec::new(), 0))
     }
 }
 

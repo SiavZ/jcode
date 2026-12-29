@@ -80,8 +80,10 @@ finishes. Jcode calls this a follow-up.
   Changing the account on the same transcript retires the CLI and its resume
   ID. The next turn still verifies and claims the saved input. Cancellation
   or a changed branch invalidates the record. If Jcode cannot save or verify
-  it, it asks the user to resend. A prompt that may have run beside a
-  follow-up is never sent again.
+  it, it asks the user to resend. After a failed verification, earlier
+  requests stay in context even if they directly precede the new request
+  after a restart. A prompt that may have run beside a follow-up is never
+  sent again.
 - A follow-up whose origin cannot be proven is refused. So is a follow-up of a
   branch the user left by rewinding.
 - A prompt that already ran is never sent again as new input. A fork, rewind,

@@ -42,6 +42,34 @@ async fn fresh_unread_group_survives_startup_timeouts_and_restart() {
     );
 }
 
+/// A replacement account has no resume hint. An edited branch can still
+/// end in adjacent user rows. Never reconstruct the rejected claim from them.
+#[tokio::test]
+async fn rejected_unread_proof_cannot_replay_adjacent_input_after_restart() {
+    let fake = Fake::new();
+    let _home = jcode_base::storage::pin_jcode_dir_to(fake.root.join("home"));
+    let session = format!("changed-{}", uuid::Uuid::new_v4());
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    let (mut messages, _) = idle(&fake, &provider).await;
+    messages.push(Message::user("unread"));
+    let failed = late_turn(&fake, &provider, &messages, None, ALL).await;
+    assert_eq!(errors(&failed), [(LATE.to_string(), None)]);
+    provider.shutdown().await;
+
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    messages.pop();
+    messages.extend([Message::user("changed"), Message::user("echo-prompt")]);
+    let events = run_turn(&provider, &messages, None).await;
+    provider.shutdown().await;
+    assert!(events.iter().any(|e| matches!(e,
+        StreamEvent::StatusDetail { detail } if detail.contains("Please resend"))));
+    let sent = replay::sent(&fake);
+    assert_eq!(sent.len(), 2);
+    replay::assert_only_input(&sent[1], "echo-prompt", "changed");
+}
+
 /// More than any pipe holds.
 const LONG: usize = 300_000;
 

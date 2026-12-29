@@ -127,7 +127,7 @@ impl ClaudeCodeProvider {
                 None => (0, 0, None),
             }
         };
-        let missing_start = missing_start.max(boundary);
+        let mut missing_start = missing_start.max(boundary);
         resend_start = resend_start.max(boundary);
         let already_ran = newest_input_ran(&messages);
         let restored = {
@@ -139,20 +139,21 @@ impl ClaudeCodeProvider {
         // That prompt is never input again: the child is asked to go on with it.
         let mut go_on = unanswered.is_some() && missing_start == messages.len();
         let adopts = !already_ran && new.images.is_empty() && only_wakes(&new.texts);
-        // Claim and checkpoint before launch. A closed receiver at any point
-        // before delivery leaves only context, never a request for the next turn.
+        // Claim before launch so a closed receiver leaves context only.
         let mut prior = Vec::new();
         let mut unread = None;
         if !adopts && !already_ran && !go_on {
             state.admitted = Some(SeenHistory::new(&messages, NativeHistory::default()));
-            let Some(indices) = self
+            let Some((indices, floor)) = self
                 .claim_unread(&mut state, &messages, cancelled, &out)
                 .await
             else {
                 return;
             };
             prior = indices;
-            unread = Some(missing_start + new.history_len);
+            unread = Some((missing_start + new.history_len).max(floor));
+            missing_start = missing_start.max(floor);
+            resend_start = resend_start.max(floor);
         }
         let request = ChildRequest {
             tools: &tools,
@@ -161,7 +162,6 @@ impl ClaudeCodeProvider {
             append_system_prompt: &append_system_prompt,
             adopts,
         };
-        // Whether this request wrote any input to a child.
         let mut input_sent = false;
         // What a follow-up said, and its child's last words, when it died
         // having done nothing else. Only its own session can go on from there.

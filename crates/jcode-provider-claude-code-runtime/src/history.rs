@@ -111,7 +111,7 @@ fn is_reminder(message: &Message) -> bool {
 }
 
 /// A message that asks for something: user text or an image, not a tool result.
-fn is_input(message: &Message) -> bool {
+pub(super) fn is_input(message: &Message) -> bool {
     message.role == Role::User
         && !is_reminder(message)
         && !message
