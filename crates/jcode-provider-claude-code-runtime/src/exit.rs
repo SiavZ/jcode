@@ -207,12 +207,14 @@ impl crate::ClaudeCodeProvider {
         }
         let mut detail = format!("{error:#}");
         if let Some(start) = unread {
-            detail.push(' ');
-            detail.push_str(if self.preserve_unread(state, messages, prior, start) {
-                PROMPT_UNREAD
-            } else {
-                "Please resend your unread message."
-            });
+            // A failed launch read neither the fresh batch nor any earlier
+            // claim. Preserve both, keeping the control timeout error intact.
+            if !self.preserve_unread(state, messages, prior, start) {
+                detail.push_str(" Please resend your unread message.");
+            } else if !error.is::<crate::process::Unanswered>() {
+                detail.push(' ');
+                detail.push_str(PROMPT_UNREAD);
+            }
         }
         report(out, detail).await;
     }

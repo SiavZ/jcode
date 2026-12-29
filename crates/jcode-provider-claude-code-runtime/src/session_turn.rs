@@ -142,6 +142,7 @@ impl ClaudeCodeProvider {
         // Claim and checkpoint before launch. A closed receiver at any point
         // before delivery leaves only context, never a request for the next turn.
         let mut prior = Vec::new();
+        let mut unread = None;
         if !adopts && !already_ran && !go_on {
             state.admitted = Some(SeenHistory::new(&messages, NativeHistory::default()));
             let Some(indices) = self
@@ -151,8 +152,8 @@ impl ClaudeCodeProvider {
                 return;
             };
             prior = indices;
+            unread = Some(missing_start + new.history_len);
         }
-        let mut unread = (!prior.is_empty()).then_some(missing_start + new.history_len);
         let request = ChildRequest {
             tools: &tools,
             cwd,

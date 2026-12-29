@@ -3,6 +3,45 @@
 use super::*;
 use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource};
 
+/// No launch reached the first write. A daemon restart must preserve the
+/// unread group, even when there was no older unread marker to claim.
+#[tokio::test]
+async fn fresh_unread_group_survives_startup_timeouts_and_restart() {
+    let fake = Fake::new();
+    let _home = jcode_base::storage::pin_jcode_dir_to(fake.root.join("home"));
+    let session = format!("timeout-{}", uuid::Uuid::new_v4());
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    let (mut messages, hint) = idle(&fake, &provider).await;
+    messages.extend([
+        Message::user("echo-prompt"),
+        Message::user("delegate ended"),
+    ]);
+    let failed = late_turn(&fake, &provider, &messages, None, ALL).await;
+    assert_eq!(errors(&failed), [(LATE.to_string(), None)]);
+    provider.shutdown().await;
+    assert_eq!(replay::sent(&fake), ["text"]);
+
+    let provider = fake.provider();
+    provider.bind_session(&session);
+    messages.push(Message::user("another ended"));
+    let answer = rewind::collect_with_hint(&provider, &messages, Some(&hint)).await;
+    messages.extend([
+        Message::assistant_text(&text(&answer)),
+        Message::user("session"),
+    ]);
+    run_turn(&provider, &messages, None).await;
+    provider.shutdown().await;
+    assert_eq!(
+        replay::sent(&fake),
+        [
+            "text",
+            "echo-prompt\n\ndelegate ended\n\nanother ended",
+            "session"
+        ]
+    );
+}
+
 /// More than any pipe holds.
 const LONG: usize = 300_000;
 

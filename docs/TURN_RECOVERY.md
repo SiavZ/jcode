@@ -99,7 +99,10 @@ finishes. Jcode calls this a follow-up.
   slash command, a very long text), the exit is reported and nothing is sent.
 - The CLI has 60 seconds to read and answer `initialize`. If it does not, the
   same session is launched up to two more times, but only while the turn has
-  sent no input.
+  sent no input. If every launch fails before the first write, Jcode keeps
+  the fresh requests for the next turn, even across a daemon restart. This
+  also applies when the turn began with no unread requests. Stop cancels
+  the batch.
 - The CLI also has 60 seconds to read a prompt. If it stops reading, or the user
   stops the turn meanwhile, the process is ended, because half a line may be in
   its input. Such a prompt may have run, so the rule for a CLI that died applies.
