@@ -292,6 +292,7 @@ pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
         available_models,
         available_model_routes,
         reasoning_effort,
+        gateway_route,
         account_labels,
         ..
     } = event
@@ -306,6 +307,9 @@ pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
             available_model_routes,
             reasoning_effort,
         );
+        if let Some(route) = gateway_route {
+            state.select_route(Some(route));
+        }
     }
 }
 fn subscription(

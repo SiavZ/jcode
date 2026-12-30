@@ -307,6 +307,7 @@ fn test_pending_startup_notice_survives_history_bootstrap_for_fresh_session() {
             provider_name: Some("claude".to_string()),
             provider_model: Some("claude-sonnet-4-20250514".to_string()),
             subagent_model: None,
+            gateway_route: None,
             agent_model_overrides: Default::default(),
             autoreview_enabled: None,
             autojudge_enabled: None,

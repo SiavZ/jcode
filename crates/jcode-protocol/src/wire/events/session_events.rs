@@ -288,6 +288,10 @@ macro_rules! session_events {
                 /// Model name (e.g. "claude-sonnet-4-20250514")
                 #[serde(skip_serializing_if = "Option::is_none")]
                 provider_model: Option<String>,
+                /// Bound gateway identity in a model catalog reply. The display
+                /// name alone can refer to an entire provider family.
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                gateway_route: Option<jcode_provider_core::RouteSelection>,
                 /// Available models for this provider
                 #[serde(default, skip_serializing_if = "Vec::is_empty")]
                 available_models: Vec<String>,

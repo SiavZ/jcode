@@ -18,11 +18,6 @@
 // ├── external: std [test]
 // └── external: tokio [test]
 
-
-
-
-
-
 #[test]
 fn test_new_for_remote_restored_interleave_triggers_dispatch_state() {
     with_temp_jcode_home(|| {
@@ -204,6 +199,7 @@ fn test_initial_history_bootstrap_preserves_restored_interleave_state() {
                 provider_name: Some("claude".to_string()),
                 provider_model: Some("claude-sonnet-4-20250514".to_string()),
                 subagent_model: None,
+                gateway_route: None,
                 agent_model_overrides: Default::default(),
                 autoreview_enabled: None,
                 autojudge_enabled: None,
@@ -306,6 +302,7 @@ fn test_initial_history_bootstrap_skips_resubmit_when_prompt_already_in_history(
                 provider_name: Some("claude".to_string()),
                 provider_model: Some("claude-sonnet-4-20250514".to_string()),
                 subagent_model: None,
+                gateway_route: None,
                 agent_model_overrides: Default::default(),
                 autoreview_enabled: None,
                 autojudge_enabled: None,

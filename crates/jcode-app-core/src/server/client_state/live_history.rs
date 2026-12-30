@@ -313,6 +313,7 @@ pub(super) async fn send_history_with_guard(
         provider_name: Some(provider_name),
         provider_model: Some(provider_model),
         subagent_model,
+        gateway_route: None,
         agent_model_overrides,
         account_labels,
         autoreview_enabled,

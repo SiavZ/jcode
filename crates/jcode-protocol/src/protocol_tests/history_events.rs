@@ -160,6 +160,7 @@ fn test_history_event_roundtrip_preserves_side_panel_snapshot() -> Result<()> {
         service_tier: None,
         account_labels: Vec::new(),
         subagent_model: None,
+        gateway_route: None,
         agent_model_overrides: Default::default(),
         autoreview_enabled: None,
         autojudge_enabled: None,

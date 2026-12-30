@@ -95,7 +95,14 @@ impl SessionUiState {
     pub(super) fn inherit_route(&mut self, old: &Self) -> Option<String> {
         if self.model == old.model && self.provider_name == old.provider_name {
             self.claude_code_method = old.claude_code_method.clone();
-            self.selected_route = old.selected_route.clone();
+            if !self
+                .selected_route
+                .iter()
+                .chain(&old.selected_route)
+                .any(|route| route.api_method.starts_with("openai-compatible:"))
+            {
+                self.selected_route = old.selected_route.clone();
+            }
         } else {
             self.keep_claude_route(old.selected_route.clone());
         }

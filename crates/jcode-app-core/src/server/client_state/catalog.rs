@@ -35,6 +35,7 @@ async fn build_model_catalog(
     let live = crate::server::available_models_cache::try_for_agent(agent, |agent_guard| {
         let provider = agent_guard.provider_handle();
         (
+            crate::server::provider_control::gateway_route(provider.as_ref()),
             agent_guard.active_resolved_credential(),
             provider.service_tier(),
             Some(
@@ -59,6 +60,7 @@ async fn build_model_catalog(
         provider_model,
         available_models,
         available_model_routes,
+        gateway_route,
         resolved_credential,
         service_tier,
         available_service_tiers,
@@ -71,7 +73,16 @@ async fn build_model_catalog(
         match live {
             Some((
                 catalog,
-                (credential, tier, tiers, effort, email, account_label, account_labels),
+                (
+                    gateway_route,
+                    credential,
+                    tier,
+                    tiers,
+                    effort,
+                    email,
+                    account_label,
+                    account_labels,
+                ),
             )) => {
                 let catalog = catalog.snapshot();
                 (
@@ -79,6 +90,7 @@ async fn build_model_catalog(
                     catalog.provider_model,
                     catalog.available_models,
                     catalog.model_routes,
+                    gateway_route,
                     credential,
                     tier,
                     tiers,
@@ -132,6 +144,7 @@ async fn build_model_catalog(
                         Some(snapshot_model(provider.as_ref(), persisted_model)),
                         provider.available_models_display(),
                         model_routes,
+                        crate::server::provider_control::gateway_route(provider.as_ref()),
                         provider.active_resolved_credential(),
                         provider.service_tier(),
                         Some(
@@ -206,6 +219,7 @@ async fn build_model_catalog(
         // authoritative. Omitting it falsely turns off /fast status and its badge.
         service_tier,
         subagent_model: None,
+        gateway_route,
         agent_model_overrides: Default::default(),
         account_labels,
         autoreview_enabled: None,

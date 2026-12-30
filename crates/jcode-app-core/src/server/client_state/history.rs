@@ -246,6 +246,7 @@ async fn send_history_from_persisted_session(
         provider_name,
         provider_model,
         subagent_model,
+        gateway_route: None,
         agent_model_overrides,
         autoreview_enabled,
         autojudge_enabled,

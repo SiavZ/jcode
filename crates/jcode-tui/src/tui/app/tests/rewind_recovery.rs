@@ -220,6 +220,7 @@ pub(super) fn empty_history(id: u64, session_id: &str) -> ServerEvent {
         provider_name: None,
         provider_model: None,
         subagent_model: None,
+        gateway_route: None,
         agent_model_overrides: Default::default(),
         autoreview_enabled: None,
         autojudge_enabled: None,

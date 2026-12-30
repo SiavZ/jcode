@@ -398,8 +398,8 @@ Code: `src/cli/acp/`.
   This includes one-shot commands on a machine with a separate Codex login.
   A session or global role choice can override the default.
 - A gateway selector such as `team:team:future-777` selects profile `team`
-  and runtime model `team:future-777`. Saved model IDs keep every component
-  across forks, worker launches and restarts.
+  and runtime model `team:future-777`. ACP reports a structured route ID so
+  reapplying it preserves the full model across forks, workers and restarts.
 - Workers inherit the parent's effective reasoning level unless an explicit
   request, agent definition or `agents.swarm_effort` sets it. Swarm mode
   supplies its root level. A parent using the CLI default passes no effort

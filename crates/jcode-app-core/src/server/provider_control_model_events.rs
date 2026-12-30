@@ -20,9 +20,26 @@
 
 use super::*;
 
+/// Only a bound gateway can attest that a colon belongs to the runtime ID.
+pub(in crate::server) fn gateway_route(
+    provider: &dyn crate::provider::Provider,
+) -> Option<crate::provider::RouteSelection> {
+    provider.gateway_binding()?;
+    let profile = provider.config_profile()?;
+    Some(crate::provider::RouteSelection {
+        model: provider.model(),
+        api_method: format!("openai-compatible:{profile}"),
+        runtime_key: jcode_provider_core::RuntimeKey::OpenAiCompatible {
+            profile_id: Some(profile.clone()),
+        },
+        provider_label: profile,
+        detail: String::new(),
+    })
+}
+
 pub(in crate::server) fn model_changed_snapshot(id: u64, agent: &Agent) -> ServerEvent {
     ServerEvent::ModelChanged {
-        route_selection: None,
+        route_selection: gateway_route(agent.provider_handle().as_ref()),
         id,
         model: agent.provider_model(),
         provider_name: Some(agent.provider_name()),
@@ -70,7 +87,7 @@ pub(in crate::server) fn send_model_changed_result(
             );
             if client_event_tx
                 .send(ServerEvent::ModelChanged {
-                    route_selection: None,
+                    route_selection: gateway_route(agent.provider_handle().as_ref()),
                     id,
                     model: updated,
                     provider_name: Some(provider_name),

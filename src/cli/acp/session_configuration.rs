@@ -46,7 +46,36 @@ impl SessionUiState {
         if let Some(selection) = self.current_route() {
             return Some(route_id(selection));
         }
+        if let Some((_, pending)) = self.pending_routes.last_key_value() {
+            return Some(pending.value.clone());
+        }
         let model = self.model.as_ref()?;
+        // A runtime ID can also be the selector of another model. Prefer an
+        // exact, provider-bound ID over any selector spelling in older catalogs.
+        let mut exact = self.available_model_routes.iter().filter(|route| {
+            route.model == *model
+                && self.provider_name.as_deref().is_some_and(|provider| {
+                    route
+                        .api_method_kind()
+                        .matches_openai_compatible_profile(provider)
+                })
+        });
+        if let Some(route) = exact.next() {
+            return exact
+                .next()
+                .is_none()
+                .then(|| route_id(&crate::provider::RouteSelection::from_model_route(route)));
+        }
+        // An older daemon may only name the provider family. Never turn
+        // an unbound literal into a selector for a different destination.
+        if self
+            .available_model_routes
+            .iter()
+            .any(|route| route.model == *model && route.api_method_kind().profile_id().is_some())
+            && model.contains(':')
+        {
+            return None;
+        }
         let account = self
             .claude_code_method
             .as_deref()
@@ -124,7 +153,11 @@ impl SessionUiState {
             .iter()
             .filter(|route| route.available)
             .map(crate::provider::RouteSelection::from_model_route)
-            .chain(self.current_route().cloned())
+            .chain(
+                self.current_route()
+                    .filter(|route| !route.api_method.starts_with("openai-compatible:"))
+                    .cloned(),
+            )
             .find(|selection| route_id(selection) == value);
         if let Some(selection) = selection {
             return Ok(Request::SetRoute {

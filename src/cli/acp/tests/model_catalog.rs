@@ -350,3 +350,61 @@ fn context_limit_falls_back_to_default_for_unknown_models() {
         crate::provider::DEFAULT_CONTEXT_LIMIT as u64
     );
 }
+
+#[test]
+fn bound_gateway_model_round_trips_as_a_route() {
+    let literal = "team:future-777";
+    let route = |model: &str| {
+        serde_json::from_value::<crate::provider::ModelRoute>(json!({
+            "model": model, "provider": "team", "api_method": "openai-compatible:team",
+            "available": true, "detail": ""
+        }))
+        .unwrap()
+    };
+    let mut state = SessionUiState {
+        provider_name: Some("team".into()),
+        model: Some(literal.into()),
+        available_model_routes: vec![route("future-777"), route(literal)],
+        ..Default::default()
+    };
+    let id = state.current_model_id().unwrap();
+    let Request::SetRoute { selection, .. } = state.model_request(1, &id).unwrap() else {
+        panic!("literal model was advertised as a selector: {id}");
+    };
+    assert_eq!(selection.routed_model_spec(), "team:team:future-777");
+    // A daemon can call every Anthropic-compatible profile "Claude".
+    state.provider_name = Some("Claude".into());
+    assert_eq!(state.current_model_id(), None);
+    subscriptions::apply_catalog(
+        &mut state,
+        serde_json::from_value(json!({
+            "type":"history", "id":1, "session_id":"fixture", "messages":[],
+            "provider_name":"Claude", "provider_model":literal, "gateway_route":selection
+        }))
+        .unwrap(),
+    );
+    assert_eq!(state.current_model_id().unwrap(), id);
+    let other = crate::provider::RouteSelection::from_model_route(&state.available_model_routes[0]);
+    let other_id = state.model_choices()[0].0.clone();
+    assert_ne!(other_id, id);
+    state.pending_routes.insert(
+        2,
+        PendingRoute {
+            value: other_id.clone(),
+            requested: Some(other.clone()),
+        },
+    );
+    assert_eq!(state.current_model_id().unwrap(), other_id);
+    state.pending_routes.remove(&2);
+    assert_eq!(state.current_model_id().unwrap(), id);
+    let mut restarted = state.clone();
+    restarted.select_route(Some(other));
+    restarted.inherit_route(&state);
+    assert_eq!(restarted.current_model_id().unwrap(), other_id);
+    assert!(matches!(
+        state.model_request(3, literal).unwrap(),
+        Request::SetModel { .. }
+    ));
+    state.available_model_routes[1].available = false;
+    assert!(state.model_request(2, &id).is_err());
+}
