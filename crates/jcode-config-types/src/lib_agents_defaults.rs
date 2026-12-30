@@ -40,7 +40,7 @@ pub struct AgentsConfig {
     pub swarm_model_allowlist: Vec<String>,
     /// Reasoning effort for spawned swarm workers (`"low"`, `"medium"`,
     /// `"high"`, ...). The swarm tool does not let agents choose worker
-    /// effort. Unset means `"low"`.
+    /// effort. Unset inherits the parent level, falling back to `"low"`.
     pub swarm_effort: Option<String>,
     /// Root reasoning effort in swarm mode. Unset or invalid means `low`.
     /// This does not change worker effort (`swarm_effort`).

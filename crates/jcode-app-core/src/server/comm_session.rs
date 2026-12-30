@@ -102,7 +102,7 @@ pub fn apply_feedback_model_override(child: &mut crate::session::Session, model:
 /// The swarm tool no longer lets agents choose worker effort, so
 /// `requested_effort` only arrives from direct protocol clients (SDK). It wins
 /// when present, then the user's `agents.swarm_effort` config pin, and
-/// otherwise workers run at [`DEFAULT_SWARM_WORKER_EFFORT`].
+/// then the parent’s effective effort. Without any of these, use low.
 #[path = "spawn_policy.rs"]
 mod spawn_policy;
 use spawn_policy::{inherit_coordinator_selection, resolve_spawn_working_dir};

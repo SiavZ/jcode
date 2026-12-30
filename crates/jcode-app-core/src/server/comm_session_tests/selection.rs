@@ -26,6 +26,7 @@ fn coordinator_identity(
 ) -> CoordinatorSpawnIdentity {
     CoordinatorSpawnIdentity {
         model: model.map(str::to_string),
+        effort: None,
         provider_key: provider_key.map(str::to_string),
         route_api_method: route_api_method.map(str::to_string),
         gateway_binding: None,
@@ -397,6 +398,7 @@ async fn coordinator_identity_falls_back_to_persisted_session_when_agent_busy() 
     session.model = Some("claude-opus-4-6".to_string());
     session.provider_key = Some("claude-api".to_string());
     session.route_api_method = Some("claude-api".to_string());
+    session.reasoning_effort = Some("xhigh".into());
     session.allow_account_failover = true;
     session
         .save_prepared()
@@ -420,6 +422,7 @@ async fn coordinator_identity_falls_back_to_persisted_session_when_agent_busy() 
     assert_eq!(identity.provider_key.as_deref(), Some("claude-api"));
     assert_eq!(identity.route_api_method.as_deref(), Some("claude-api"));
     assert!(identity.allow_account_failover);
+    assert_eq!(identity.effort.as_deref(), Some("xhigh"));
 }
 
 #[test]

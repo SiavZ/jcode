@@ -478,3 +478,23 @@ async fn busy_parent_without_a_snapshot_cannot_launch_a_default_worker() {
         "worker started without parent identity: {result:?}"
     );
 }
+
+#[tokio::test]
+async fn implicit_worker_uses_the_active_parent_effort() {
+    let home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let fx = PolicyFx::new(home.root().to_string_lossy().into_owned());
+    fx.provider.set_model("test-model").unwrap();
+    let mut parent = crate::agent::Agent::new(fx.provider.clone(), crate::tool::Registry::empty());
+    parent.set_reasoning_effort("high").unwrap();
+    fx.sessions
+        .write_for_test()
+        .await
+        .insert("coord".into(), Arc::new(tokio::sync::Mutex::new(parent)));
+    use crate::config::SwarmSpawnMode::{Headless, Inline};
+    for mode in [Headless, Inline] {
+        let id = fx.try_spawn(None, mode, None).await.unwrap();
+        let (_, effort, _) = fx.worker_state(&id).await;
+        crate::hooks::forget_swarm_identity(&id);
+        assert_eq!(effort.as_deref(), Some("high"));
+    }
+}

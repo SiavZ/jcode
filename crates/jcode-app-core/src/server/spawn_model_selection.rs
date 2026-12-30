@@ -27,6 +27,7 @@ impl CoordinatorSpawnIdentity {
     fn from_session(session: &crate::session::Session) -> Self {
         Self {
             model: session.model.clone(),
+            effort: session.reasoning_effort.clone(),
             provider_key: session.provider_key.clone(),
             route_api_method: session.route_api_method.clone(),
             gateway_binding: session.gateway_binding.clone(),
@@ -63,6 +64,7 @@ pub(super) async fn resolve_coordinator_spawn_identity(
     {
         return Ok(CoordinatorSpawnIdentity {
             model: Some(agent_guard.provider_model()),
+            effort: agent_guard.provider_reasoning_effort(),
             provider_key: agent_guard.session_provider_key(),
             route_api_method: agent_guard.session_route_api_method(),
             gateway_binding: agent_guard.provider_handle().gateway_binding(),
@@ -76,7 +78,12 @@ pub(super) async fn resolve_coordinator_spawn_identity(
     // session snapshot instead of falling back to config defaults.
     match crate::server::run_blocking_io(|| Session::load_for_execution(req_session_id)) {
         Ok(session) => {
-            let identity = CoordinatorSpawnIdentity::from_session(&session);
+            let mut identity = CoordinatorSpawnIdentity::from_session(&session);
+            if resident.is_some()
+                && let Some(live) = crate::session_effort::session_effort(req_session_id)
+            {
+                identity.effort = Some(live);
+            }
             crate::logging::info(&format!(
                 "Swarm spawn: coordinator {} agent busy/unavailable, inheriting identity from persisted session (model={:?} provider_key={:?} route={:?} canary={})",
                 req_session_id,

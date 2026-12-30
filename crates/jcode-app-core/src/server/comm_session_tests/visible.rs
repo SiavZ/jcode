@@ -201,10 +201,11 @@ fn prepare_visible_spawn_session_resolves_provider_key_and_persists_effort() {
             provider_key: provider.map(str::to_string),
             ..Default::default()
         };
+        let effort = super::super::resolve_swarm_spawn_effort(None, None, Some("high"));
         let (id, launched) = prepare_visible_spawn_session(
             None,
             &selection,
-            Some("low"),
+            effort.as_deref(),
             &Default::default(),
             false,
             None,
@@ -218,6 +219,6 @@ fn prepare_visible_spawn_session_resolves_provider_key_and_persists_effort() {
         let saved = crate::session::Session::load(&id).unwrap();
         assert_eq!(saved.model.as_deref(), Some(model));
         assert_eq!(saved.provider_key.as_deref(), Some(expected));
-        assert_eq!(saved.reasoning_effort.as_deref(), Some("low"));
+        assert_eq!(saved.reasoning_effort.as_deref(), Some("high"));
     }
 }

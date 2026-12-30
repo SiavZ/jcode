@@ -204,8 +204,7 @@ pub(super) async fn assign_next(ctx: ToolContext, params: CommunicateInput) -> R
         spawn_if_needed: params.spawn_if_needed,
         message: params.message.clone(),
         model: params.model.clone(),
-        // Worker effort is not agent-controlled: the server applies
-        // `agents.swarm_effort` (default "low").
+        // The server resolves worker effort from user settings and the parent.
         effort: None,
     };
 

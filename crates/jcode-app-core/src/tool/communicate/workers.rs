@@ -161,8 +161,7 @@ pub(super) async fn spawn_assignment_session(
         request_nonce: Some(fresh_spawn_request_nonce(ctx)),
         spawn_mode: params.spawn_mode.clone(),
         model: params.model.clone(),
-        // Worker effort is not agent-controlled: the server applies
-        // `agents.swarm_effort` (default "low").
+        // The server resolves worker effort from user settings and the parent.
         effort: None,
         label: None,
         agent: None,
@@ -273,8 +272,7 @@ pub(super) async fn spawn(ctx: ToolContext, params: CommunicateInput) -> Result<
         request_nonce: None,
         spawn_mode: params.spawn_mode.clone(),
         model: params.model.clone(),
-        // Worker effort is not agent-controlled: the server applies
-        // `agents.swarm_effort` (default "low").
+        // The server resolves worker effort from user settings and the parent.
         effort: None,
         label: Some(label),
         agent: params.agent.clone(),

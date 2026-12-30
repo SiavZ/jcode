@@ -400,6 +400,9 @@ Code: `src/cli/acp/`.
 - A gateway selector such as `team:team:future-777` selects profile `team`
   and runtime model `team:future-777`. Saved model IDs keep every component
   across forks, worker launches and restarts.
+- Workers inherit the parent's effective reasoning level unless an explicit
+  request, agent definition or `agents.swarm_effort` sets it. Swarm mode
+  supplies its root level. With no available level the fallback is `low`.
 - The active Claude Code pin or default takes precedence over an old route
   label, including when a busy parent can supply only a saved snapshot.
   A rejected switch keeps the previous account, model and held reply.

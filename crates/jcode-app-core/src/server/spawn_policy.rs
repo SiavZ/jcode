@@ -63,6 +63,7 @@ pub(super) fn provider_key_for_spawn_model(
 /// common case because spawns are issued from inside the coordinator's turn.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct CoordinatorSpawnIdentity {
+    pub effort: Option<String>,
     pub model: Option<String>,
     pub provider_key: Option<String>,
     pub route_api_method: Option<String>,
@@ -138,6 +139,7 @@ impl SwarmSpawnSelection {
 pub(in crate::server) fn resolve_swarm_spawn_effort(
     requested_effort: Option<&str>,
     configured_swarm_effort: Option<&str>,
+    parent: Option<&str>,
 ) -> Option<String> {
     let clean = |effort: Option<&str>| {
         effort
@@ -147,11 +149,18 @@ pub(in crate::server) fn resolve_swarm_spawn_effort(
     };
     clean(requested_effort)
         .or_else(|| clean(configured_swarm_effort))
+        .or_else(|| {
+            clean(parent).map(|effort| {
+                // Inherit the effective level, not the coordinator's swarm mode.
+                jcode_base::prompt::swarm_root_reasoning_effort(&effort)
+                    .map(str::to_owned)
+                    .unwrap_or(effort)
+            })
+        })
         .or_else(|| Some(DEFAULT_SWARM_WORKER_EFFORT.to_string()))
 }
 
-/// Reasoning effort for spawned swarm workers when neither the request nor
-/// `agents.swarm_effort` sets one.
+/// Reasoning effort for spawned swarm workers without an override or parent effort.
 pub(in crate::server) const DEFAULT_SWARM_WORKER_EFFORT: &str = "low";
 
 /// Spawn mode for one swarm spawn. An explicit per-call mode wins, except

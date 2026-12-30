@@ -9,29 +9,21 @@
 fn swarm_spawn_effort_prefers_explicit_then_config_pin_then_inherit() {
     use super::super::resolve_swarm_spawn_effort;
 
-    // Explicit spawn argument wins over the config pin (#1165).
-    assert_eq!(
-        resolve_swarm_spawn_effort(Some("low"), Some("medium")),
-        Some("low".to_string())
-    );
-    // A missing or blank spawn argument falls back to `agents.swarm_effort`.
-    assert_eq!(
-        resolve_swarm_spawn_effort(None, Some("medium")),
-        Some("medium".to_string())
-    );
-    assert_eq!(
-        resolve_swarm_spawn_effort(Some("  "), Some(" medium ")),
-        Some("medium".to_string())
-    );
-    // With neither, workers default to low effort.
-    assert_eq!(
-        resolve_swarm_spawn_effort(None, None),
-        Some("low".to_string())
-    );
-    assert_eq!(
-        resolve_swarm_spawn_effort(Some(""), Some("")),
-        Some("low".to_string())
-    );
+    for (request, config, parent, expected) in [
+        (Some("low"), Some("medium"), Some("high"), "low"),
+        (None, Some("medium"), Some("high"), "medium"),
+        (Some("  "), Some(" medium "), None, "medium"),
+        (None, None, Some("high"), "high"),
+        (Some(""), Some(" "), Some(" xhigh "), "xhigh"),
+        (None, None, Some("none"), "none"),
+        (None, None, None, "low"),
+        (Some(""), Some(""), Some(""), "low"),
+    ] {
+        assert_eq!(
+            resolve_swarm_spawn_effort(request, config, parent).as_deref(),
+            Some(expected)
+        );
+    }
 }
 
 #[test]

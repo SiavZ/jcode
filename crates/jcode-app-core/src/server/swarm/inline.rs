@@ -50,7 +50,7 @@ pub(in crate::server) async fn run_swarm_task(
     prompt: &str,
 ) -> Result<String> {
     let started = Instant::now();
-    let (provider, registry, session_id, working_dir, selection, accounts) = {
+    let (provider, registry, session_id, working_dir, selection, accounts, effort) = {
         let agent = agent.lock().await;
         let provider = agent.provider_fork();
         let mut selection = super::super::comm_session::SwarmSpawnSelection {
@@ -69,6 +69,11 @@ pub(in crate::server) async fn run_swarm_task(
             agent.working_dir().map(PathBuf::from),
             selection,
             agent.account_inheritance(),
+            super::super::comm_session::resolve_swarm_spawn_effort(
+                None,
+                crate::config::config().agents.swarm_effort.as_deref(),
+                agent.provider_reasoning_effort().as_deref(),
+            ),
         )
     };
     let parent_session_id = session_id.clone();
@@ -81,6 +86,7 @@ pub(in crate::server) async fn run_swarm_task(
     // the same provider/auth route (OAuth vs API, openai-compatible profile)
     // instead of silently falling back to the config default on persistence.
     selection.apply_to(&mut session);
+    session.reasoning_effort = effort;
     // Workers bill the same subscription as their coordinator.
     accounts.apply_to_session(&mut session);
     if let Some(dir) = working_dir {

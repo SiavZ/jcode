@@ -82,7 +82,7 @@ fn schema_hides_model_override_by_default_and_keeps_effort_user_configured() {
     let mut schema = schema.clone();
     super::super::apply_swarm_model_policy(&mut schema, &crate::config::AgentsConfig::default());
     assert!(schema["properties"].get("model").is_none());
-    // Worker effort is user-configured (`agents.swarm_effort`, default low),
+    // Worker effort is user-configured or inherited from the parent,
     // never chosen by the coordinating agent.
     assert!(!props.contains_key("effort"));
     assert!(
