@@ -140,3 +140,30 @@ fn rename_title_preserves_generated_title_for_clear() {
         Some("Generated first prompt title")
     );
 }
+
+/// Constructing a named gateway updates the catalog namespace process-wide.
+/// It cannot select the provider of another session sharing this daemon.
+#[test]
+fn gateway_catalog_does_not_name_unrelated_sessions() {
+    let _lock = lock_env();
+    let _namespace = EnvVarGuard::set("JCODE_OPENROUTER_CACHE_NAMESPACE", "custom-provider");
+    let _active = EnvVarGuard::set("JCODE_ACTIVE_PROVIDER", "openrouter");
+    for runtime in [None, Some("openai-compatible")] {
+        let _runtime = match runtime {
+            None => EnvVarGuard::remove("JCODE_RUNTIME_PROVIDER"),
+            Some(value) => EnvVarGuard::set("JCODE_RUNTIME_PROVIDER", value),
+        };
+        for (provider, expected) in [
+            ("Claude Code", "claude-code"),
+            ("mock", "mock"),
+            ("OpenAI", "openai"),
+            ("Anthropic", "claude"),
+            ("OpenRouter", "custom-provider"),
+        ] {
+            assert_eq!(
+                derive_session_provider_key(provider).as_deref(),
+                Some(expected)
+            );
+        }
+    }
+}

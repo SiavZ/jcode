@@ -22,7 +22,8 @@ use super::*;
 fn daemon_children_preserve_full_configuration_and_reset_source_ownership() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();
-    let previous = jcode_env::var_os("JCODE_HOME");
+    let previous = ["JCODE_HOME", "JCODE_OPENROUTER_CACHE_NAMESPACE"]
+        .map(|name| (name, jcode_env::var_os(name)));
     crate::env::set_var("JCODE_HOME", home.path());
     use crate::provider::external::{OpenRouterRuntimeSpec, register_openrouter_factory};
     register_openrouter_factory(|spec| match spec {
@@ -122,9 +123,11 @@ id = "future-model"
     });
     register_openrouter_factory(|_| anyhow::bail!("no OpenRouter runtime in this test binary"));
     crate::config::Config::invalidate_cache();
-    match previous {
-        Some(value) => crate::env::set_var("JCODE_HOME", value),
-        None => crate::env::remove_var("JCODE_HOME"),
+    for (name, value) in previous {
+        match value {
+            Some(value) => crate::env::set_var(name, value),
+            None => crate::env::remove_var(name),
+        }
     }
     if let Err(error) = result {
         std::panic::resume_unwind(error);

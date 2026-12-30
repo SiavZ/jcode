@@ -115,9 +115,9 @@ pub fn derive_session_provider_key(provider_name: &str) -> Option<String> {
         return Some(runtime_provider);
     }
 
-    // OpenAI-compatible runtimes identify themselves through these; a native
-    // runtime with a foreign pin goes straight to its own name.
-    if !runtime_pin_is_foreign || normalized_name == "openrouter" {
+    // A named gateway can update the process-wide catalog namespace.
+    // Only its OpenRouter transport can use that fallback for identity.
+    if normalized_name == "openrouter" {
         if let Ok(namespace) = jcode_env::var("JCODE_OPENROUTER_CACHE_NAMESPACE") {
             let namespace = namespace.trim().to_ascii_lowercase();
             if !namespace.is_empty() {
