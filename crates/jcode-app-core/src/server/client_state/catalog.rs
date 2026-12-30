@@ -25,6 +25,26 @@
 // └── crates/jcode-app-core/src/server/client_state_tests/model_catalog.rs
 use super::*;
 
+fn saved_gateway_route(session: &Session) -> Option<crate::provider::RouteSelection> {
+    let binding = session.gateway_binding.as_deref()?;
+    let key = session.provider_key.as_deref()?;
+    let profile = key.strip_prefix("openai-compatible:").unwrap_or(key);
+    let config = crate::config::config();
+    let configured =
+        crate::provider_catalog::configured_gateway_binding(config.providers.get(profile)?)?;
+    if configured != binding
+        || session.route_api_method.as_deref().is_some_and(|method| {
+            method != key && method.strip_prefix("openai-compatible:") != Some(profile)
+        })
+    {
+        return None;
+    }
+    Some(crate::server::provider_control::named_gateway_route(
+        profile.to_owned(),
+        session.model.clone()?,
+    ))
+}
+
 async fn build_model_catalog(
     id: u64,
     session_id: &str,
@@ -110,22 +130,26 @@ async fn build_model_catalog(
                 let agent = Arc::clone(agent);
                 let provider = busy_provider(&session_id, provider);
                 tokio::task::spawn_blocking(move || {
-                    let (persisted_model, mut pins, mut homes) =
-                        match Session::load_for_remote_startup(&session_id)
-                            .or_else(|_| Session::load_startup_stub(&session_id))
-                        {
-                            Ok(session) => (
+                    // Startup can still hold the lock before the connection's
+                    // provider has switched. Read model and binding together,
+                    // including journaled changes, without loading the transcript.
+                    let saved = Session::load_startup_stub(&session_id)
+                        .inspect_err(|error| {
+                            crate::logging::debug(&format!(
+                                "No saved catalog metadata for {session_id}: {error}"
+                            ));
+                        })
+                        .ok();
+                    let gateway_route = saved.as_ref().and_then(saved_gateway_route);
+                    let (persisted_model, mut pins, mut homes) = saved
+                        .map(|session| {
+                            (
                                 session.model,
                                 session.account_pins,
                                 session.account_failover_home,
-                            ),
-                            Err(error) => {
-                                crate::logging::debug(&format!(
-                                    "No saved catalog metadata for {session_id}: {error}"
-                                ));
-                                (None, Default::default(), Default::default())
-                            }
-                        };
+                            )
+                        })
+                        .unwrap_or_default();
                     // The connection's `provider` belongs to its FIRST agent. After a
                     // live attach `agent` is another connection's agent with its own
                     // provider, so read that one. Fall back to `busy_provider` (the
@@ -144,7 +168,7 @@ async fn build_model_catalog(
                         Some(snapshot_model(provider.as_ref(), persisted_model)),
                         provider.available_models_display(),
                         model_routes,
-                        crate::server::provider_control::gateway_route(provider.as_ref()),
+                        gateway_route,
                         provider.active_resolved_credential(),
                         provider.service_tier(),
                         Some(

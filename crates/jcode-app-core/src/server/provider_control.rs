@@ -64,7 +64,9 @@ use crate::auth::lifecycle::AuthActivationRequest;
 use crate::protocol::{AuthChanged, NotificationType, ServerEvent};
 use crate::provider::{ModelCatalogRefreshSummary, Provider};
 use jcode_provider_core::ModelCatalogSnapshot;
-pub(super) use model_events::{gateway_route, model_changed_snapshot, send_model_changed_result};
+pub(super) use model_events::{
+    gateway_route, model_changed_snapshot, named_gateway_route, send_model_changed_result,
+};
 pub(super) use replacement::handle_replace_session_account_identity;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

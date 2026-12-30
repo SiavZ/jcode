@@ -134,3 +134,56 @@ async fn assert_model_catalog_service_tier(tier: Option<&'static str>, busy: boo
         crate::env::remove_var("JCODE_HOME");
     }
 }
+
+#[tokio::test]
+async fn busy_catalog_preserves_saved_gateway_while_connection_is_still_on_default() {
+    let home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    std::fs::write(
+        home.root().join("config.toml"),
+        r#"
+[providers.team]
+type = "anthropic-compatible"
+base_url = "http://127.0.0.1:12345/original"
+default_model = "team:future-777"
+model_catalog = false
+"#,
+    )
+    .unwrap();
+    crate::config::Config::invalidate_cache();
+    let mut session =
+        crate::session::Session::create_with_id("session_busy_gateway".into(), None, None);
+    session.model = Some("team:future-777".into());
+    session.provider_key = Some("openai-compatible:team".into());
+    session.gateway_binding = Some(
+        crate::provider_catalog::configured_gateway_binding(
+            &crate::config::config().providers["team"],
+        )
+        .unwrap(),
+    );
+    let provider: Arc<dyn Provider> = Arc::new(MockProvider(None));
+    let agent = Arc::new(Mutex::new(Agent::new(provider.clone(), Registry::empty())));
+    let _busy = agent.lock().await;
+    for valid in [true, false] {
+        if !valid {
+            session.gateway_binding = Some("moved".into());
+        }
+        session.save().unwrap();
+        let (a, mut b) = crate::transport::stream_pair().unwrap();
+        let (_, writer) = a.into_split();
+        let writer = Arc::new(Mutex::new(writer));
+        handle_get_model_catalog(7, &session.id, &agent, &provider, &writer)
+            .await
+            .unwrap();
+        drop(writer);
+        let mut bytes = vec![];
+        b.read_to_end(&mut bytes).await.unwrap();
+        let event: crate::protocol::ServerEvent = serde_json::from_slice(&bytes).unwrap();
+        let crate::protocol::ServerEvent::History { gateway_route, .. } = event else {
+            panic!("missing catalog")
+        };
+        assert_eq!(
+            gateway_route.map(|r| r.routed_model_spec()),
+            valid.then(|| "team:team:future-777".into())
+        );
+    }
+}

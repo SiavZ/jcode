@@ -25,16 +25,25 @@ pub(in crate::server) fn gateway_route(
     provider: &dyn crate::provider::Provider,
 ) -> Option<crate::provider::RouteSelection> {
     provider.gateway_binding()?;
-    let profile = provider.config_profile()?;
-    Some(crate::provider::RouteSelection {
-        model: provider.model(),
+    Some(named_gateway_route(
+        provider.config_profile()?,
+        provider.model(),
+    ))
+}
+
+pub(in crate::server) fn named_gateway_route(
+    profile: String,
+    model: String,
+) -> crate::provider::RouteSelection {
+    crate::provider::RouteSelection {
+        model,
         api_method: format!("openai-compatible:{profile}"),
         runtime_key: jcode_provider_core::RuntimeKey::OpenAiCompatible {
             profile_id: Some(profile.clone()),
         },
         provider_label: profile,
         detail: String::new(),
-    })
+    }
 }
 
 pub(in crate::server) fn model_changed_snapshot(id: u64, agent: &Agent) -> ServerEvent {
