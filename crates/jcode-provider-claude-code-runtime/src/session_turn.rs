@@ -65,10 +65,7 @@ impl ClaudeCodeProvider {
         let login_hint = self.login_hint(&instance);
         let account = Self::usage_label(&instance);
 
-        // A checkpoint vouches that jcode's history extends what the CLI
-        // session saw. Without that, a lost follow-up may be of a branch the
-        // user discarded (clear, undo, rewind) and nothing continues it. Nor
-        // does anything go on by itself after a turn the user cancelled.
+        // Continue a lost follow-up only on its original, uncancelled branch.
         let mut state = self.state.lock().await;
         let standalone = admission.is_none();
         let scoped = self
@@ -90,8 +87,15 @@ impl ClaudeCodeProvider {
                 return;
             }
             let last = input.selected.last().or(input.wakes.last());
-            already_ran = last.is_none();
-            if let Some(&last) = last {
+            // A retry can name the wake that already collected a tool
+            // result. A live checkpoint resumes work past that wake.
+            already_ran = last.is_none()
+                || input.selected.is_empty()
+                    && continuous
+                    && last.is_some_and(|&i| i < missing_start);
+            if let Some(&last) = last
+                && (!input.selected.is_empty() || !continuous || last >= missing_start)
+            {
                 missing_start = last;
                 resend_start = last;
             }
@@ -181,7 +185,6 @@ impl ClaudeCodeProvider {
             if !crate::lifecycle::publish_child(&child, &mut published, &out).await {
                 return;
             }
-            // Only unseen input is fresh. A replacement gets bounded context.
             let start = if already_ran || go_on {
                 messages.len()
             } else if state.seeded || missing_start < messages.len() {
@@ -194,9 +197,7 @@ impl ClaudeCodeProvider {
             let from = if !state.seeded {
                 0
             } else if hinted {
-                // A persisted resume hint has no local checkpoint yet. Preserve
-                // the native resume contract for that first request, but name
-                // an unanswered prompt that is not sent again.
+                // A persisted resume hint has no local checkpoint yet.
                 prompt::turn_input(&messages).history_len.min(start)
             } else {
                 unanswered.unwrap_or(missing_start).min(start)
@@ -205,7 +206,8 @@ impl ClaudeCodeProvider {
             let transcript = if !standalone && !prior.is_empty() && !go_on && !already_ran {
                 prompt::selected_input(&mut input, &messages, &prior, from)
             } else {
-                prompt::include_unread(&mut input, &messages, &prior, start, from..to)
+                let unread = if standalone { prior.as_slice() } else { &[] };
+                prompt::include_unread(&mut input, &messages, unread, start, from..to)
             };
             if go_on {
                 input.texts = vec![CONTINUE_AFTER_EXIT.into()];
@@ -215,9 +217,8 @@ impl ClaudeCodeProvider {
             let turn_uuid = uuid::Uuid::new_v4().to_string();
             // A lone wake adopts the CLI's own turn.
             let mut wakes = child.split_wakes(&mut input.texts);
-            // With nothing new, this turn is the last request's again.
             let mut again = false;
-            if start == messages.len() && standalone {
+            if start == messages.len() && (standalone || !prior.is_empty()) {
                 let mut texts = prompt::turn_input(&messages[resend_start..]).texts;
                 let seen = child.split_wakes(&mut texts);
                 again = seen.only;

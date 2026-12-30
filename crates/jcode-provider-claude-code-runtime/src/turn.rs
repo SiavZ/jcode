@@ -160,13 +160,10 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     // Text of such a turn, or of an earlier child, was shown last, so ours
     // starts a new paragraph.
     let mut after_foreign_text = shown.has_text();
-    // The held follow-up reached its own end, unfailed.
     let mut follow_up_done = false;
     let mut queued = false;
     let mut lifecycle = delivery::Lifecycle::default();
-    // Claude Code acknowledges each prompt (`command_lifecycle`) before its
-    // output; once it has shown it does, lines before ours is acknowledged
-    // belong to a turn it started on its own.
+    // With lifecycle acknowledgements, earlier lines belong to the CLI's own turn.
     let mut acknowledged = adopt_only || !child.acknowledges_prompts();
     let mut pending_tools: PendingTools = HashMap::new();
     let mut reported_session: Option<String> = None;
@@ -192,43 +189,11 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         return TurnOutcome::unanswered(end, native_history);
     }
 
-    // Set when the CLI cannot read the prompt any more. What it still said is
-    // read, until its exit or this moment.
     let mut unread_until = None;
     let mut input_sent = false;
-    if let Some(user_line) = &user_line {
-        if let Some(input) = admission.as_deref_mut()
-            && let Err(error) = jcode_base::session::claude_input::transition(input, true, false)
-        {
-            process::detach_turn(child, &mut line_rx).await;
-            crate::exit::report(
-                out,
-                format!("Could not claim this request. Please resend. {error:#}"),
-            )
-            .await;
-            return TurnOutcome::unanswered(TurnEnd::CancelledBeforeSend, native_history);
-        }
-        input_sent = child.is_alive();
-        match write_prompt(child, user_line, out).await {
-            Written::Whole => {}
-            Written::Unread => {
-                lifecycle.not_written = true;
-                unread_until = Some(tokio::time::Instant::now() + EXIT_WAIT);
-                queued = true;
-            }
-            Written::Cut(end) => {
-                process::detach_turn(child, &mut line_rx).await;
-                return TurnOutcome {
-                    prompt: Prompt::MayHaveRun,
-                    prompt_cut: true,
-                    input_sent,
-                    child_usable: false,
-                    ..TurnOutcome::unanswered(end, native_history)
-                };
-            }
-        }
-    }
-
+    let mut pending = user_line.as_ref();
+    let defer = self_started && admission.as_ref().is_some_and(|a| a.revision.is_some());
+    let attached = Instant::now();
     let mut heartbeat = tokio::time::interval(Duration::from_secs(10));
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last_activity = Instant::now();
@@ -240,6 +205,47 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     let mut prompt_done = false;
 
     let mut end = loop {
+        // Defer a durable prompt briefly. A CLI waiting for input must still progress.
+        let holding = defer
+            && attached.elapsed() < steer::START_WAIT
+            && child.self_turns().running().is_some();
+        if !holding
+            && !out.is_closed()
+            && let Some(user_line) = pending.take()
+        {
+            if let Some(input) = admission.as_deref_mut()
+                && let Err(error) =
+                    jcode_base::session::claude_input::transition(input, true, false)
+            {
+                process::detach_turn(child, &mut line_rx).await;
+                crate::exit::report(
+                    out,
+                    format!("Could not claim this request. Please resend. {error:#}"),
+                )
+                .await;
+                return TurnOutcome::unanswered(TurnEnd::CancelledBeforeSend, native_history);
+            }
+            input_sent = child.is_alive();
+            match write_prompt(child, user_line, out).await {
+                Written::Whole => {}
+                Written::Unread => {
+                    lifecycle.not_written = true;
+                    unread_until = Some(tokio::time::Instant::now() + EXIT_WAIT);
+                    queued = true;
+                }
+                Written::Cut(end) => {
+                    process::detach_turn(child, &mut line_rx).await;
+                    return TurnOutcome {
+                        prompt: Prompt::MayHaveRun,
+                        prompt_cut: true,
+                        input_sent,
+                        child_usable: false,
+                        ..TurnOutcome::unanswered(end, native_history)
+                    };
+                }
+            }
+        }
+
         tokio::select! {
             biased;
             _ = out.closed() => break TurnEnd::Cancelled,
@@ -410,8 +416,9 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     // that names it; the unnamed one belongs to that turn.
     let owner = (!adopt_only).then_some(turn_uuid.as_str());
     let waiting = owner.is_some() && (queued || !acknowledged);
-    let unread =
-        lifecycle.unread(child, &end) || (admission.is_none() && waiting && !lifecycle.started);
+    let unread = pending.is_some()
+        || lifecycle.unread(child, &end)
+        || (admission.is_none() && waiting && !lifecycle.started);
     // An interrupt leaves queued messages behind and the CLI then runs them, so
     // take unstarted steers back first. They are still in jcode's queue.
     let withdrawn = !child_usable || steers.withdraw_all(child).await;
@@ -445,9 +452,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     {
         emit_all(out, events, &mut native_history).await;
     }
-    // A background subagent's jcode tool call can still be open when the
-    // turn ends. Late results are dropped by the next turn, so answer every
-    // call now or Claude Code waits on it forever.
+    // Answer outstanding tool calls now. The next turn drops late results.
     while let Ok(result) = results.try_recv() {
         answer_tool_call(child, &mut pending_tools, result).await;
     }
@@ -459,7 +464,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     .await;
     process::detach_turn(child, &mut line_rx).await;
     if let Err(error) = delivery::settle(
-        admission,
+        admission.filter(|_| pending.is_none()),
         &end,
         unread,
         !translator.produced_output() && !steers.sent,

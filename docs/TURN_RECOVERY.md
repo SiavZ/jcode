@@ -55,6 +55,10 @@ finishes. Jcode calls this a follow-up.
   that comes meanwhile runs with the new setting in the resumed session. The
   follow-up stays in that session, and a message sent while it is shown waits
   for the end of the turn.
+- When a saved session attaches to a running follow-up, Jcode waits up to
+  five seconds for it to finish before writing a new prompt. An exit before
+  that write leaves the prompt pending. Once Jcode writes it, the same
+  delivery checks apply regardless of how long the follow-up takes.
 - When the process dies, the state of the follow-up decides, not whether a turn
   had already shown it. One that only talked goes on in its own session. One that
   used a tool or asked jcode for something, or may have, ends with one error, and
