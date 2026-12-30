@@ -259,4 +259,18 @@ fn named_profile_context_window_survives_provider_qualified_model() {
     }
 
     assert_eq!(provider.context_window(), 131_072);
+
+    // An explicitly configured literal ID takes precedence over that legacy fallback.
+    let literal = "cachyai-a2000:qwen3.6-35b-a2000-128k";
+    config
+        .models
+        .push(jcode_base::config::NamedProviderModelConfig {
+            id: literal.into(),
+            context_window: Some(65_536),
+            ..Default::default()
+        });
+    let provider = OpenRouterProvider::new_named_openai_compatible("cachyai-a2000", &config)
+        .expect("provider");
+    provider.set_model_id(literal).unwrap();
+    assert_eq!(provider.context_window(), 65_536);
 }

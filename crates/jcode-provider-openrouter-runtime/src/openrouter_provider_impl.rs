@@ -189,23 +189,16 @@ impl Provider for OpenRouterProvider {
     }
 
     fn set_model(&self, model: &str) -> Result<()> {
-        // OpenRouter accepts any model ID - validation happens at API call time
-        // This allows using any model without needing to pre-fetch the list
+        // Standalone callers can still pass a session selector. The router
+        // has already separated the profile and uses set_model_id directly.
+        self.set_model_id(self.strip_session_profile_prefix(model.trim()))
+    }
+
+    fn set_model_id(&self, model: &str) -> Result<()> {
         let trimmed = model.trim();
         if trimmed.is_empty() {
             anyhow::bail!("OpenRouter/OpenAI-compatible model cannot be empty");
         }
-
-        // Session restore persists the model as `<provider-key>:<model>` so the
-        // right slot can be reconstructed (see
-        // `MultiProvider::model_switch_request_for_session_*`). `MultiProvider`
-        // strips this prefix when routing, but the standalone `OpenRouterProvider`
-        // used for a named OpenAI-compatible profile does not, so the prefixed
-        // string would leak to the upstream API and be rejected as an invalid
-        // model id. Normalize the session-routing prefix back to the bare model
-        // id here, while leaving built-in routing prefixes (claude:, openai:, ...)
-        // untouched so cross-provider switches from a saved session still work.
-        let trimmed = self.strip_session_profile_prefix(trimmed);
 
         let (model_id, provider) = if self.supports_provider_features {
             let (model_id, provider) = parse_model_spec(trimmed);

@@ -181,6 +181,12 @@ macro_rules! catalog_methods {
             ))
         }
 
+        /// Set an already-routed runtime ID on a bound provider. A leading
+        /// component of the ID is data, even if it matches a profile name.
+        fn set_model_id(&self, model: &str) -> Result<()> {
+            self.set_model(model)
+        }
+
         /// Select a structured model route.
         ///
         /// Most single-runtime providers can treat this as `set_model(model)`. Provider

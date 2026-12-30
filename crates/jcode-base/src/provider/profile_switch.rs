@@ -163,9 +163,7 @@ impl MultiProvider {
                 provider
             }
         };
-        // The standalone compatible runtime consumes a selector too.
-        // Pass the profile once so a literal prefix in the ID survives.
-        provider.set_model(&format!("{profile_name}:{model}"))?;
+        provider.set_model_id(model)?;
         registry.set_active_compatible_profile(profile_name.to_string());
         self.set_active_provider(ActiveProvider::OpenRouter);
         Ok(())

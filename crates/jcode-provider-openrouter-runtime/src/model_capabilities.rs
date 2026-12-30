@@ -26,13 +26,22 @@ impl OpenRouterProvider {
         &self,
         model: &str,
     ) -> Option<&jcode_base::config::NamedProviderModelConfig> {
-        let profile = self.profile_id.as_deref()?;
+        self.profile_id.as_deref()?;
+        self.static_model_config
+            .get(&self.capability_id(model).to_ascii_lowercase())
+    }
+
+    /// Keep a configured literal ID ahead of the legacy qualified-model fallback.
+    fn capability_id<'a>(&self, model: &'a str) -> &'a str {
         let model = model.trim();
-        let model = model
-            .split_once(':')
-            .filter(|(prefix, _)| prefix.eq_ignore_ascii_case(profile))
-            .map_or(model, |(_, model)| model);
-        self.static_model_config.get(&model.to_ascii_lowercase())
+        if self
+            .static_model_config
+            .contains_key(&model.to_ascii_lowercase())
+        {
+            model
+        } else {
+            self.strip_session_profile_prefix(model)
+        }
     }
 
     pub(super) fn model_supports_chat(&self, model: &str) -> bool {
@@ -44,22 +53,8 @@ impl OpenRouterProvider {
         matches!(profile_id, Some(id) if id.eq_ignore_ascii_case("deepseek") || id.eq_ignore_ascii_case("zai") || id.eq_ignore_ascii_case("vsllm"))
     }
 
-    /// Strip a session-routing `<profile>:` prefix from a model spec.
-    ///
-    /// Session restore persists models as `<provider-key>:<model>` (see
-    /// `MultiProvider::model_switch_request_for_session_*`). For a standalone
-    /// `OpenRouterProvider` bound to a named OpenAI-compatible profile, that
-    /// prefix is a routing token, not part of the model id, and must not reach
-    /// the wire. We strip it when:
-    /// - the spec has a `:` separator, and
-    /// - the prefix is NOT a built-in routing prefix
-    ///   (`explicit_model_provider_prefix`), and
-    /// - the prefix matches either this provider's own `profile_id` or a known
-    ///   built-in OpenAI-compatible profile id.
-    ///
-    /// Built-in routing prefixes (`claude:`, `openai:`, `copilot:`, ...) are
-    /// left intact so switching the active provider from a saved session still
-    /// round-trips verbatim.
+    /// Consume one selector prefix for standalone switches and legacy capability
+    /// lookups. Built-in routing prefixes keep their own meaning.
     pub(super) fn strip_session_profile_prefix<'a>(&self, model: &'a str) -> &'a str {
         let Some((prefix, rest)) = model.split_once(':') else {
             return model;
@@ -109,10 +104,8 @@ impl OpenRouterProvider {
     }
 
     pub(super) fn accepts_image_input(&self) -> bool {
-        let raw_model = self.current_model_id();
         let model_id = self
-            .strip_session_profile_prefix(&raw_model)
-            .trim()
+            .capability_id(&self.current_model_id())
             .to_ascii_lowercase();
         if let Some(supports_images) = self.static_image_input_support.get(&model_id) {
             return *supports_images;
@@ -180,12 +173,7 @@ impl OpenRouterProvider {
     }
 
     pub(super) fn context_window_for_model(&self, raw_model: &str, provider: &str) -> usize {
-        // Defensive: the runtime model may transiently carry a session-routing
-        // `<profile>:<model>` prefix (e.g. right after session restore, before
-        // set_model normalizes it). Strip it so the per-model context_window
-        // lookups below hit on the bare model id instead of falling through to
-        // the (large) provider default and over-budgeting the request. See #403.
-        let model_id = self.strip_session_profile_prefix(raw_model).to_string();
+        let model_id = self.capability_id(raw_model);
         // A pinned variant suffix is routing syntax, not part of the catalog id.
         // OpenRouter's `/models` lists `stealth/space-bunny-alpha` while the pinned
         // runtime model is `stealth/space-bunny-alpha@Stealth`, so comparing only the
@@ -198,7 +186,7 @@ impl OpenRouterProvider {
         // Try cached model data from OpenRouter API
         let cache = self.models_cache.try_read();
         if let Ok(cache) = cache
-            && let Some(model) = std::iter::once(model_id.as_str())
+            && let Some(model) = std::iter::once(model_id)
                 .chain(base_model_id)
                 .find_map(|id| cache.models.iter().find(|m| m.id == id))
             && let Some(ctx) = model.context_length
@@ -210,7 +198,7 @@ impl OpenRouterProvider {
         // in-memory cache. Use that live catalog context length before falling
         // back to static defaults.
         if let Some(cache_entry) = self.load_usable_model_disk_cache_entry()
-            && let Some(model) = std::iter::once(model_id.as_str())
+            && let Some(model) = std::iter::once(model_id)
                 .chain(base_model_id)
                 .find_map(|id| cache_entry.models.iter().find(|m| m.id == id))
             && let Some(ctx) = model.context_length
@@ -255,19 +243,19 @@ impl OpenRouterProvider {
         // user's explicit per-model `context_window`, both of which are real
         // evidence about this endpoint.
         if super::ollama_context::is_ollama_api_base(&self.api_base, self.profile_id.as_deref())
-            && !super::ollama_context::is_cloud_model(&model_id)
+            && !super::ollama_context::is_cloud_model(model_id)
         {
             return super::ollama_context::OLLAMA_DEFAULT_SERVING_CONTEXT as usize;
         }
         if let Some(profile_id) = self.profile_id.as_deref()
             && let Some(limit) =
                 jcode_base::provider_catalog::openai_compatible_profile_context_limit(
-                    profile_id, &model_id,
+                    profile_id, model_id,
                 )
         {
             return limit;
         }
-        jcode_provider_core::context_limit_for_model_with_provider(&model_id, Some(provider))
+        jcode_provider_core::context_limit_for_model_with_provider(model_id, Some(provider))
             .unwrap_or(jcode_provider_core::DEFAULT_CONTEXT_LIMIT)
     }
 }

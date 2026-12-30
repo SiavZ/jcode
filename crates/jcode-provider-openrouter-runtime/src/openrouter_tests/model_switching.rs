@@ -115,6 +115,17 @@ fn named_profile_set_model_strips_own_session_routing_prefix() {
     provider.set_model("tokenrouter:MiniMax-M3").unwrap();
     assert_eq!(provider.model(), "MiniMax-M3");
 
+    // A bound router already consumed its selector. The same bytes here
+    // are a literal ID, even when the prefix names another known profile.
+    for id in [
+        "tokenrouter:MiniMax-M3",
+        "kimi:future-777",
+        "openai:gpt-5.5",
+    ] {
+        provider.set_model_id(id).unwrap();
+        assert_eq!(provider.model(), id);
+    }
+
     // Bare ids still work unchanged.
     provider.set_model("MiniMax-M3").unwrap();
     assert_eq!(provider.model(), "MiniMax-M3");
