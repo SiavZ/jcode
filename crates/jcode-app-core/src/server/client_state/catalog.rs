@@ -133,23 +133,21 @@ async fn build_model_catalog(
                     // Startup can still hold the lock before the connection's
                     // provider has switched. Read model and binding together,
                     // including journaled changes, without loading the transcript.
-                    let saved = Session::load_startup_stub(&session_id)
-                        .inspect_err(|error| {
-                            crate::logging::debug(&format!(
-                                "No saved catalog metadata for {session_id}: {error}"
-                            ));
-                        })
-                        .ok();
-                    let gateway_route = saved.as_ref().and_then(saved_gateway_route);
-                    let (persisted_model, mut pins, mut homes) = saved
-                        .map(|session| {
-                            (
-                                session.model,
+                    let (persisted_model, gateway_route, mut pins, mut homes) =
+                        match Session::load_startup_stub(&session_id) {
+                            Ok(session) => (
+                                session.model.clone(),
+                                saved_gateway_route(&session),
                                 session.account_pins,
                                 session.account_failover_home,
-                            )
-                        })
-                        .unwrap_or_default();
+                            ),
+                            Err(error) => {
+                                crate::logging::debug(&format!(
+                                    "No saved catalog metadata for {session_id}: {error}"
+                                ));
+                                (None, None, Default::default(), Default::default())
+                            }
+                        };
                     // The connection's `provider` belongs to its FIRST agent. After a
                     // live attach `agent` is another connection's agent with its own
                     // provider, so read that one. Fall back to `busy_provider` (the

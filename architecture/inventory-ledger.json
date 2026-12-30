@@ -830,7 +830,7 @@
     ["crates/jcode-app-core/src/server/client_session_tests/working_dir.rs", "test", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 142, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/client_settings.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 414, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/client_state.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 415, "reviewed", "verified"],
-    ["crates/jcode-app-core/src/server/client_state/catalog.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 312, "reviewed", "verified"],
+    ["crates/jcode-app-core/src/server/client_state/catalog.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 310, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/client_state/history.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 312, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/client_state/history_window.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 185, "reviewed", "verified"],
     ["crates/jcode-app-core/src/server/client_state/live_history.rs", "code", "rust", "jcode-app-core", "phase00-crate-jcode-app-core", "00", "phase00-crate-jcode-app-core", 393, "reviewed", "verified"],
