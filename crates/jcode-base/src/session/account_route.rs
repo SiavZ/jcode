@@ -50,7 +50,7 @@ impl Session {
             .as_deref()
             .filter(|s| !s.is_empty())
             .ok_or_else(error)?;
-        let model = model.strip_prefix(&format!("{name}:")).unwrap_or(model);
+        // Session.model is the runtime ID. A matching leading component is literal.
         // A fork can lack environment snapshots. An independent native
         // provider can attest its own key, never a named gateway route.
         if self.gateway_binding.is_none()

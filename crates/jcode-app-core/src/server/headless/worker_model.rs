@@ -189,7 +189,12 @@ fn select(
         return Ok(None);
     };
     anyhow::ensure!(!model.trim().is_empty(), "Missing worker model");
-    let request = if selection.inherited
+    let gateway = selection.gateway_binding.is_some();
+    let request = if gateway {
+        let key = key.ok_or_else(|| anyhow::anyhow!("Missing gateway profile"))?;
+        let name = key.strip_prefix("openai-compatible:").unwrap_or(key);
+        format!("{name}:{model}")
+    } else if selection.inherited
         && route.is_some_and(|route| route == "claude-code" || route.starts_with("claude-code:"))
     {
         jcode_provider_core::claude_code_model_spec(model)
@@ -206,20 +211,20 @@ fn select(
     let automatic = route.filter(|_| selection.inherited && selection.allow_account_failover);
     let (switched, served) = switch(&request, automatic)?;
     let explicit = model.split_once(':').filter(|(prefix, _)| {
-        key == Some(*prefix) || jcode_provider_core::oauth_account_label(prefix).is_some()
+        !gateway
+            && (key == Some(*prefix) || jcode_provider_core::oauth_account_label(prefix).is_some())
     });
-    let pinned = selection.inherited || route.is_some() || explicit.is_some();
+    let pinned = gateway || selection.inherited || route.is_some() || explicit.is_some();
     let expected = if route.is_some_and(|m| m == "claude-code" || m.starts_with("claude-code:")) {
         model.strip_prefix("claude-code:").unwrap_or(model)
     } else {
         explicit.map_or(model, |(_, bare)| bare)
     };
-    let matches =
-        if selection.inherited || selection.gateway_binding.is_some() || expected.contains('@') {
-            served.model == expected
-        } else {
-            models_are_equivalent(&served.model, model)
-        };
+    let matches = if selection.inherited || gateway || expected.contains('@') {
+        served.model == expected
+    } else {
+        models_are_equivalent(&served.model, model)
+    };
     let confirmed = !pinned
         || (switched.is_ok()
             && route.is_none_or(|method| served.confirms(method))
@@ -289,26 +294,18 @@ mod tests {
     #[test]
     fn equivalent_models_tolerate_route_canonicalization() {
         // Routes legitimately rewrite ids; these must not look like mismatches.
-        assert!(models_are_equivalent(
-            "claude-sonnet-4-6",
-            "claude-sonnet-4-6"
-        ));
-        assert!(models_are_equivalent(
-            "claude-sonnet-4-5-20250929",
-            "claude-sonnet-4-5"
-        ));
-        assert!(models_are_equivalent(
-            "anthropic/claude-sonnet-4-6",
-            "claude-sonnet-4-6"
-        ));
-        assert!(models_are_equivalent(
-            "claude-opus-4-6",
-            "claude-opus-4-6[1m]"
-        ));
-        assert!(models_are_equivalent(
-            "gpt-5.6-pro",
-            "openai-api:gpt-5.6-pro"
-        ));
+        for (served, requested) in [
+            ("claude-sonnet-4-6", "claude-sonnet-4-6"),
+            ("claude-sonnet-4-5-20250929", "claude-sonnet-4-5"),
+            ("anthropic/claude-sonnet-4-6", "claude-sonnet-4-6"),
+            ("claude-opus-4-6", "claude-opus-4-6[1m]"),
+            ("gpt-5.6-pro", "openai-api:gpt-5.6-pro"),
+        ] {
+            assert!(
+                models_are_equivalent(served, requested),
+                "{served} vs {requested}"
+            );
+        }
         assert!(!models_are_equivalent("", "claude-sonnet-4-6"));
     }
 

@@ -348,3 +348,15 @@ mod policy_cases;
 
 #[path = "comm_session_inherited_policy_tests.rs"]
 mod inherited_policy_cases;
+
+#[test]
+fn native_fork_preserves_a_literal_provider_prefix() {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let provider = QuietProvider::default();
+    *provider.model.lock().unwrap() = "mock:future-777".into();
+    let mut child = crate::session::Session::create(None, None);
+    child.provider_key = Some("mock".into());
+    child.model = Some(provider.model());
+    child.restore_gateway(&provider).unwrap();
+    assert_eq!(provider.model(), "mock:future-777");
+}

@@ -160,6 +160,20 @@ pub(super) fn selection_for_concrete_model(
         return selection;
     }
 
+    // Only the explicit choice is a selector. Store the gateway and the
+    // complete runtime ID separately, just as a live provider reports them.
+    if let Some((name, id)) = model.split_once(':')
+        && let Some(profile) = crate::config::config().providers.get(name)
+        && let Some(binding) = crate::provider_catalog::configured_gateway_binding(profile)
+    {
+        return SwarmSpawnSelection {
+            gateway_binding: Some(binding),
+            provider_key: Some(name.to_owned()),
+            model: Some(id.to_owned()),
+            ..Default::default()
+        };
+    }
+
     // A concrete model only inherits the coordinator's provider_key/route
     // when it targets the same model; otherwise the route would point at
     // the wrong provider/auth mode.
@@ -168,10 +182,7 @@ pub(super) fn selection_for_concrete_model(
     } else {
         SwarmSpawnSelection {
             inherited: false,
-            gateway_binding: model.split_once(':').and_then(|(name, _)| {
-                let profile = crate::config::config().providers.get(name)?;
-                crate::provider_catalog::configured_gateway_binding(profile)
-            }),
+            gateway_binding: None,
             provider_key: provider_key_for_spawn_model(Some(&model), None),
             model: Some(model),
             route_api_method: None,

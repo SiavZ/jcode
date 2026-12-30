@@ -2,6 +2,7 @@
 // Invariants: A key goes only to the address it was saved for. No request leaves this machine.
 use super::*;
 use crate::auth::test_sandbox::AuthTestSandbox;
+use crate::provider::MultiProvider;
 use crate::provider::external::{
     ANTHROPIC_RUNTIME, OpenRouterRuntimeSpec, instantiate_external_provider,
     register_external_provider, register_external_provider_fallible, register_openrouter_factory,
@@ -135,7 +136,7 @@ impl Daemon {
             text += &format!(
                 "[providers.{name}]\ntype = \"{kind}\"\nauth = \"bearer\"\n{login}\n\
                  base_url = \"http://{gateway}/{path}\"\ndefault_model = \"{MODEL}\"\n\
-                 model_catalog = false\n[[providers.{name}.models]]\nid = \"{MODEL}\"\n"
+                 model_catalog = false\n[[providers.{name}.models]]\nid = \"{MODEL}\"\n[[providers.{name}.models]]\nid = \"{name}:{MODEL}\"\n"
             );
         }
         std::fs::write(sandbox.root().join("config.toml"), text).unwrap();
@@ -143,7 +144,7 @@ impl Daemon {
 
     /// Open a session on `profile`.
     fn open(&mut self, profile: &str) -> String {
-        let provider = crate::provider::MultiProvider::new_fast();
+        let provider = MultiProvider::new_fast();
         provider.set_model(&format!("{profile}:{MODEL}")).unwrap();
         let agent = Agent::new(Arc::new(provider), Registry::empty());
         let id = agent.session_id().to_string();
@@ -366,19 +367,30 @@ async fn inherited_gateway_checks_the_bound_transport_and_base_path() {
             assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()));
             let mut legacy = stored.clone_for_fork();
             legacy.gateway_binding = None;
-            let error = crate::server::restore_fork_route(
-                &mut legacy,
-                &crate::provider::MultiProvider::new_fast(),
-            )
-            .unwrap_err()
-            .to_string();
+            let error = crate::server::restore_fork_route(&mut legacy, &MultiProvider::new_fast())
+                .unwrap_err()
+                .to_string();
             assert!(error.contains("gateway transport and endpoint"));
             assert!(!error.contains("original") && !error.contains("second-good"));
             let mut child = stored.clone_for_fork();
-            let result = crate::server::restore_fork_route(
-                &mut child,
-                &crate::provider::MultiProvider::new_fast(),
-            );
+            if allowed {
+                let runtime = MultiProvider::new_fast();
+                for key in ["team", "openai-compatible:team"] {
+                    child.model = Some(format!("team:{MODEL}"));
+                    child.provider_key = Some(key.into());
+                    child.restore_gateway(&runtime).unwrap();
+                    assert_eq!(runtime.model(), format!("team:{MODEL}"));
+                    let mut selection = SwarmSpawnSelection::for_fork(&child, None);
+                    select_worker_model(&mut selection, &runtime, &mut Default::default()).unwrap();
+                    assert_eq!(runtime.model(), format!("team:{MODEL}"));
+                }
+                // The same text at a selector boundary requests the bare ID.
+                let mut selection =
+                    SwarmSpawnSelection::for_fork(&child, Some(format!("team:{MODEL}")));
+                select_worker_model(&mut selection, &runtime, &mut Default::default()).unwrap();
+                assert_eq!(runtime.model(), MODEL);
+            }
+            let result = crate::server::restore_fork_route(&mut child, &MultiProvider::new_fast());
             if result.is_ok() != allowed {
                 wrong.push(format!("fork {kind} to {transport}/{path}: {result:?}"));
             }
@@ -389,11 +401,8 @@ async fn inherited_gateway_checks_the_bound_transport_and_base_path() {
                 let choice = explicit.then(|| format!("team:{MODEL}"));
                 let mut selection = SwarmSpawnSelection::for_fork(&stub, choice);
                 let mut accounts = crate::session_accounts::AccountInheritance::from_session(&stub);
-                let result = select_worker_model(
-                    &mut selection,
-                    &crate::provider::MultiProvider::new_fast(),
-                    &mut accounts,
-                );
+                let result =
+                    select_worker_model(&mut selection, &MultiProvider::new_fast(), &mut accounts);
                 if result.is_ok() != (explicit || allowed) {
                     wrong.push(format!(
                         "worker {kind} to {transport}/{path}, explicit {explicit}: {result:?}"
@@ -430,20 +439,10 @@ async fn explicit_feedback_gateway_survives_attach_but_not_a_later_move() {
         child.model = Some("parent-model".into());
         crate::server::apply_feedback_model_override(&mut child, format!("reviewer:{MODEL}"));
         let mut attached = child.clone();
-        crate::server::restore_fork_route(
-            &mut attached,
-            &crate::provider::MultiProvider::new_fast(),
-        )
-        .unwrap();
+        crate::server::restore_fork_route(&mut attached, &MultiProvider::new_fast()).unwrap();
         daemon.save(kind, true, &[("reviewer", "elsewhere", "second-good")]);
         daemon.notice().await;
-        assert!(
-            crate::server::restore_fork_route(
-                &mut child,
-                &crate::provider::MultiProvider::new_fast()
-            )
-            .is_err()
-        );
+        assert!(crate::server::restore_fork_route(&mut child, &MultiProvider::new_fast()).is_err());
         assert!(daemon.asked().is_empty());
     }
 }
@@ -468,10 +467,7 @@ async fn cold_gateway_restore_checks_the_parent_and_legacy_child_before_install(
         daemon.save(kind, true, &[("team", "moved", "second-good")]);
         crate::config::Config::invalidate_cache();
         for target in [&saved, &legacy] {
-            let mut agent = Agent::new(
-                Arc::new(crate::provider::MultiProvider::new_fast()),
-                Registry::empty(),
-            );
+            let mut agent = Agent::new(Arc::new(MultiProvider::new_fast()), Registry::empty());
             let prior = agent.session_id().to_owned();
             if agent.restore_session(&target.id).is_ok() {
                 accepted.push((kind, target.parent_id.is_some()));

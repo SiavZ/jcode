@@ -397,6 +397,9 @@ Code: `src/cli/acp/`.
   effective transport, gateway, billing method, account and full model ID.
   This includes one-shot commands on a machine with a separate Codex login.
   A session or global role choice can override the default.
+- A gateway selector such as `team:team:future-777` selects profile `team`
+  and runtime model `team:future-777`. Saved model IDs keep every component
+  across forks, worker launches and restarts.
 - The active Claude Code pin or default takes precedence over an old route
   label, including when a busy parent can supply only a saved snapshot.
   A rejected switch keeps the previous account, model and held reply.
