@@ -40,6 +40,11 @@ async fn restore_agent_session_if_requested_restores_resumed_session() {
     let fresh_session_id = resumed.session_id().to_string();
     assert_ne!(fresh_session_id, original_session_id);
 
+    let busy = restore_agent_session_if_requested(&mut resumed, Some(&original_session_id))
+        .expect_err("the original agent still owns the session");
+    assert!(busy.to_string().contains("busy"), "{busy}");
+    assert_eq!(resumed.session_id(), fresh_session_id);
+    drop(original);
     restore_agent_session_if_requested(&mut resumed, Some(&original_session_id))
         .expect("restore session");
 

@@ -166,6 +166,7 @@ async fn resumed_one_shot_closes_the_restored_session() {
         .expect("seed resumed session");
     let session_id = original.session_id().to_string();
     original.mark_closed();
+    drop(original);
 
     let registry = Registry::new(provider.clone()).await;
     let mut resumed = crate::agent::Agent::new(provider.clone(), registry);

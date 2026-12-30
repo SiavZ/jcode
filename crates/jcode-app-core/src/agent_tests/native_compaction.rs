@@ -10,6 +10,7 @@ use super::*;
 
 #[tokio::test]
 async fn messages_for_provider_replays_persisted_native_compaction_in_auto_mode() {
+    let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let provider: Arc<dyn Provider> = Arc::new(NativeAutoCompactionProvider);
     let registry = Registry::new(provider.clone()).await;
     let mut agent = Agent::new(provider, registry);

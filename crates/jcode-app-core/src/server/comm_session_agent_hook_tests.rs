@@ -80,12 +80,14 @@ fn wait_for_hook_config(event: &str, configured: bool) {
 }
 
 #[cfg(unix)]
-fn read_record(record: &std::path::Path) -> String {
+fn read_record(record: &std::path::Path, session: &str) -> String {
+    // The hook configuration is process-wide. Other agents can fire it first.
+    let prefix = format!("{session}|");
     for _ in 0..100 {
         if let Ok(data) = std::fs::read_to_string(record)
-            && !data.is_empty()
+            && let Some(line) = data.lines().find(|line| line.starts_with(&prefix))
         {
-            return data;
+            return line.to_owned();
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -154,19 +156,17 @@ async fn headless_session_start_hook_sees_worker_identity() {
         &Arc::new(RwLock::new(HashMap::new())),
     )
     .await;
-    let recorded = read_record(&record);
+    let child_id = child_id.unwrap();
+    let recorded = read_record(&record, &child_id);
     unset_recording_hook("JCODE_HOOK_SESSION_START", previous_hook);
     match previous_home {
         Some(value) => crate::env::set_var("JCODE_HOME", value),
         None => crate::env::remove_var("JCODE_HOME"),
     }
-    let child_id = child_id.unwrap();
     crate::hooks::forget_swarm_identity(&child_id);
-    let first = recorded.lines().next().unwrap_or_default();
     assert_eq!(
-        first,
-        format!("{child_id}|reviewer|start-hook-swarm|coord"),
-        "{recorded}"
+        recorded,
+        format!("{child_id}|reviewer|start-hook-swarm|coord")
     );
 }
 
@@ -267,7 +267,7 @@ async fn stopping_a_running_worker_fires_swarm_member_end() {
         &crate::server::SwarmMutationRuntime::default(),
     )
     .await;
-    let recorded = read_record(&record);
+    let recorded = read_record(&record, "stop-hook-worker");
     unset_recording_hook("JCODE_HOOK_SWARM_MEMBER_END", previous_hook);
     match previous_runtime {
         Some(value) => crate::env::set_var("JCODE_RUNTIME_DIR", value),
@@ -276,7 +276,7 @@ async fn stopping_a_running_worker_fires_swarm_member_end() {
     crate::hooks::forget_swarm_identity("stop-hook-worker");
     let expected_dir = std::fs::canonicalize(coord_dir.path()).unwrap();
     assert_eq!(
-        recorded.lines().next().unwrap_or_default(),
+        recorded,
         format!(
             "stop-hook-worker|stopped|reviewer|{}",
             expected_dir.display()
