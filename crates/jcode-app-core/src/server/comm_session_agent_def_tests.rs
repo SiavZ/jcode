@@ -360,3 +360,22 @@ fn native_fork_preserves_a_literal_provider_prefix() {
     child.restore_gateway(&provider).unwrap();
     assert_eq!(provider.model(), "mock:future-777");
 }
+
+#[tokio::test]
+async fn implicit_worker_preserves_parent_cli_default() {
+    let home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let fx = PolicyFx::new(home.root().to_string_lossy().into_owned());
+    fx.provider.set_model("test-model").unwrap();
+    let parent = crate::agent::Agent::new(fx.provider.clone(), crate::tool::Registry::empty());
+    fx.sessions
+        .write_for_test()
+        .await
+        .insert("coord".into(), Arc::new(tokio::sync::Mutex::new(parent)));
+    use crate::config::SwarmSpawnMode::{Headless, Inline};
+    for mode in [Headless, Inline] {
+        let id = fx.try_spawn(None, mode, None).await.unwrap();
+        let (_, effort, _) = fx.worker_state(&id).await;
+        crate::hooks::forget_swarm_identity(&id);
+        assert_eq!(effort.as_deref(), None);
+    }
+}

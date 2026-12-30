@@ -191,17 +191,17 @@ fn prepare_visible_spawn_session_cleans_session_when_launch_errors() {
 #[test]
 fn prepare_visible_spawn_session_resolves_provider_key_and_persists_effort() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
-    for (model, provider, expected) in [
-        ("openai/gpt-5.4@OpenAI", None, "openrouter"),
-        ("gpt-5.5", None, "openai"),
-        ("gpt-5.4", Some("ollama"), "ollama"),
+    for (model, provider, expected, parent) in [
+        ("openai/gpt-5.4@OpenAI", None, "openrouter", Some("high")),
+        ("gpt-5.5", None, "openai", None),
+        ("gpt-5.4", Some("ollama"), "ollama", Some("high")),
     ] {
         let selection = super::super::SwarmSpawnSelection {
             model: Some(model.into()),
             provider_key: provider.map(str::to_string),
             ..Default::default()
         };
-        let effort = super::super::resolve_swarm_spawn_effort(None, None, Some("high"));
+        let effort = super::super::resolve_swarm_spawn_effort(None, None, parent);
         let (id, launched) = prepare_visible_spawn_session(
             None,
             &selection,
@@ -219,6 +219,6 @@ fn prepare_visible_spawn_session_resolves_provider_key_and_persists_effort() {
         let saved = crate::session::Session::load(&id).unwrap();
         assert_eq!(saved.model.as_deref(), Some(model));
         assert_eq!(saved.provider_key.as_deref(), Some(expected));
-        assert_eq!(saved.reasoning_effort.as_deref(), Some("high"));
+        assert_eq!(saved.reasoning_effort.as_deref(), parent);
     }
 }

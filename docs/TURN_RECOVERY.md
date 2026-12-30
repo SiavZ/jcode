@@ -402,7 +402,9 @@ Code: `src/cli/acp/`.
   across forks, worker launches and restarts.
 - Workers inherit the parent's effective reasoning level unless an explicit
   request, agent definition or `agents.swarm_effort` sets it. Swarm mode
-  supplies its root level. With no available level the fallback is `low`.
+  supplies its root level. A parent using the CLI default passes no effort
+  flag to its workers, including after a reset or restart. Only independent
+  launches without a coordinator fall back to `low`.
 - The active Claude Code pin or default takes precedence over an old route
   label, including when a busy parent can supply only a saved snapshot.
   A rejected switch keeps the previous account, model and held reply.

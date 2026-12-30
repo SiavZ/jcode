@@ -112,7 +112,10 @@ pub(super) async fn resolve_coordinator_spawn_identity(
             )
         }
         // Independent launches have no resident or persisted coordinator.
-        Err(_) => Ok(CoordinatorSpawnIdentity::default()),
+        Err(_) => Ok(CoordinatorSpawnIdentity {
+            effort: Some(super::spawn_policy::DEFAULT_SWARM_WORKER_EFFORT.to_owned()),
+            ..Default::default()
+        }),
     }
 }
 

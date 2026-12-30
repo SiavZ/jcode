@@ -35,7 +35,7 @@ swarm_model_allowlist = []
 # swarm_model_allowlist = ["openai:gpt-5.5", "claude:claude-sonnet-4-6"]
 #
 # Reasoning effort for spawned swarm workers ("low", "medium", "high", ...).
-# Unset inherits the parent effort. Without a parent level, workers use "low".
+# Unset inherits the parent effort. A CLI default stays unset. Without a parent, workers use "low".
 # Env override: JCODE_SWARM_EFFORT
 # swarm_effort = "low"
 #

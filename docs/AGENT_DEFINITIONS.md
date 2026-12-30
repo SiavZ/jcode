@@ -60,8 +60,8 @@ Order, highest first:
    definition's `model`, `effort` and `tools` are ignored
 2. the definition's `model`, `effort`, `tools`
 3. `[agents] swarm_model` and `swarm_effort`
-4. the coordinator's model and effective reasoning effort. If the coordinator
-   has no effort level, workers use `low`.
+4. the coordinator's model and effective reasoning effort. Workers inherit
+   the CLI default by omission. Only launches without a coordinator use `low` as a fallback.
 
 The per-spawn `model` parameter still needs `swarm_model_selection` and the
 allowlist, and loses to a definition's `model`. There is no per-spawn effort.

@@ -157,10 +157,9 @@ pub(in crate::server) fn resolve_swarm_spawn_effort(
                     .unwrap_or(effort)
             })
         })
-        .or_else(|| Some(DEFAULT_SWARM_WORKER_EFFORT.to_string()))
 }
 
-/// Reasoning effort for spawned swarm workers without an override or parent effort.
+/// Reasoning effort for spawned swarm workers without a coordinator or override.
 pub(in crate::server) const DEFAULT_SWARM_WORKER_EFFORT: &str = "low";
 
 /// Spawn mode for one swarm spawn. An explicit per-call mode wins, except

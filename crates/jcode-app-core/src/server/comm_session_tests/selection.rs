@@ -377,6 +377,10 @@ async fn coordinator_identity_uses_live_agent_when_lock_is_available() {
         .await
         .unwrap();
 
+    let independent = resolve_coordinator_spawn_identity("missing_coordinator", &sessions)
+        .await
+        .unwrap();
+    assert_eq!(independent.effort.as_deref(), Some("low"));
     let identity = resolve_coordinator_spawn_identity("coord", &sessions)
         .await
         .unwrap();

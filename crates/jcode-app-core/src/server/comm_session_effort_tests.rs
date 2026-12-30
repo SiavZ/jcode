@@ -9,6 +9,11 @@
 fn swarm_spawn_effort_prefers_explicit_then_config_pin_then_inherit() {
     use super::super::resolve_swarm_spawn_effort;
 
+    assert_eq!(resolve_swarm_spawn_effort(None, None, None), None);
+    assert_eq!(
+        resolve_swarm_spawn_effort(Some(""), Some(""), Some("")),
+        None
+    );
     for (request, config, parent, expected) in [
         (Some("low"), Some("medium"), Some("high"), "low"),
         (None, Some("medium"), Some("high"), "medium"),
@@ -16,8 +21,6 @@ fn swarm_spawn_effort_prefers_explicit_then_config_pin_then_inherit() {
         (None, None, Some("high"), "high"),
         (Some(""), Some(" "), Some(" xhigh "), "xhigh"),
         (None, None, Some("none"), "none"),
-        (None, None, None, "low"),
-        (Some(""), Some(""), Some(""), "low"),
     ] {
         assert_eq!(
             resolve_swarm_spawn_effort(request, config, parent).as_deref(),
